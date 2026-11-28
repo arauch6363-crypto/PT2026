@@ -42,14 +42,13 @@ def test_nap_bet_mit_bahn_und_zeit():
     assert [(t["name"], t["kennzeichen"], t["zeit"], t["bahn"], t["rennen"], t["mq"]) for t in ts] == [
         ("ROULETTE", "BET", "13:55", "DEAUVILLE", "R1C1", 7.0),
         ("STARAC", "NAP", "13:55", "DEAUVILLE", "R1C1", 6.0),
-        ("SALMY", "BET", "15:40", "DEAUVILLE", "R1C4", 7.0),
-        ("SUPERCLASS", "MODELL", "16:50", "DEAUVILLE", "R1C6", 4.61)]
+        ("SALMY", "BET", "15:40", "DEAUVILLE", "R1C4", 7.0)]       # keine MODELL-Tipps (SUPERCLASS: Rang 1, „nein“)
     assert len(weg) == 1 and "nicht in der Karte" in weg[0]          # „nein“ nie, unbekanntes Rennen weggelassen
 
 
 def test_gestartete_rennen_fallen_weg():
     ts, weg = au.tipps(_karte(), _dg(), "13:53")                     # 13:55 liegt in der Vorlaufgrenze
-    assert [t["name"] for t in ts] == ["SALMY", "SUPERCLASS"]
+    assert [t["name"] for t in ts] == ["SALMY"]
     assert sum("zu nah oder vorbei" in w for w in weg) == 2
 
 
@@ -70,16 +69,8 @@ def test_doppelte_tipps_fallen_weg():
     geschickt = au.schon_geschickt(sessions, "2026-11-24")
     assert geschickt == {"20261124R1C1-16"}
     neu, weg = au.ohne_doppelte(ts, geschickt)
-    assert [t["name"] for t in neu] == ["ROULETTE", "SALMY", "SUPERCLASS"]
+    assert [t["name"] for t in neu] == ["ROULETTE", "SALMY"]
     assert len(weg) == 1 and "STARAC" in weg[0]
-
-
-def test_modell_erster():
-    assert au.modell_erster({"runners": LAEUFER[1]}) == [
-        {"no": 16, "horse": "STARAC", "fk": 8.5, "p": 0.162, "min_fk": 6.18}]       # NR-Pferd zählt nicht
-    assert au.modell_erster({"runners": LAEUFER[4]}) == []                             # Value 3,0 × 0,30 − 1 < 0
-    gleich = [_l(1, "A", 100, 0.25, 5.0), _l(2, "B", 100, 0.25, 4.5)]
-    assert [(m["no"], m["min_fk"]) for m in au.modell_erster({"runners": gleich})] == [(1, 4.01), (2, 4.01)]  # Gleichstand: beide Rang 1, Break-even 4,0 → 4,01
 
 
 def test_p_im_tipp_und_startbank():
@@ -90,7 +81,7 @@ def test_p_im_tipp_und_startbank():
     assert p["ROULETTE"] == 0.154                                      # p_modell aus dem Durchgang
     assert p["STARAC"] == 0.162                                        # sonst power.sieg aus der Karte
     assert p["SALMY"] == 0.204                                         # power.sieg aus der Karte
-    assert p["SUPERCLASS"] == 0.217                                    # MODELL: power.sieg
+    assert "SUPERCLASS" not in p                                       # kein MODELL-Tipp mehr
     ev = [{"type": "agent.message", "content": [{"type": "text", "text": "Ich starte."}]},
           {"type": "agent.tool_result", "content": [{"type": "text", "text": "Guthaben 174.21, benötigt gesamt 68.25\nX"}]}]
     assert au.startbank_aus_events(ev) == 174.21
@@ -102,7 +93,7 @@ def test_keine_wetten_auf_nicht_vollblut_rennen():
     karte["races"]["20261124R1C4"]["nicht_vollblut"] = True                       # Kennzeichen der Karte
     karte["races"]["20261124R1C6"]["name"] = "PRIX DES PUR-SANG ARABES"           # Name (Regex des Dashboards)
     ts, weg = au.tipps(karte, dg, "13:00")
-    assert {t["rennen"] for t in ts} == {"R1C1"}                                    # NAP/BET/MODELL aus R1C4/R1C6 fallen weg
+    assert {t["rennen"] for t in ts} == {"R1C1"}                                    # NAP/BET aus R1C4/R1C6 fallen weg
     assert sum("kein Vollblutrennen" in w for w in weg) == 1                        # SALMY (BET); SUPERCLASS war „nein“
 
 
