@@ -12,7 +12,6 @@ from difflib import SequenceMatcher
 BASE = "https://www.wettstar-pferdewetten.de"
 OUT = "/tmp/ws"
 KELLY_TEIL = 1 / 8 # Einsatz = max(stake, gerundet(1/8 × Kelly × Startbank)) auf volle Euro
-MAX_ANTEIL = 0.50  # höchstens so viel der Startbank je Aufruf (Summe der Einsätze ohne Steuer)
 KLICK_TIMEOUT_MS = 15000  # hängender Klick (z. B. Overlay) bricht nach 15 s ab, dann zweiter Versuch
 VERSUCHE = 2       # je Pferd; ein neuer Versuch nur bei Fehlern VOR dem Bestätigen (dann gibt es noch keine Wette)
 STEUER = 0.05     # Wettsteuer kommt zum Einsatz hinzu
@@ -145,9 +144,8 @@ def main():
                   "oben, bis ein Tipp nicht mehr gedeckt ist, danach nichts mehr. KEINE Einzahlung.")
         sb = next((x.get("startbank") for x in bets if x.get("startbank")), None)
         bank = float(sb) if sb else bal                  # Startbank des Tages, sonst Guthaben jetzt
-        print(f"Startbank {bank:.2f} ({'vom ersten Lauf des Tages' if sb else 'Guthaben jetzt'}), "
-              f"Höchstsumme {bank * MAX_ANTEIL:.2f}")
-        summe = 0.0
+        print(f"Startbank {bank:.2f} ({'vom ersten Lauf des Tages' if sb else 'Guthaben jetzt'}); "
+              "gewettet wird, solange das Guthaben reicht")
 
         # 3) Wetten. Nach einer echten Wette bleibt „Vielen Dank für Ihre Wette“ im Wettschein stehen (auch nach
         # goto), dann fehlt „Wettabgabe“ – deshalb vor der nächsten Wette frischer Kontext mit neuem Login.
@@ -185,8 +183,6 @@ def main():
                     stake = einsatz(basis, bt.get("p"), fk, bank)
                     print(f"{bt['name']}: Einsatz {stake} € (Mindest {basis:g}, p {bt.get('p')}, Bank {bank:.2f})")
                     if stake < 1: raise Skip("Einsatz unter 1 €")
-                    if summe + stake > bank * MAX_ANTEIL + 1e-9:
-                        raise Skip(f"Höchstsumme je Lauf erreicht ({summe:g} + {stake} > {bank * MAX_ANTEIL:.2f})")
                     try: gelesen = balance()
                     except Skip: gelesen = 0.0           # nicht lesbar: als leer behandeln, ab hier nichts mehr wetten
                     if not kasse.deckt(stake, gelesen):
@@ -244,7 +240,7 @@ def main():
                     bt_txt = norm(pg.locator("body").inner_text())
                     mt = re.search(r"Ticket (\d+)", bt_txt)
                     print(f"PLATZIERT {bt['name']}: Ticket {mt.group(1) if mt else '?'} – Einsatz {stake} € zu FK {fk}")
-                    summe += stake; kasse.abbuchen(stake)
+                    kasse.abbuchen(stake)
                     frisch = True
                     try: pg.screenshot(path=f"{OUT}/{tag}_bestaetigung.png")
                     except Exception: pass
