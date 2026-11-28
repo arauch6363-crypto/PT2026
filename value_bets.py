@@ -603,6 +603,8 @@ class FilterConfig:
     "rel" (rel ≥ X) oder "none"; top: "beides", "ja" (nur Top-Wert) oder "nein";
     min_kelly: nur Starter mit Kelly-Anteil Wert ÷ (Festkurs − 1) ≥ min_kelly (0 = ohne Schwelle);
     max_rang: nur Starter, die das Modell im Rennen höchstens auf diesem Rang sieht (Rang der fairen Quote; 0 = alle);
+    top_kelly_rennen / top_wert_rennen: nur der Starter mit dem höchsten Kelly-Anteil bzw. Wert seines Rennens,
+    verglichen mit allen Startern des Rennens (Gleichstand: alle);
     je_veranstaltung: danach nur die so vielen Starter je Veranstaltung (Tag + Reunion) mit dem höchsten
     Kelly-Anteil (0 = alle); eins_je_rennen: davor nur der beste je Rennen;
     chance: "karte" (faire Quote der Karte), "karte_schatten_tage" (dieselbe, nur Tage mit Schattenversion) oder
@@ -618,6 +620,8 @@ class FilterConfig:
     min_kelly: float = 0.0
     chance: str = "karte"
     max_rang: int = 0           # nur Starter mit Modell-Rang (Rang der fairen Quote im Rennen) ≤ max_rang; 0 = alle
+    top_kelly_rennen: bool = False   # nur der Starter mit dem höchsten Kelly-Anteil seines Rennens (aller Starter)
+    top_wert_rennen: bool = False    # nur der Starter mit dem höchsten Wert (Value) seines Rennens (aller Starter)
     claude: bool = False        # Strategie Claude-Tipps: nur NAP/BET der Durchgänge, alle übrigen Filter ohne Wirkung
 
     def __post_init__(self) -> None:
@@ -676,7 +680,17 @@ def auswahl(pool: pd.DataFrame, f: FilterConfig) -> pd.DataFrame:
         ok &= kelly_anteil(pool) >= f.min_kelly - TOL
     if f.max_rang:
         ok &= pd.to_numeric(pool["rank_fq"], errors="coerce") <= f.max_rang
+    if f.top_kelly_rennen:
+        ok &= _bester_im_rennen(pool, kelly_anteil(pool))
+    if f.top_wert_rennen:
+        ok &= _bester_im_rennen(pool, pool["wert"].astype(float))
     return beste_je_veranstaltung(pool[ok], f.je_veranstaltung, f.eins_je_rennen)
+
+
+def _bester_im_rennen(pool: pd.DataFrame, s: pd.Series) -> pd.Series:
+    """True, wo s das Maximum seines Rennens ist (Nichtstarter zählen nicht mit; Gleichstand: alle)."""
+    s = s.where(~pool["nr"].fillna(False).astype(bool)) if "nr" in pool else s
+    return s >= s.groupby(pool["race_id"]).transform("max") - 1e-12
 
 
 def kelly_anteil(pool: pd.DataFrame) -> pd.Series:

@@ -257,7 +257,10 @@ def test_html_simulation_gleich_python(tmp_path):
                (vb.FilterConfig(minw=0.2, mode="none", min_kelly=0.05, max_rang=2), "kelly8", "sieg"),
                (vb.FilterConfig(minw=0.0, mode="none", max_rang=1, je_veranstaltung=3), "level10", "ew"),
                (vb.FilterConfig(minw=0.0, mode="none", je_veranstaltung=3), "level10", "sieg"),
-               (vb.FilterConfig(minw=0.3, mode="max", mode_value=15, eins_je_rennen=True), "kelly4", "ew")]
+               (vb.FilterConfig(minw=0.3, mode="max", mode_value=15, eins_je_rennen=True), "kelly4", "ew"),
+               (vb.FilterConfig(minw=0.0, mode="none", top_kelly_rennen=True), "kelly8", "sieg"),
+               (vb.FilterConfig(minw=0.2, mode="none", top_wert_rennen=True, je_veranstaltung=3), "level10", "ew"),
+               (vb.FilterConfig(minw=0.0, mode="none", top_kelly_rennen=True, top_wert_rennen=True), "kelly4", "sieg")]
     faelle = [(x[0], x[1], x[2] if len(x) > 2 else "ew") for x in faelle]
     js = _node_sim(pool, [[vars(f), v, w] for f, v, w in faelle])
     for (f, v, w), j in zip(faelle, js):
@@ -925,3 +928,12 @@ def test_ohne_blinde_claude_json(tmp_path):
     assert not (tmp_path / "racecards" / "racecard_20261115_claude.json").exists()
     prog = ta_._prognose(tmp_path, "20261115")
     assert list(prog["typ"]) == ["Handicap"] and list(prog["prog_rang"]) == [1]
+
+
+def test_hoechster_kelly_und_wert_je_rennen():
+    pool = pd.DataFrame({"race_id": ["A", "A", "A", "B", "B"], "no": [1, 2, 3, 1, 2], "nr": [False, False, True, False, False],
+                         "wert": [0.30, 0.20, 0.90, 0.10, 0.10], "fk_sieg": [11.0, 3.0, 2.0, 5.0, 5.0]})
+    k = vb._bester_im_rennen(pool, vb.kelly_anteil(pool))          # Kelly: A1 0,03, A2 0,10, B gleich (beide)
+    assert list(k) == [False, True, False, True, True]
+    w = vb._bester_im_rennen(pool, pool["wert"].astype(float))      # Wert: A1 (Nichtstarter A3 zählt nicht)
+    assert list(w) == [True, False, False, True, True]
