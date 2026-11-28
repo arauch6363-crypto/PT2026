@@ -174,6 +174,8 @@ button.wz { min-height: 44px; cursor: pointer; }
     <label class="feld" title="die mit dem höchsten Kelly-Anteil; 0 = alle">max. je Veranstaltung <input type="number" id="jv" min="0" max="30" step="1" inputmode="numeric"></label>
     <label class="feld">höchstens 1 je Rennen <input type="checkbox" id="ejr"></label>
     <label class="feld" title="nur Pferde, die das Modell im Rennen höchstens auf diesem Rang sieht (Rang der fairen Quote); 0 = alle">Modell-Rang bis <input type="number" id="mr" min="0" max="10" step="1" inputmode="numeric"></label>
+    <label class="feld" title="nur das Pferd mit dem höchsten Kelly-Anteil seines Rennens (verglichen mit allen Startern)">Höchster Kelly je Rennen <input type="checkbox" id="tk"></label>
+    <label class="feld" title="nur das Pferd mit dem höchsten Wert (Value) seines Rennens (verglichen mit allen Startern)">Höchster Wert je Rennen <input type="checkbox" id="tw"></label>
     <label class="feld" title="für FK/Toto-Schwelle und Sieger-Erwartung">Toto-Abzug (%) <input type="number" id="abzug" min="5" max="40" step="0.5" inputmode="decimal"></label>
     <div class="knoepfe"><button type="button" class="knopf" id="zurueck">Auf Vorgabe zurück</button>
       <button type="button" class="knopf primaer" id="fertig">Fertig</button></div>
@@ -338,9 +340,17 @@ function besteJeVeranstaltung(rows, n, eins) {   // wie value_bets.beste_je_vera
 }
 
 const CLAUDE_TIPPS = ['wette', 'klein'];    // NAP (1 Einheit), BET (½ Einheit); „nein“ = abgelehnter Kandidat
+// Maximum je Rennen über alle Starter (ohne Nichtstarter), wie value_bets._bester_im_rennen
+function besteImRennen(pool, wert) {
+  const m = {};
+  for (const r of pool) { const v = wert(r); if (r.nr !== true && Number.isFinite(v) && !(m[r.race_id] >= v)) m[r.race_id] = v; }
+  return r => r.nr !== true && Number.isFinite(wert(r)) && wert(r) >= m[r.race_id] - 1e-12;
+}
 function auswahl(pool, f) {
   if (f.claude) return pool.filter(r => CLAUDE_TIPPS.includes(r.claude));
   const x = f.mode_value;
+  const topK = f.top_kelly_rennen ? besteImRennen(pool, r => r.wert / (r.fk_sieg - 1)) : null;
+  const topW = f.top_wert_rennen ? besteImRennen(pool, r => r.wert) : null;
   return besteJeVeranstaltung(pool.filter(r => {
     const w = r.wert;
     if (!(w > TOL && w >= f.minw - TOL)) return false;
@@ -351,6 +361,8 @@ function auswahl(pool, f) {
     if (f.top === 'nein' && r.is_top !== 0) return false;
     if (f.min_kelly && !(r.wert / (r.fk_sieg - 1) >= f.min_kelly - TOL)) return false;
     if (f.max_rang && !(r.rank_fq <= f.max_rang)) return false;      // Modell-Rang (Rang der fairen Quote im Rennen)
+    if (topK && !topK(r)) return false;                              // höchster Kelly-Anteil im Rennen
+    if (topW && !topW(r)) return false;                              // höchster Wert im Rennen
     return true;
   }), f.je_veranstaltung || 0, !!f.eins_je_rennen);
 }
@@ -801,7 +813,7 @@ if (typeof module !== 'undefined') module.exports = {simulieren, claudeAuswertun
   const wocheName = k => 'KW ' + Number(k.split('-W')[1]);
 
   // ---- Strategie (Vorgabe = Tipp-Strategie der Karte)
-  const VORGABE = {st: 'kelly8', wa: 'sieg', chance: 'karte', minw: '0.2', mk: '5', jv: '7', ejr: true, mr: '0', abzug: '23'};
+  const VORGABE = {st: 'kelly8', wa: 'sieg', chance: 'karte', minw: '0.2', mk: '5', jv: '7', ejr: true, mr: '0', tk: false, tw: false, abzug: '23'};
   const FELDER = Object.keys(VORGABE), ZAHLEN = ['minw', 'mk', 'jv', 'mr', 'abzug'];
   const EINSATZ = {kelly8: '⅛ Kelly', kelly4: '¼ Kelly', kelly2: '½ Kelly', kelly1: '1/1 Kelly', level10: '10 € fest', level50: '50 € fest', level1p: '1 % der Bank'};
   // Claude-Tipps: eigene Einsatz-Variante und Wettart (im Browser gemerkt)
@@ -811,8 +823,9 @@ if (typeof module !== 'undefined') module.exports = {simulieren, claudeAuswertun
     $(k).value = w;
     $(k).addEventListener('change', () => { try { localStorage.setItem('vd-' + k, $(k).value); } catch (e) { /* ohne Speicher */ } neu(); });
   }
-  const setzeFelder = w => { for (const k of FELDER) $(k)[k === 'ejr' ? 'checked' : 'value'] = w[k]; };
-  const leseFelder = () => Object.fromEntries(FELDER.map(k => [k, k === 'ejr' ? $(k).checked : $(k).value]));
+  const HAKEN = ['ejr', 'tk', 'tw'];
+  const setzeFelder = w => { for (const k of FELDER) $(k)[HAKEN.includes(k) ? 'checked' : 'value'] = w[k]; };
+  const leseFelder = () => Object.fromEntries(FELDER.map(k => [k, HAKEN.includes(k) ? $(k).checked : $(k).value]));
   function strategie(w) {
     const gleich = FELDER.every(k => ZAHLEN.includes(k) ? zahl(w[k]) === zahl(VORGABE[k]) : w[k] === VORGABE[k]);
     const jv = Math.max(0, Math.floor(zahl(w.jv)));
@@ -820,6 +833,7 @@ if (typeof module !== 'undefined') module.exports = {simulieren, claudeAuswertun
     $('strat_text').textContent = [EINSATZ[w.st], w.wa === 'ew' ? 'Each-Way' : 'nur Sieg', `Wert ≥ ${kurz(zahl(w.minw))}`,
       `Kelly ≥ ${kurz(zahl(w.mk))} %`, jv ? `≤ ${jv} je Veranst.` : 'alle je Veranst.', w.ejr ? '1 je Rennen' : null,
       Math.floor(zahl(w.mr)) > 0 ? `Modell-Rang ≤ ${Math.floor(zahl(w.mr))}` : null,
+      w.tk ? 'höchster Kelly je Rennen' : null, w.tw ? 'höchster Wert je Rennen' : null,
       w.chance === 'schatten' ? 'Schatten' : null, zahl(w.abzug) !== 23 ? `Toto-Abzug ${kurz(zahl(w.abzug))} %` : null]
       .filter(Boolean).join(' · ');
   }
@@ -1090,7 +1104,8 @@ if (typeof module !== 'undefined') module.exports = {simulieren, claudeAuswertun
     const abzug = Math.min(0.6, Math.max(0, (zahl(w.abzug) || 23) / 100));
     const F = {chance: cl ? 'karte' : w.chance, toto_abzug: abzug, minw: zahl(w.minw), mode: 'none', mode_value: 0, top: 'beides',
                min_kelly: Math.max(0, zahl(w.mk)) / 100, je_veranstaltung: Math.max(0, Math.floor(zahl(w.jv))),
-               eins_je_rennen: w.ejr, max_rang: Math.max(0, Math.floor(zahl(w.mr))), claude: cl};
+               eins_je_rennen: w.ejr, max_rang: Math.max(0, Math.floor(zahl(w.mr))),
+               top_kelly_rennen: !!w.tk, top_wert_rennen: !!w.tw, claude: cl};
     const START = 1000;
     const res = simulieren(pool, F, cl ? cSt : w.st, START, cl ? cWa : w.wa);
     const pSim = cl ? pool : mitWert(chanceWaehlen(pool, F.chance)), selAlle = auswahl(pSim, F).filter(r => r.settled);
