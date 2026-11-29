@@ -57,7 +57,7 @@ p { margin: 0; }
 .blatt[hidden] { display: none; }
 .claude_einst { padding: 0 2px; display: flex; flex-direction: column; gap: 2px; }
 .feld { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 44px; font-size: 14px; }
-.feld select, .feld input[type=number] { height: 40px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px;
+.feld select, .feld input[type=number], .feld input[type=date] { height: 40px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px;
   background: var(--panel); color: var(--text); font: inherit; font-size: 14px; }
 .feld select { width: 170px; }
 .feld input[type=number] { width: 96px; text-align: right; }
@@ -139,6 +139,10 @@ button.wz { min-height: 44px; cursor: pointer; }
 .pick .u { font-size: 11px; color: var(--muted); }
 .pick .r { flex: none; text-align: right; }
 .fussnote { font-size: 11px; color: var(--muted); }
+.datum { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; }
+.datum .feld { flex: 1 1 130px; }
+.datum input[type=date] { width: 100%; min-width: 0; }
+.datum .knopf { flex: 0 0 auto; padding: 0 14px; }
 </style>
 </head>
 <body>
@@ -147,6 +151,12 @@ button.wz { min-height: 44px; cursor: pointer; }
   <h1>Value-Wetten</h1>
   <p class="stand" id="stand"></p>
 </header>
+
+<div class="datum" role="group" aria-label="Datumsbereich">
+  <label class="feld">von <input type="date" id="d_von"></label>
+  <label class="feld">bis <input type="date" id="d_bis"></label>
+  <button type="button" class="knopf" id="d_alle">Alle Daten</button>
+</div>
 
 <div class="seg" role="group" aria-label="Zeitraum" id="zeitraum"></div>
 
@@ -228,6 +238,9 @@ button.wz { min-height: 44px; cursor: pointer; }
   <div class="kopf bl"><h3>Bank im Verlauf</h3><span class="klein" id="bank_hinweis"></span></div>
   <div class="seg" role="group" aria-label="Auszahlung" id="bank_quelle" style="margin-bottom:8px"></div>
   <div id="c_bank"></div>
+  <div class="legende" id="bank_legende" hidden><span><i style="border-color:var(--accent)"></i>gesamt</span>
+    <span><i class="dash" style="border-color:var(--orange)"></i>Siegwetten</span>
+    <span><i class="dot" style="border-color:var(--model)"></i>Platzwetten</span></div>
   <p class="info" id="i_bank"></p>
   <div class="seg" role="group" aria-label="x-Achse" id="xachse"></div>
   <ol class="aend" id="aend"></ol>
@@ -782,7 +795,8 @@ if (typeof module !== 'undefined') module.exports = {simulieren, claudeAuswertun
 <script>
 (function () {
   if (typeof document === 'undefined' || !DATA) return;
-  const pool = zeilen(DATA);
+  const poolAlle = zeilen(DATA);
+  let pool = poolAlle;                       // nach Datumsbereich (von/bis) gefiltert, Vorgabe: alle Daten
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
   const ok = v => v !== null && v !== undefined && isFinite(v);
@@ -799,9 +813,10 @@ if (typeof module !== 'undefined') module.exports = {simulieren, claudeAuswertun
   const klasse = v => ok(v) ? (v > 0 ? 'pos' : v < 0 ? 'neg' : '') : '';
   const MONAT = ['Jan.', 'Feb.', 'März', 'Apr.', 'Mai', 'Juni', 'Juli', 'Aug.', 'Sep.', 'Okt.', 'Nov.', 'Dez.'];
 
-  const mitErg = [...new Set(pool.filter(r => r.settled).map(r => r.date))].sort();
+  const mitErgAlle = [...new Set(pool.filter(r => r.settled).map(r => r.date))].sort();
+  let mitErg = mitErgAlle;
   const alle = [...new Set(pool.map(r => r.date))].sort();
-  const offen = alle.filter(d => !mitErg.includes(d));
+  const offen = alle.filter(d => !mitErgAlle.includes(d));
   $('stand').textContent = (mitErg.length
       ? `Renntage ${fd(mitErg[0])} – ${fd(mitErg[mitErg.length - 1])} (${mitErg.length} mit Ergebnis)`
       : 'noch kein Renntag mit Ergebnis')
@@ -809,7 +824,17 @@ if (typeof module !== 'undefined') module.exports = {simulieren, claudeAuswertun
   // Änderungen an der Berechnung der fairen Quote (aus den Karten: Verfahren und Trainingsstand je Renntag)
   const AEND = DATA.aenderungen || [];
   const aendTag = Object.fromEntries(AEND.map(a => [a.date, a.text]));
-  const wochen = [...new Set(mitErg.map(d => isoWoche(d).key))].sort();
+  let wochen = [...new Set(mitErg.map(d => isoWoche(d).key))].sort();
+  // Datumsbereich: filtert alle Auswertungen (Tipp-Strategie, Claude-Tipps, Kombiwetten); leer = ohne Grenze
+  const isoD = d => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
+  function datumAnwenden() {
+    const von = ($('d_von').value || '').replace(/-/g, ''), bis = ($('d_bis').value || '').replace(/-/g, '');
+    pool = poolAlle.filter(r => (!von || r.date >= von) && (!bis || r.date <= bis));
+    mitErg = [...new Set(pool.filter(r => r.settled).map(r => r.date))].sort();
+    wochen = [...new Set(mitErg.map(d => isoWoche(d).key))].sort();
+    $('d_alle').disabled = !von && !bis;
+  }
+  if (alle.length) for (const id of ['d_von', 'd_bis']) { $(id).min = isoD(alle[0]); $(id).max = isoD(alle[alle.length - 1]); }
   const wocheName = k => 'KW ' + Number(k.split('-W')[1]);
 
   // ---- Strategie (Vorgabe = Tipp-Strategie der Karte)
@@ -1001,47 +1026,61 @@ if (typeof module !== 'undefined') module.exports = {simulieren, claudeAuswertun
   }
 
   let xModus = 'tag', bankQuelle = 'fk';
-  function bankChart(b, d, start) {
+  // ew: Each-Way – zusätzlich je eine Linie für Sieg- und Platzwetten (Start + kumulierter Gewinn des Beins);
+  // Sieg-Bein = Gewinn − Platz-Bein (so zählt bei „zum Toto“ die Toto-Auszahlung mit)
+  function bankChart(b, d, start, ew = false) {
     const box = $('c_bank'), erster = mitErg[0];
-    const P = [[start, 'Start', `Start: Bank ${eur(start, 2)}`]], marken = [];
+    const P = [[start, 'Start', `Start: Bank ${eur(start, 2)}`]], marken = [], S = [start], PL = [start];
+    let cs = 0, cp = 0;
+    const beine = (gew, platz) => { cs = rhu(cs + gew - (platz || 0), 2); cp = rhu(cp + (platz || 0), 2);
+      S.push(rhu(start + cs, 2)); PL.push(rhu(start + cp, 2)); };
+    const zusatz = () => ew ? ` · Sieg ${ein(S[S.length - 1], 2)} · Platz ${ein(PL[PL.length - 1], 2)}` : '';
     if (xModus === 'wette') {
       let tag = null, lauf = 0;
       b.forEach((r, i) => {
         if (r.date !== tag) { tag = r.date; lauf = r.bank_start; if (aendTag[tag] && tag !== erster) marken.push(i + 1); }
         lauf = rhu(lauf + r.profit, 2);
-        P.push([lauf, String(i + 1), `${fdk(r.date)} ${r.race} · ${r.horse}: ${sg(r.profit, 2)} ${EH} → Bank ${ein(lauf, 2)}`]);
+        beine(r.profit, r.profit_place);
+        P.push([lauf, String(i + 1), `${fdk(r.date)} ${r.race} · ${r.horse}: ${sg(r.profit, 2)} ${EH} → Bank ${ein(lauf, 2)}` + zusatz()]);
       });
       if (P.length > 1) P[P.length - 1][1] = `${b.length} Wetten`;
     } else if (xModus === 'tag') {
       d.forEach((x, i) => {
         if (aendTag[x.date] && x.date !== erster) marken.push(i + 1);
+        beine(x.profit, x.profit_place);
         P.push([x.bank, fdk(x.date), `${fd(x.date)}: Bank ${ein(x.bank, 2)} · Tag ${sg(x.profit, 2)} ${EH} · ${x.bets} Wetten`
-          + (aendTag[x.date] ? ` · ◆ ${aendTag[x.date]}` : '')]);
+          + zusatz() + (aendTag[x.date] ? ` · ◆ ${aendTag[x.date]}` : '')]);
       });
     } else {
       const gruppe = x => xModus === 'woche' ? isoWoche(x.date).key : x.date.slice(0, 6), g = new Map();
       for (const x of d) {
-        const a = g.get(gruppe(x)) || {bank: 0, profit: 0, bets: 0, date: x.date};
-        g.set(gruppe(x), {bank: x.bank, profit: a.profit + x.profit, bets: a.bets + x.bets, date: x.date});
+        const a = g.get(gruppe(x)) || {bank: 0, profit: 0, platz: 0, bets: 0, date: x.date};
+        g.set(gruppe(x), {bank: x.bank, profit: a.profit + x.profit, platz: a.platz + (x.profit_place || 0),
+          bets: a.bets + x.bets, date: x.date});
       }
       for (const [k, x] of g) {
         const name = xModus === 'woche' ? wocheName(k) : `${MONAT[+k.slice(4, 6) - 1]} ${k.slice(0, 4)}`;
+        beine(x.profit, x.platz);
         P.push([x.bank, xModus === 'woche' ? name : MONAT[+k.slice(4, 6) - 1],
-          `${name}: Bank ${ein(x.bank, 2)} · ${sg(x.profit, 2)} ${EH} · ${x.bets} Wetten`]);
+          `${name}: Bank ${ein(x.bank, 2)} · ${sg(x.profit, 2)} ${EH} · ${x.bets} Wetten` + zusatz()]);
       }
     }
     $('bank_hinweis').textContent = {wette: 'nach jeder Wette', tag: 'am Ende jedes Renntags', woche: 'am Ende jeder Woche',
       monat: 'am Ende jedes Monats'}[xModus] + (bankQuelle === 'toto' ? ' · Sieg zum Toto' : '') + (marken.length ? ' · ◆ faire Quote geändert' : '');
+    $('bank_legende').hidden = !ew;
     if (P.length < 2) { box.innerHTML = '<p class="leer">Keine Wette bei diesem Filter.</p>'; $('i_bank').textContent = ''; return; }
-    const v = P.map(p => p[0]), lo = Math.min(...v), hi = Math.max(...v), pad = Math.max(10, (hi - lo) * 0.12);
+    const v = P.map(p => p[0]), alleW = ew ? [...v, ...S, ...PL] : v;
+    const lo = Math.min(...alleW), hi = Math.max(...alleW), pad = Math.max(10, (hi - lo) * 0.12);
     const yMin = lo - pad, yMax = hi + pad, L = P.length - 1, X0 = 40, X1 = 322;
     const bx = i => X0 + i / L * (X1 - X0), by = w => Y0 + (yMax - w) / (yMax - yMin) * YH;
     const pts = v.map((w, i) => [bx(i), by(w)]), yS = by(start);
+    const beinLinien = !ew ? '' : [[S, 'var(--orange)', '5 4'], [PL, 'var(--model)', '2 3']].map(([reihe, farbe, dash]) =>
+      `<path d="${pfad(reihe.map((w, i) => [bx(i), by(w)]))}" style="fill:none;stroke:${farbe};stroke-width:1.5;stroke-dasharray:${dash};stroke-linejoin:round"/>`).join('');
     const ticks = [[start, yS]];
     for (const w of [hi, lo]) if (ticks.every(([, y]) => Math.abs(by(w) - y) > 14)) ticks.push([w, by(w)]);
     box.innerHTML = `<svg viewBox="0 0 ${VB} 160" role="img" aria-label="Bank von ${nf(start, 0)} auf ${nf(v[L], 0)} Euro">`
       + linie(Y1) + linie(yS, 'var(--zero)', '4 4')
-      + `<path d="${pfad(pts)} L${X1} ${Y1} L${X0} ${Y1} Z" style="fill:var(--accent);opacity:.08"/>`
+      + `<path d="${pfad(pts)} L${X1} ${Y1} L${X0} ${Y1} Z" style="fill:var(--accent);opacity:.08"/>` + beinLinien
       + `<path d="${pfad(pts)}" style="fill:none;stroke:var(--accent);stroke-width:2;stroke-linejoin:round;stroke-linecap:round"/>`
       + (P.length <= 40 ? pts.map(([x, y]) => `<circle cx="${r1(x)}" cy="${r1(y)}" r="3" style="fill:var(--accent)"/>`).join('') : '')
       + marken.map(i => `<path d="M${r1(pts[i][0])} ${r1(pts[i][1] - 6)} l5 6 l-5 6 l-5 -6 Z" style="fill:var(--text)"/>`).join('')
@@ -1133,7 +1172,7 @@ if (typeof module !== 'undefined') module.exports = {simulieren, claudeAuswertun
       x => { xModus = x; neu(); });
     segment($('bank_quelle'), [['fk', 'zum Festkurs'], ['toto', 'zum Toto']], bankQuelle, q => { bankQuelle = q; neu(); });
     const [bq, dq] = bankQuelle === 'toto' ? totoVerlauf(b, d, start) : [b, d];
-    bankChart(bq, dq, start);
+    bankChart(bq, dq, start, (cl ? cWa : w.wa) === 'ew');
     aenderungen(d);
     letzte = b;
     picksKnopf();
@@ -1302,6 +1341,10 @@ if (typeof module !== 'undefined') module.exports = {simulieren, claudeAuswertun
 
   setzeFelder(VORGABE);
   for (const id of FELDER) $(id).addEventListener('input', neu);
+  const datumNeu = () => { datumAnwenden(); neu(); kbNeu(); };
+  for (const id of ['d_von', 'd_bis']) $(id).addEventListener('change', datumNeu);
+  $('d_alle').onclick = () => { $('d_von').value = ''; $('d_bis').value = ''; datumNeu(); };
+  datumAnwenden();
   const blatt = offen => { $('blatt').hidden = !offen; $('strat_knopf').setAttribute('aria-expanded', String(offen)); };
   $('strat_knopf').onclick = () => blatt($('blatt').hidden);
   $('fertig').onclick = () => blatt(false);
