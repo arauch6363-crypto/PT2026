@@ -1742,6 +1742,8 @@ SCHICHT_MIN_LERN = 100       # ... rollierende Prüfung: eine Woche erst prüfen
 KOMMENTAR_MIN_RENNEN = 150   # ... erst ab so vielen Rennen mit Daten (Kommentar-Vorlauf bzw. Prognose)
 PROGNOSE_L2 = 2.0            # Prognose-Schicht: Schrumpfung (zwei Merkmale: Prognose-Chance, Anteil der Tipps)
 PROGNOSE_NAMEN = ("pr_lp", "pr_tipp")
+PROGNOSE_ERLAUBT = False     # PMU-Prognose nie in die faire Quote der Karte übernehmen (Entscheidung des Nutzers,
+                             # 29.11.2026): die Schicht wird nur geprüft und berichtet, auch bei großem z
 KOMMENTAR_Z = -1.645         # ... übernommen, wenn der gepaarte Test auf dem Prüfteil mindestens so klar ist
 MISCH3_LR = 3.84                 # Dreier-Mischung nur bei χ²(1) > 3,84 auf der Validierung (p < 0,05)
 
@@ -2303,6 +2305,9 @@ def trainieren(base: Path | None = None, *, hist: pd.DataFrame | None = None, ou
     P_t = pb_prog.merkmale(hist.loc[ix_t]).to_numpy()[d_f.index.to_numpy()]
     prog = kommentar_schicht(p_k, P_t, d_f["r"], d_f["w"], tage[test].to_numpy()[d_f.index.to_numpy()],
                              namen=PROGNOSE_NAMEN, l2=PROGNOSE_L2)
+    if prog.get("uebernommen") and not PROGNOSE_ERLAUBT:
+        prog = {**prog, "uebernommen": False, "gesperrt": "PROGNOSE_ERLAUBT = False – nur berichtet, nicht übernommen"}
+        log("Prognose-Schicht hätte die Prüfung bestanden, wird aber nicht übernommen (PROGNOSE_ERLAUBT = False).")
     bericht["prognose_schicht (faire Siegchance × PMU-Prognose)"] = prog
     # faire Siegchance auf Validierung und Test (außerhalb der Lerndaten) – für den Value in der fairen Quote
     teile = []

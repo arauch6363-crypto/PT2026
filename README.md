@@ -249,8 +249,9 @@ Zählung neu, 0 = keine solche Pause in der bekannten Historie, leer bei Debüta
   (p_fair × exp(κ × Value), Bericht `value_in_fairer_quote`); übernommen nur nach Likelihood-Quotienten-Test. Immer erst
   `pm.trainieren`, dann `pm.trainieren_wert`; `speichern=False` zum Prüfen.
 - **PMU-Prognosen:** `prognose_basis.nachholen_rueckwaerts(BASE)` holt (ab gestern zurück, bis 7 Renntage in Folge ohne Prognose); jeder neu verarbeitete Tag der Pipeline (`pipeline.run`) und jede Karte schreiben ihren Tag mit die Prognosen (cote probable, Tipps) in die
-  Tabelle `pmu_prognosen`; jede Karte ergänzt ihren Tag. Die Prognose-Schicht korrigiert die faire Siegchance, sobald
-  der gepaarte Test sie belegt (Bericht `prognose_schicht (…)`). Bis dahin läuft sie als **Schattenversion** mit: die
+  Tabelle `pmu_prognosen`; jede Karte ergänzt ihren Tag. Die Prognose-Schicht wird beim Training geprüft und berichtet
+  (Bericht `prognose_schicht (…)`), aber **nie in die faire Quote übernommen**, auch wenn der gepaarte Test sie belegt
+  (`power_modell.PROGNOSE_ERLAUBT = False`; Entscheidung 29.11.2026). Sie läuft nur als **Schattenversion** mit: die
   Karte speichert die faire Siegchance mit Prognose-Schicht (`power.sieg_schatten`, nicht angezeigt), das
   Value-Dashboard vergleicht sie im Vorwärtstest („Faire Quote“: Karte / Karte nur an Tagen mit Schatten / Schatten).
 - **Kommentare:** `kommentare.py` ordnet den PMU-Kommentar nach dem Rennen 16 Kategorien zu; die Kategorien zum
