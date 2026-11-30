@@ -226,6 +226,16 @@ BODEN_FRANCE_GALOP = True   # fehlt PMU-Boden: France-Galop-Seiten Hier/Aujourd'
 PSF_MERKMALE = {"PSF", "FIBRE", "FIBREE", "POLYTRACK", "VISCORIDE"}   # ganze Wörter
 
 
+def going_historie(races: pd.DataFrame) -> list[str]:
+    """Bodengruppe früherer PMU-Rennen (going_klasse mit annahme=False). Fehlt der PMU-Boden bei einem PSF-Rennen
+    (Bahnart/Parcours), gilt PSF – wie in der heutigen Karte (boden_manuell_anwenden); sonst wäre derselbe Rennentyp
+    im Training UNBEKANNT und in der Karte PSF."""
+    g_roh = races["going"] if "going" in races else pd.Series(None, index=races.index)
+    bahn = races.reindex(columns=["track_type", "parcours"]).to_dict("records")
+    return [going_klasse("PSF" if rtr_arr.boden_gruppe(g) is None and ist_psf(z) else g, annahme=False)
+            for g, z in zip(g_roh, bahn)]
+
+
 def ist_psf(r) -> bool:
     """PSF-Rennen nach PMU-Bahnart (typePiste) oder Parcours-Text."""
     t = " ".join(str(r.get(k) or "") for k in ("track_type", "parcours"))
@@ -614,7 +624,7 @@ def vorbereiten(races: pd.DataFrame, runners: pd.DataFrame, trk_races: pd.DataFr
     r["prize_eur"] = pd.to_numeric(r.get("prize_eur"), errors="coerce")
     r["going_value"] = to_float(r["going_value"]) if "going_value" in r else np.nan
     # Boden: nur die Bodengruppe des offiziellen Begriffs (rtr_arr.GOING_MAP), nicht der Penetrometer-Wert
-    r["going_pmu"] = [going_klasse(g, annahme=False) for g in r.get("going", pd.Series(None, index=r.index))]
+    r["going_pmu"] = going_historie(r)
     r["going_class"] = r["going_pmu"]
     r["dist_bucket"] = r["distance_m"].map(dist_bucket)
     r["dist_group"] = r["distance_m"].map(rtr_arr.distance_group)     # Distanzgruppe für die Vorlieben
