@@ -105,3 +105,13 @@ def test_frueherer_lauf_ohne_boden_unbekannt():
     assert rc.going_klasse(rc.BODEN_UNBEKANNT) == rc.BODEN_UNBEKANNT
     assert rc.going_gewicht(rc.BODEN_UNBEKANNT, "SLOW") == 1.0 and not rc._boden_nah(rc.BODEN_UNBEKANNT, "FAST")
     assert rc._cgd_schluessel("MANS", rc.BODEN_UNBEKANNT, "M")[1] is None
+
+
+def test_frueheres_psf_rennen_ohne_boden_ist_psf():
+    """Historie: fehlt der PMU-Boden bei einem PSF-Rennen, gilt PSF wie in der heutigen Karte (nicht UNBEKANNT)."""
+    import pandas as pd
+    races = pd.DataFrame({"going": [None, None, "Souple", None],
+                          "track_type": ["SABLE FIBRE", "HERBE", "HERBE", None],
+                          "parcours": [None, None, None, "PSF corde à droite"]})
+    assert rc.going_historie(races) == ["PSF", rc.BODEN_UNBEKANNT, "SLOW", "PSF"]
+    assert rc.going_historie(pd.DataFrame({"going": [None]})) == [rc.BODEN_UNBEKANNT]   # ohne Bahnart-Spalten

@@ -260,7 +260,9 @@ def test_html_simulation_gleich_python(tmp_path):
                (vb.FilterConfig(minw=0.3, mode="max", mode_value=15, eins_je_rennen=True), "kelly4", "ew"),
                (vb.FilterConfig(minw=0.0, mode="none", top_kelly_rennen=True), "kelly8", "sieg"),
                (vb.FilterConfig(minw=0.2, mode="none", top_wert_rennen=True, je_veranstaltung=3), "level10", "ew"),
-               (vb.FilterConfig(minw=0.0, mode="none", top_kelly_rennen=True, top_wert_rennen=True), "kelly4", "sieg")]
+               (vb.FilterConfig(minw=0.0, mode="none", top_kelly_rennen=True, top_wert_rennen=True), "kelly4", "sieg"),
+               (vb.FilterConfig(minw=0.2, mode="none", min_faktor=1.15), "kelly8", "sieg"),
+               (vb.FilterConfig(minw=0.0, mode="none", min_faktor=1.0, je_veranstaltung=4), "level10", "ew")]
     faelle = [(x[0], x[1], x[2] if len(x) > 2 else "ew") for x in faelle]
     js = _node_sim(pool, [[vars(f), v, w] for f, v, w in faelle])
     for (f, v, w), j in zip(faelle, js):
