@@ -378,7 +378,7 @@ function auswahl(pool, f) {
     if (f.top === 'ja' && r.is_top !== 1) return false;
     if (f.top === 'nein' && r.is_top !== 0) return false;
     if (f.min_kelly && !(r.wert / (r.fk_sieg - 1) >= f.min_kelly - TOL)) return false;
-    if (f.max_rang && !(r.rank_fq <= f.max_rang)) return false;      // Modell-Rang (Rang der fairen Quote im Rennen)
+    if (f.max_rang && !((r.mrang ?? r.rank_fq) <= f.max_rang)) return false;   // Modell-Rang (power.p wie Karte/Agent)
     if (f.fk_min && !(r.fk_sieg >= f.fk_min - TOL)) return false;     // Sieg-Festkurs von …
     if (f.fk_max && !(r.fk_sieg <= f.fk_max + TOL)) return false;     // … bis
     if ((f.fk_rang_min > 0 || f.fk_rang_max < 1)                      // Festkurs-Rang relativ (0 = Favorit … 1)
@@ -848,7 +848,8 @@ if (typeof module !== 'undefined') module.exports = {simulieren, claudeAuswertun
   const wocheName = k => 'KW ' + Number(k.split('-W')[1]);
 
   // ---- Strategie (Vorgabe = Tipp-Strategie der Karte)
-  const VORGABE = {st: 'kelly8', wa: 'sieg', chance: 'karte', minw: '0.2', mk: '5', jv: '7', ejr: true, mr: '0', fkv: '0', fkb: '0', fkrv: '0', fkrb: '1', vf: '0', tk: false, tw: false, abzug: '23'};
+  // Vorgabe = Modell-Regel der Karte und des Wett-Agenten: Modell-Rang ≤ 2, Value-Faktor ≥ 1,05, Value ≥ 0, alle je Rennen
+  const VORGABE = {st: 'kelly8', wa: 'sieg', chance: 'karte', minw: '0', mk: '0', jv: '0', ejr: false, mr: '2', fkv: '0', fkb: '0', fkrv: '0', fkrb: '1', vf: '1.05', tk: false, tw: false, abzug: '23'};
   const FELDER = Object.keys(VORGABE), ZAHLEN = ['minw', 'mk', 'jv', 'mr', 'fkv', 'fkb', 'fkrv', 'fkrb', 'vf', 'abzug'];
   const EINSATZ = {kelly8: '⅛ Kelly', kelly4: '¼ Kelly', kelly2: '½ Kelly', kelly1: '1/1 Kelly', level10: '10 € fest', level50: '50 € fest', level1p: '1 % der Bank'};
   // Claude-Tipps: eigene Einsatz-Variante und Wettart (im Browser gemerkt)

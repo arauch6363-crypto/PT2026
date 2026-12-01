@@ -947,3 +947,15 @@ def test_hoechster_kelly_und_wert_je_rennen():
 def test_festkurs_rang():
     assert vb.festkurs_rang([3.0, None, 8.0, 3.0, 20.0]) == [0.1667, None, 0.6667, 0.1667, 1.0]
     assert vb.festkurs_rang([5.0, None]) == [None, None]
+
+
+def test_modell_rang_nach_power_wie_karte():
+    rn = {"race_id": "20261201R1C1", "reunion": 1, "race_no": 1, "course": "X", "runners": [
+        _runner(1, 0.30, fk=4.0, p=120), _runner(2, 0.40, fk=3.0, p=110), _runner(3, 0.20, fk=6.0, p=120),
+        _runner(4, 0.10, fk=12.0, p=100)]}
+    z = {r["no"]: r for r in vb._pferde_rennen(rn, "20261201")}
+    assert [z[i]["mrang"] for i in (1, 2, 3, 4)] == [1, 3, 1, 4]          # Rang nach power.p, nicht nach Siegchance
+    assert z[2]["rank_fq"] == 1                                             # faire Quote sähe Nr. 2 vorne
+    pool = pd.DataFrame(list(z.values())).assign(nr=False)
+    sel = vb.auswahl(pool.assign(wert=0.1), vb.FilterConfig(minw=0.0, mode="none", max_rang=2))
+    assert sorted(sel["no"]) == [1, 3]
