@@ -109,12 +109,14 @@ def test_vollblut_regex_wie_dashboard():
 def test_modell_tipps_rang_und_faktor():
     def l(no, p, sieg, fk, wert, nr=False):
         return {"no": no, "horse": f"H{no}", "nr": nr, "power": {"p": p, "sieg": sieg, "wert": wert}, "fk": {"sieg": fk}}
-    r = {"runners": [l(1, 130, 0.30, 3.0, 1.10), l(2, 120, 0.20, 9.0, 1.05), l(3, 120, 0.20, 12.0, 1.20),
+    r = {"runners": [l(1, 130, 0.30, 3.5, 1.10), l(2, 120, 0.20, 9.0, 1.05), l(3, 120, 0.20, 12.0, 1.20),
                      l(4, 110, 0.15, 6.0, 1.30), l(5, 140, 0.40, 2.0, 1.50, nr=True), l(6, 100, 0.10, None, 1.40)]}
     # Rang: 1 → 1, 2 und 3 gleich → 2, 4 → 4; Nichtstarter zählt nicht; ohne Festkurs kein Tipp
-    assert [(m["no"], m["fk"], m["p"]) for m in au.modell_tipps(r)] == [(1, 3.0, 0.30), (2, 9.0, 0.20), (3, 12.0, 0.20)]
+    assert [(m["no"], m["fk"], m["p"]) for m in au.modell_tipps(r)] == [(1, 3.5, 0.30), (2, 9.0, 0.20), (3, 12.0, 0.20)]
     r["runners"][1]["power"]["wert"] = 1.04                                     # Faktor unter 1,05
     assert [m["no"] for m in au.modell_tipps(r)] == [1, 3]
+    r["runners"][0]["fk"]["sieg"] = 3.2                                         # 3,2 × 0,30 − 1 < 0: kein Value
+    assert [m["no"] for m in au.modell_tipps(r)] == [3]
 
 
 def test_modell_tipps_im_payload_ohne_doppelte_nap_bet():
@@ -126,7 +128,8 @@ def test_modell_tipps_im_payload_ohne_doppelte_nap_bet():
     ts, _ = au.tipps(karte, dg, "13:00")
     kz = {t["name"]: (t["kennzeichen"], t["mq"]) for t in ts}
     assert kz["STARAC"][0] == "NAP" and kz["ROULETTE"][0] == "BET"            # kein zusätzlicher MODELL-Tipp
-    assert kz["SUPERCLASS"] == ("MODELL", 6.5) and kz["CHERRY PIE"] == ("MODELL", 6.0)
+    assert kz["SUPERCLASS"] == ("MODELL", 6.5)                                 # 6,5 × 0,217 − 1 > 0
+    assert "CHERRY PIE" not in kz                                               # 6,0 × 0,15 − 1 < 0: kein Value
     assert sum(t["name"] == "STARAC" for t in ts) == 1
 
 

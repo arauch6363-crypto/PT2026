@@ -109,17 +109,15 @@ input{color:inherit}
       <sc-if value="{{ tipsOpen }}" hint-placeholder-val="{{ false }}">
         <div style="padding:0 12px 12px">
           <sc-for list="{{ tips.rows }}" as="tw" hint-placeholder-count="3">
-            <button onClick="{{ tw.pick }}" style="width:100%;border:0;border-top:1px solid var(--tip-line);background:{{ tw.bg }};color:inherit;display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:2px 10px;align-items:center;padding:8px 6px;cursor:pointer;text-align:left;border-radius:{{ tw.rad }}">
+            <button onClick="{{ tw.pick }}" style="width:100%;border:0;border-top:1px solid var(--tip-line);background:{{ tw.bg }};color:inherit;display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:2px 10px;align-items:center;padding:8px 6px;cursor:pointer;text-align:left;border-radius:{{ tw.rad }}">
               <span style="grid-row:span 2;font-family:'Spline Sans Mono',monospace;font-size:13px;font-weight:600;color:#D9A43A">{{ tw.rang }}</span>
               <span style="min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px"><span style="font-family:'Spline Sans Mono',monospace;font-size:11px;color:var(--tip-mute);margin-right:6px">C{{ tw.c }} {{ tw.time }}</span><b style="margin-right:4px">{{ tw.no }}</b><span style="font-weight:700;font-stretch:80%;text-transform:uppercase">{{ tw.horse }}</span></span>
               <span style="grid-row:span 2;font-family:'Spline Sans Mono',monospace;font-size:15px;font-weight:600;text-align:right">{{ tw.einsatz }}</span>
-              <span style="font-family:'Spline Sans Mono',monospace;font-size:11px;color:var(--tip-mute)">FK {{ tw.fk }} · Wert <b style="color:var(--tip-good)">{{ tw.wert }}</b> · Kelly {{ tw.kelly }}</span>
+              <span style="font-family:'Spline Sans Mono',monospace;font-size:11px;color:var(--tip-mute)">FK {{ tw.fk }} · Wert <b style="color:var(--tip-good)">{{ tw.wert }}</b> · {{ tw.kelly }}</span>
             </button>
           </sc-for>
           <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;border-top:1px solid var(--tip-line);padding-top:10px;margin-top:2px">
             <span style="font-size:11px;color:var(--tip-mute);flex:1 1 100%;line-height:1.35">{{ tips.rule }}</span>
-            <label title="Mindest-Kelly-Anteil Wert ÷ (FK − 1) für einen Tipp" style="display:flex;align-items:center;gap:5px;font-size:11px;color:var(--tip-mute)">Kelly ≥ <input value="{{ tipKStr }}" onChange="{{ onTipK }}" inputmode="decimal" style="width:44px;height:32px;border-radius:6px;border:1px solid var(--tip-line2);background:var(--tip-in);color:var(--tip-fg);font-family:'Spline Sans Mono',monospace;font-size:13px;text-align:right;padding:0 6px"> %</label>
-            <label title="Höchstens so viele Tipps je Veranstaltung" style="display:flex;align-items:center;gap:5px;font-size:11px;color:var(--tip-mute)">max. <input value="{{ tipNStr }}" onChange="{{ onTipN }}" inputmode="numeric" style="width:36px;height:32px;border-radius:6px;border:1px solid var(--tip-line2);background:var(--tip-in);color:var(--tip-fg);font-family:'Spline Sans Mono',monospace;font-size:13px;text-align:right;padding:0 6px"></label>
             <label title="Startbank dieses Renntags (ganze Euro)" style="display:flex;align-items:center;gap:5px;font-size:11px;color:var(--tip-mute);margin-left:auto">Bank <input value="{{ bankStr }}" onChange="{{ onBank }}" inputmode="numeric" style="width:64px;height:32px;border-radius:6px;border:1px solid var(--tip-line2);background:var(--tip-in);color:var(--tip-fg);font-family:'Spline Sans Mono',monospace;font-size:13px;text-align:right;padding:0 6px"> €</label>
           </div>
         </div>
@@ -239,7 +237,7 @@ input{color:inherit}
             <span style="display:block;font-size:11.5px;color:#57534B;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ r.jt }}</span>
           </span>
           <span style="text-align:right">
-            <span style="display:block;font-family:'Spline Sans Mono',monospace;font-weight:600;font-size:17px;line-height:1.1;color:{{ r.fairFg }}">{{ r.fairTxt }}</span>
+            <span title="{{ r.vfTip }}" style="display:inline-block;font-family:'Spline Sans Mono',monospace;font-weight:600;font-size:17px;line-height:1.1;color:{{ r.fairFg }};border:{{ r.vfBd }};border-radius:4px;padding:{{ r.vfPad }}">{{ r.fairTxt }}</span>
             <span style="display:block;font-size:10.5px;color:#8C877C;white-space:nowrap">{{ r.mktLab }} {{ r.mktTxt }}</span>
           </span>
         </div>
@@ -274,7 +272,7 @@ input{color:inherit}
           </div>
         </div>
         <div style="display:flex;flex-direction:column;align-items:flex-end;gap:3px;padding-top:2px">
-          <span style="font-family:'Spline Sans Mono',monospace;font-weight:600;font-size:21px;line-height:1;color:{{ r.fairFg }}">{{ r.fairTxt }}</span>
+          <span title="{{ r.vfTip }}" style="font-family:'Spline Sans Mono',monospace;font-weight:600;font-size:21px;line-height:1;color:{{ r.fairFg }};border:{{ r.vfBd }};border-radius:5px;padding:{{ r.vfPad }}">{{ r.fairTxt }}</span>
           <span title="{{ r.kTip }}" style="font-family:'Spline Sans Mono',monospace;font-size:10.5px;font-weight:600;white-space:nowrap;color:{{ r.kFg }}">K {{ r.kTxt }}</span>
         </div>
         <div style="grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) 52px;gap:10px;align-items:center;margin-top:2px">
@@ -958,6 +956,20 @@ function starten(K){
 // ---------------------------------------------------------------------------------------------------------------
 // Daten der Karte (DATA aus racecard.baue_daten) in die Form, die die Logik des Designs liest
 const SORTS = ["fair", "value", "kelly", "prono", "no"];
+// Modell-Tipps (wie der Wett-Agent, agent_wettstar/ausloesen.modell_tipps): Modell-Rang ≤ 2 (nach power.p,
+// Gleichstand zählt), Value-Faktor ≥ 1,05, Value = Festkurs × Siegchance − 1 ≥ 0; Pferde mit NAP/BET nicht doppelt
+const TIPP_RANG_MAX = 2, TIPP_VF_MIN = 1.05, TIPP_EINSATZ_MIN = 5, TIPP_KELLY = 0.125;
+function modellTipps(r){
+  const st = (r.runners || []).filter(x => !x.nr && x.power && x.power.p != null);
+  const claude = new Set((r.runners || []).filter(x => x.claude && (x.claude.urteil === 'wette' || x.claude.urteil === 'klein')).map(x => x.no));
+  return st.map(x => { const pw = x.power, fk = x.fk?.sieg, p = pw.sieg, vf = pw.wert;
+      const mrang = 1 + st.filter(y => y.power.p > pw.p).length;
+      if (!(fk > 1) || p == null || vf == null || claude.has(x.no)) return null;
+      const wert = fk * p - 1, kelly = Math.max(0, wert / (fk - 1));
+      return mrang <= TIPP_RANG_MAX && vf >= TIPP_VF_MIN - 1e-9 && wert >= -1e-9
+        ? { no: x.no, horse: x.horse, mrang, fk, wert, vf, kelly } : null; }).filter(Boolean);
+}
+const tippEinsatz = (bank, t) => Math.max(TIPP_EINSATZ_MIN, Math.round(bank * TIPP_KELLY * t.kelly));
 function tippN(TR){ const n = parseInt(store.get("rc-tipp-n") || "", 10); return n > 0 ? n : (TR && TR.je_veranstaltung) || 7; }
 function tippK(TR){ const k = parseFloat(store.get("rc-tipp-k") || ""); return k >= 0 ? k : 100 * ((TR && TR.min_kelly) ?? 0.05); }
 function karteIndex(D){
@@ -968,7 +980,7 @@ function karteIndex(D){
       going: r.going, goingAssumed: r.going_assumed, prize: r.prize, declared: r.declared, type: r.type, age: r.age,
       corde: r.corde, cls: r.class, pace: r.pace, bias: r.bias ? r.bias.bias : null,
       prono: P ? { sel: (P.selection || []).map(s => s.no), text: P.text_de || P.text, consensus: P.consensus || [] } : null,
-      tips: r.runners.filter(x => !x.nr && x.power && x.power.tipp).map(x => ({ ...x.power.tipp, no: x.no, horse: x.horse })),
+      tips: modellTipps(r),
       hasFK: r.runners.some(x => x.fk && x.fk.sieg != null), claude: r.claude || null,
       claudeTips: r.runners.filter(x => !x.nr && x.claude && (x.claude.urteil === 'wette' || x.claude.urteil === 'klein'))
         .map(x => ({ ...x.claude, no: x.no, horse: x.horse, fkJetzt: x.fk?.sieg ?? null })) };
@@ -977,8 +989,9 @@ function karteIndex(D){
   return { idx: { ...D, races: rennen }, races };
 }
 
+const VF_SILBER = 1.05, VF_GOLD = 1.10;   // Value-Faktor: silberner / goldener Rahmen um die faire Quote
 const C = { ink:'#161512', ink2:'#57534B', ink3:'#8C877C', line:'#DCD8CE', paper:'#F6F4EF', card:'#FFFDF9',
-  green:'#0B4D3C', onGreen:'#FEFEFE', good:'#2F8A55', goodBg:'#E2F1E6', bad:'#B9533D', badBg:'#F6E3DC', gold:'#D9A43A', goldBg:'#F3E9CF', mid:'#CFCAC0', soft:'#EEEBE4' };
+  green:'#0B4D3C', onGreen:'#FEFEFE', good:'#2F8A55', goodBg:'#E2F1E6', bad:'#B9533D', badBg:'#F6E3DC', gold:'#D9A43A', goldBg:'#F3E9CF', silver:'#9EA3A8', mid:'#CFCAC0', soft:'#EEEBE4' };
 const LO = Math.log(1.5), HI = Math.log(100);
 const pos = o => Math.max(0, Math.min(100, (Math.log(Math.max(1.5, Math.min(100, o))) - LO) / (HI - LO) * 100));
 const tc = s => (s || '').toLowerCase().replace(/(^|[\s\-'.(])([a-zà-ÿ])/g, (m, a, b) => a + b.toUpperCase());
@@ -1034,7 +1047,8 @@ const LEGEND = [
   ['Power', 'Stärke-Einschätzung des Modells ohne Marktdaten (100 = Feldschnitt, ±10 je Standardabweichung). Steht aufgeklappt bei „Warum Power“ mit den stärksten Treibern und im Reiter Info; in der Übersicht zählt die faire Quote mit der Siegchance („Sieg 12 %“).'],
   ['Quoten-Leiter', 'Logarithmische Achse 1,5 – 100. Hohler Ring = faire Quote des Modells, gefüllter Punkt = Marktkurs: Wettstar-Festkurs, wenn vorhanden, sonst Toto, sonst PMU-Prognose (Marge herausgerechnet). Punkt rechts vom Ring = Markt zahlt mehr als fair (grün).'],
   ['Value-Lücke', 'Festkurs × Modell-Siegchance − 1, also der Erwartungswert je 1 € Einsatz. Ab der Schwelle (Standard +20 %) grün, spiegelbildlich rot; nur bis Kurs 30.'],
-  ['Tipps', 'Je Veranstaltung die Starter mit dem höchsten Kelly-Anteil Wert ÷ (FK − 1): nur Sieg, Wert ≥ 20 %, Kelly-Anteil ≥ 5 %, höchstens 7 je Veranstaltung und einer je Rennen. Einsatz = Bank × ⅛ Kelly × Kelly-Anteil, auf ganze Euro. Kelly-Schwelle, Anzahl und Bank im Tipp-Kasten änderbar (Bank je Renntag gespeichert). Antippen springt ins Rennen.'],
+  ['Rahmen um die faire Quote', 'Value-Faktor der Karte (eigenes Modell: wo das Modell dem Markt am ehesten voraus ist; 1 = neutral): silberner Rahmen ab 1,05, goldener Rahmen ab 1,10. Die Zahl steht im Tooltip der fairen Quote. Der Faktor fließt nicht in die faire Quote selbst ein.'],
+  ['Tipps', 'Modell-Regel wie beim Wett-Agenten: je Rennen jedes Pferd mit Modell-Rang ≤ 2 (M1/M2), Value-Faktor ≥ 1,05 und Value (Festkurs × Siegchance − 1) ≥ 0. Nur Sieg zum Festkurs; Einsatz ⅛ Kelly der Bank (Feld „Bank“), mindestens 5 €. Pferde, die schon NAP oder BET aus dem Claude-Durchgang sind, stehen nicht zusätzlich in der Liste.'],
   ['Valeur', 'Handicap-Rating. Groß: bereinigt aufs heutige Gewicht (Valeur − Gewicht + 55), klein: roh. S/P = letzte Sieg- bzw. Platzmarke im Handicap, in Klammern die Differenz zu heute.'],
   ['RTR / ARR / TR', 'RTR: Rating-Leistung, aufs heutige Gewicht bereinigt (klein: roh). ARR: Leistung gemessen am vorderen Drittel des Einlaufs (kg), Ø der letzten Läufe, gewichtsbereinigt. TR: Zeit-Rating (lb) plus Upgrade aus dem Finishing Speed, aufs heutige Gewicht umgerechnet. #x/n = Rang im Feld. In „Letzte Läufe“ ARR/TR antippen öffnet den Feldvergleich.'],
   ['ΔL600 / ΔB200', 'Tracking: Tempo der letzten 600 m bzw. schnellstes 200-m-Segment der letzten 800 m gegen die Erwartung (km/h), gleiche Bahn/Tag/Boden, korrigiert um Distanz, Tempo, Klasse. + = schneller.'],
@@ -1288,15 +1302,15 @@ class Component extends DCLogic {
       fg: s.tab === k ? C.ink : C.ink3, bd: s.tab === k ? C.ink : 'transparent', pick: () => this.setState({ tab: k }) }));
     const TR = idx.tipp_regel || {}, bank = s.bank || 500, tN = tippN(TR), tK = tippK(TR);
     const tipList = mt.races.flatMap(id => (idx.races[id].tips || []).map(t => ({ ...t, r: idx.races[id] })))
-      .filter(t => t.rang <= tN && t.kelly >= tK / 100 - 1e-6).sort((a, b) => a.rang - b.rang);
+      .sort((a, b) => String(a.r.time).localeCompare(String(b.r.time)) || a.mrang - b.mrang || a.no - b.no);
     const mtFK = mt.races.some(id => idx.races[id].hasFK);
     const tips = {
       chips: tipList.map(t => ({ c: t.r.no, no: t.no, bg: t.r.id === s.raceId ? 'var(--tip-gold)' : 'var(--tip-line)', fg: t.r.id === s.raceId ? 'var(--tip-bg)' : 'var(--tip-fg)' })),
-      none: !tipList.length, noneTxt: !TR.je_veranstaltung ? 'Keine Tipps in dieser Karte' : mtFK ? 'Kein Starter über der Schwelle' : 'Noch keine Festkurse',
-      rows: tipList.map(t => ({ rang: t.rang, c: t.r.no, time: t.r.time, no: t.no, horse: t.horse, fk: fx(t.fk, 1), wert: '+' + Math.round(t.wert * 100) + ' %',
-        kelly: fx(t.kelly * 100, 1) + ' %', einsatz: Math.round(bank * (TR.kelly || 0.125) * t.kelly) + ' €',
+      none: !tipList.length, noneTxt: mtFK ? 'Kein Starter erfüllt die Modell-Regel' : 'Noch keine Festkurse',
+      rows: tipList.map(t => ({ rang: 'M' + t.mrang, c: t.r.no, time: t.r.time, no: t.no, horse: t.horse, fk: fx(t.fk, 1), wert: '+' + Math.round(t.wert * 100) + ' %',
+        kelly: 'VF ' + fx(t.vf, 2), einsatz: tippEinsatz(bank, t) + ' €',
         bg: t.r.id === s.raceId ? 'var(--tip-sel)' : 'transparent', rad: '6px', pick: () => this.pickRace(t.r.id) })),
-      rule: 'Nur Sieg · Wert ≥ ' + Math.round((TR.min_wert ?? 0.2) * 100) + ' %, Kelly-Anteil ≥ ' + fx(tK, 1) + ' %, max. ' + tN + (TR.eins_je_rennen ? ', einer je Rennen' : '') + ' · Einsatz ' + ((TR.kelly || 0.125) === 0.125 ? '⅛' : fx(TR.kelly, 3)) + ' Kelly' + (idx.festkurse_bahnen?.[mt.course] ? ' · FK Stand ' + idx.festkurse_bahnen[mt.course] : ''),
+      rule: 'Modell-Regel wie beim Wett-Agenten: Modell-Rang ≤ ' + TIPP_RANG_MAX + ' (M1/M2), Value-Faktor ≥ ' + fx(TIPP_VF_MIN, 2) + ', Value ≥ 0 · nur Sieg zum Festkurs · Einsatz ⅛ Kelly der Bank, mind. ' + TIPP_EINSATZ_MIN + ' € · Pferde mit NAP/BET nicht doppelt' + (idx.festkurse_bahnen?.[mt.course] ? ' · FK Stand ' + idx.festkurse_bahnen[mt.course] : ''),
     };
     // Claude-Tipps der Veranstaltung (NAP/BET aus den Durchgängen), nach Startzeit
     const ctList = mt.races.flatMap(id => (idx.races[id].claudeTips || []).map(t => ({ ...t, r: idx.races[id] })))
@@ -1411,6 +1425,11 @@ class Component extends DCLogic {
           boxTip: 'Box ' + x.draw + ': Ø-Wert ' + fx(D.mean, 2) + ', Abweichung ' + sgn(D.dev, 2) + ' (z ' + sgn(D.z, 1) + ') aus ' + D.n + ' Läufen' + (D.sig ? ' – signifikant' : '') }; })(),
       op: x.nr ? .4 : 1, strike: x.nr ? 'line-through' : 'none', rowBg: isMid ? C.card : 'transparent',
       gold: !!pw?.gold, warn: !!pw?.warn,
+      // Rahmen um die faire Quote nach dem Value-Faktor der Karte: Gold ab VF_GOLD, Silber ab VF_SILBER
+      ...(() => { const vf = pw?.wert, g = vf != null && vf >= VF_GOLD - 1e-9, s = !g && vf != null && vf >= VF_SILBER - 1e-9;
+        return { vfBd: g ? '2px solid ' + C.gold : s ? '2px solid ' + C.silver : '2px solid transparent', vfPad: '1px 4px',
+          vfTip: vf == null ? '' : 'Value-Faktor ×' + fx(vf, 2) + (g ? ' – goldener Rahmen (ab ' + fx(VF_GOLD, 2) + ')'
+            : s ? ' – silberner Rahmen (ab ' + fx(VF_SILBER, 2) + ')' : '') }; })(),
       warnTip: pw?.warn ? 'Unterstes Fünftel des Value-Faktors (×' + fx(pw.wert, 2) + '): solche Pferde laufen seltener ins Geld, als ihre Quote erwarten lässt – im Test A/E ≈ 0,7' : '', power: p ?? '–', rank: rank ?? '–',
       powerFg: p == null ? C.ink3 : p >= 105 ? C.good : p <= 95 ? C.bad : C.ink, rankBg: top3 ? C.green : 'transparent', rankFg: top3 ? C.onGreen : C.ink3,
       hasLadder: !!(fair && coteFair), fairPos: fp, mktPos: mp, segL: Math.min(fp, mp), segW: Math.abs(fp - mp), tone,
@@ -1423,9 +1442,8 @@ class Component extends DCLogic {
       gapTxt: ratio == null ? '' : (g => (g > 0 ? '+' : g < 0 ? '−' : '±') + Math.abs(g) + '%')(Math.round((ratio - 1) * 100)),
       fairTxt: fOdds(fair), winPct: win ? Math.round(win * 100) + '%' : '', mktLab: mkt ? mkt.lab : 'Prognose', mktTxt: mkt ? (mkt.lab === 'Prognose' ? x.prono.sel.cote : fOdds(mkt.odds)) : '–',
       mktSub: [mkt && mkt.lab === 'FK' && x.fk.toto != null ? 'Toto ' + fOdds(x.fk.toto) : '', mkt && mkt.lab !== 'Prognose' && x.prono?.sel?.cote ? 'Prog ' + x.prono.sel.cote : ''].filter(Boolean).map(t => '· ' + t).join(' '),
-      ...(() => { const T = pw?.tipp, TR = ctx.tipR; const ok = !!(T && TR && T.rang <= tippN(TR) && T.kelly >= tippK(TR) / 100 - 1e-6);
-        const e = ok ? Math.round(ctx.bank * (TR.kelly || 0.125) * T.kelly) : 0;
-        return { isTip: ok, tipRang: ok ? T.rang : '', tipEinsatz: ok ? e + ' €' : '', tipTip: ok ? 'Festkurs ' + fx(T.fk, 1) + ' · Wert +' + Math.round(T.wert * 100) + ' % · Kelly-Anteil ' + fx(T.kelly * 100, 1) + ' % · Einsatz auf Sieg' : '' }; })(),
+      ...(() => { const T = (ctx.idx.races[ctx.race.id]?.tips || []).find(t => t.no === x.no), ok = !!T;
+        return { isTip: ok, tipRang: ok ? 'M' + T.mrang : '', tipEinsatz: ok ? tippEinsatz(ctx.bank, T) + ' €' : '', tipTip: ok ? 'Modell-Regel: Modell-Rang ' + T.mrang + ' · Value-Faktor ' + fx(T.vf, 2) + ' · Festkurs ' + fx(T.fk, 1) + ' · Wert +' + Math.round(T.wert * 100) + ' % · Einsatz auf Sieg (⅛ Kelly, mind. ' + TIPP_EINSATZ_MIN + ' €)' : '' }; })(),
       ...claudeVals(x, ctx.race),
       tip: x.prono?.konsens ? '· Tipp ' + x.prono.konsens.pos + '/' + x.prono.konsens.of : '',
       cycle: () => this.cycle(no), zu: () => this.zuklappen(no), isMid, isOpen,
