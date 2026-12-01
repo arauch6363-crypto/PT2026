@@ -7,7 +7,7 @@ Aufruf am Ende der Aufgabe „Racecard-Durchgang“ (Schritt 8 in claude_projekt
   dieses Durchgangs übergeben, damit kein Tipp zweimal gespielt wird. Bahn, Zeit und RxCy kommen aus der Karte.
 - Dazu MODELL-Tipps (Mindesteinsatz 5 €, sonst 1/8 Kelly der Startbank wie BET): in jedem Rennen dieses Durchgangs
   jedes Pferd mit Modell-Rang ≤ MODELL_RANG_MAX (nach power.p, Gleichstand zählt) und Value-Faktor (power.wert)
-  ≥ MODELL_FAKTOR_MIN, mit Festkurs, das nicht schon NAP/BET ist. Gespielt wird zum Festkurs der Karte oder gar nicht.
+  ≥ MODELL_FAKTOR_MIN und Value (Festkurs × power.sieg − 1) ≥ 0, mit Festkurs, das nicht schon NAP/BET ist. Gespielt wird zum Festkurs der Karte oder gar nicht.
 - Keine Rennen für Araber/Anglo-Araber/AQPS (vollblut.karte_nicht_vollblut, derselbe Filter wie im Value-Dashboard).
 - Rennen, die in weniger als VORLAUF_MIN Minuten starten (Paris), werden weggelassen.
 - Keine Tipps: keine Session, Ausgabe {"gestartet": false, ...}.
@@ -74,18 +74,19 @@ def _zahl(x):
 
 def modell_tipps(r: dict) -> list[dict]:
     """Starter mit Modell-Rang ≤ MODELL_RANG_MAX (1 + Zahl der Starter mit höherer Power-Zahl power.p) und
-    Value-Faktor power.wert ≥ MODELL_FAKTOR_MIN, mit Sieg-Festkurs: no, horse, fk, p (power.sieg)."""
+    Value-Faktor power.wert ≥ MODELL_FAKTOR_MIN und Value Festkurs × power.sieg − 1 ≥ 0, mit Sieg-Festkurs:
+    no, horse, fk, p (power.sieg)."""
     st = [x for x in r.get("runners") or [] if not x.get("nr")]
     ps = [_zahl((x.get("power") or {}).get("p")) for x in st]
     out = []
     for x, px in zip(st, ps):
         pw, fk = x.get("power") or {}, _zahl((x.get("fk") or {}).get("sieg"))
-        vf = _zahl(pw.get("wert"))
-        if px is None or vf is None or not (fk and fk > 1):
+        vf, p = _zahl(pw.get("wert")), _zahl(pw.get("sieg"))
+        if px is None or vf is None or p is None or not (fk and fk > 1) or fk * p - 1 < -1e-9:
             continue
         rang = 1 + sum(1 for q in ps if q is not None and q > px)
         if rang <= MODELL_RANG_MAX and vf >= MODELL_FAKTOR_MIN - 1e-9:
-            out.append({"no": int(x["no"]), "horse": x.get("horse"), "fk": fk, "p": _zahl(pw.get("sieg"))})
+            out.append({"no": int(x["no"]), "horse": x.get("horse"), "fk": fk, "p": p})
     return out
 
 
