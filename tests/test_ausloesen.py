@@ -104,3 +104,36 @@ def test_vollblut_regex_wie_dashboard():
     assert not vollblut.ist_nicht_vollblut("Prix de Deauville", "HANDICAP")
     assert vollblut.karte_nicht_vollblut({"nicht_vollblut": True})
     assert not vollblut.karte_nicht_vollblut({"name": "PRIX X", "type": "Plat"})
+
+
+def test_modell_tipps_rang_und_faktor():
+    def l(no, p, sieg, fk, wert, nr=False):
+        return {"no": no, "horse": f"H{no}", "nr": nr, "power": {"p": p, "sieg": sieg, "wert": wert}, "fk": {"sieg": fk}}
+    r = {"runners": [l(1, 130, 0.30, 3.0, 1.10), l(2, 120, 0.20, 9.0, 1.05), l(3, 120, 0.20, 12.0, 1.20),
+                     l(4, 110, 0.15, 6.0, 1.30), l(5, 140, 0.40, 2.0, 1.50, nr=True), l(6, 100, 0.10, None, 1.40)]}
+    # Rang: 1 → 1, 2 und 3 gleich → 2, 4 → 4; Nichtstarter zählt nicht; ohne Festkurs kein Tipp
+    assert [(m["no"], m["fk"], m["p"]) for m in au.modell_tipps(r)] == [(1, 3.0, 0.30), (2, 9.0, 0.20), (3, 12.0, 0.20)]
+    r["runners"][1]["power"]["wert"] = 1.04                                     # Faktor unter 1,05
+    assert [m["no"] for m in au.modell_tipps(r)] == [1, 3]
+
+
+def test_modell_tipps_im_payload_ohne_doppelte_nap_bet():
+    karte, dg = _karte(), _dg()
+    for x in karte["races"]["20261124R1C1"]["runners"]:
+        x["power"]["wert"] = 1.2                     # STARAC (Rang 1, NAP) und ROULETTE (Rang 2, BET) erfüllen die Regel
+    for x in karte["races"]["20261124R1C6"]["runners"]:
+        x["power"]["wert"] = 1.06                    # SUPERCLASS (Rang 1, „nein“) und CHERRY PIE (Rang 2)
+    ts, _ = au.tipps(karte, dg, "13:00")
+    kz = {t["name"]: (t["kennzeichen"], t["mq"]) for t in ts}
+    assert kz["STARAC"][0] == "NAP" and kz["ROULETTE"][0] == "BET"            # kein zusätzlicher MODELL-Tipp
+    assert kz["SUPERCLASS"] == ("MODELL", 6.5) and kz["CHERRY PIE"] == ("MODELL", 6.0)
+    assert sum(t["name"] == "STARAC" for t in ts) == 1
+
+
+def test_grenzen_je_ausloesung_kuerzen_nur_modell():
+    t = lambda i, kz: {"race_id": f"R{i}", "nr": i, "name": f"H{i}", "kennzeichen": kz}
+    ts = [t(i, "NAP") for i in range(10)] + [t(10 + i, "MODELL") for i in range(15)]   # 100 € NAP + 75 € MODELL
+    behalten, weg = au.in_grenzen(ts)
+    assert sum(x["kennzeichen"] == "NAP" for x in behalten) == 10
+    assert sum(x["kennzeichen"] == "MODELL" for x in behalten) == 10                     # 150 € bzw. 20 Tipps
+    assert len(weg) == 5 and all("Grenze" in w for w in weg)
