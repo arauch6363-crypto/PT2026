@@ -239,7 +239,7 @@ input{color:inherit}
             <span style="display:block;font-size:11.5px;color:#57534B;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ r.jt }}</span>
           </span>
           <span style="text-align:right">
-            <span style="display:block;font-family:'Spline Sans Mono',monospace;font-weight:600;font-size:17px;line-height:1.1;color:{{ r.fairFg }}">{{ r.fairTxt }}</span>
+            <span title="{{ r.vfTip }}" style="display:inline-block;font-family:'Spline Sans Mono',monospace;font-weight:600;font-size:17px;line-height:1.1;color:{{ r.fairFg }};border:{{ r.vfBd }};border-radius:4px;padding:{{ r.vfPad }}">{{ r.fairTxt }}</span>
             <span style="display:block;font-size:10.5px;color:#8C877C;white-space:nowrap">{{ r.mktLab }} {{ r.mktTxt }}</span>
           </span>
         </div>
@@ -274,7 +274,7 @@ input{color:inherit}
           </div>
         </div>
         <div style="display:flex;flex-direction:column;align-items:flex-end;gap:3px;padding-top:2px">
-          <span style="font-family:'Spline Sans Mono',monospace;font-weight:600;font-size:21px;line-height:1;color:{{ r.fairFg }}">{{ r.fairTxt }}</span>
+          <span title="{{ r.vfTip }}" style="font-family:'Spline Sans Mono',monospace;font-weight:600;font-size:21px;line-height:1;color:{{ r.fairFg }};border:{{ r.vfBd }};border-radius:5px;padding:{{ r.vfPad }}">{{ r.fairTxt }}</span>
           <span title="{{ r.kTip }}" style="font-family:'Spline Sans Mono',monospace;font-size:10.5px;font-weight:600;white-space:nowrap;color:{{ r.kFg }}">K {{ r.kTxt }}</span>
         </div>
         <div style="grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) 52px;gap:10px;align-items:center;margin-top:2px">
@@ -977,8 +977,9 @@ function karteIndex(D){
   return { idx: { ...D, races: rennen }, races };
 }
 
+const VF_SILBER = 1.05, VF_GOLD = 1.10;   // Value-Faktor: silberner / goldener Rahmen um die faire Quote
 const C = { ink:'#161512', ink2:'#57534B', ink3:'#8C877C', line:'#DCD8CE', paper:'#F6F4EF', card:'#FFFDF9',
-  green:'#0B4D3C', onGreen:'#FEFEFE', good:'#2F8A55', goodBg:'#E2F1E6', bad:'#B9533D', badBg:'#F6E3DC', gold:'#D9A43A', goldBg:'#F3E9CF', mid:'#CFCAC0', soft:'#EEEBE4' };
+  green:'#0B4D3C', onGreen:'#FEFEFE', good:'#2F8A55', goodBg:'#E2F1E6', bad:'#B9533D', badBg:'#F6E3DC', gold:'#D9A43A', goldBg:'#F3E9CF', silver:'#9EA3A8', mid:'#CFCAC0', soft:'#EEEBE4' };
 const LO = Math.log(1.5), HI = Math.log(100);
 const pos = o => Math.max(0, Math.min(100, (Math.log(Math.max(1.5, Math.min(100, o))) - LO) / (HI - LO) * 100));
 const tc = s => (s || '').toLowerCase().replace(/(^|[\s\-'.(])([a-zà-ÿ])/g, (m, a, b) => a + b.toUpperCase());
@@ -1034,6 +1035,7 @@ const LEGEND = [
   ['Power', 'Stärke-Einschätzung des Modells ohne Marktdaten (100 = Feldschnitt, ±10 je Standardabweichung). Steht aufgeklappt bei „Warum Power“ mit den stärksten Treibern und im Reiter Info; in der Übersicht zählt die faire Quote mit der Siegchance („Sieg 12 %“).'],
   ['Quoten-Leiter', 'Logarithmische Achse 1,5 – 100. Hohler Ring = faire Quote des Modells, gefüllter Punkt = Marktkurs: Wettstar-Festkurs, wenn vorhanden, sonst Toto, sonst PMU-Prognose (Marge herausgerechnet). Punkt rechts vom Ring = Markt zahlt mehr als fair (grün).'],
   ['Value-Lücke', 'Festkurs × Modell-Siegchance − 1, also der Erwartungswert je 1 € Einsatz. Ab der Schwelle (Standard +20 %) grün, spiegelbildlich rot; nur bis Kurs 30.'],
+  ['Rahmen um die faire Quote', 'Value-Faktor der Karte (eigenes Modell: wo das Modell dem Markt am ehesten voraus ist; 1 = neutral): silberner Rahmen ab 1,05, goldener Rahmen ab 1,10. Die Zahl steht im Tooltip der fairen Quote. Der Faktor fließt nicht in die faire Quote selbst ein.'],
   ['Tipps', 'Je Veranstaltung die Starter mit dem höchsten Kelly-Anteil Wert ÷ (FK − 1): nur Sieg, Wert ≥ 20 %, Kelly-Anteil ≥ 5 %, höchstens 7 je Veranstaltung und einer je Rennen. Einsatz = Bank × ⅛ Kelly × Kelly-Anteil, auf ganze Euro. Kelly-Schwelle, Anzahl und Bank im Tipp-Kasten änderbar (Bank je Renntag gespeichert). Antippen springt ins Rennen.'],
   ['Valeur', 'Handicap-Rating. Groß: bereinigt aufs heutige Gewicht (Valeur − Gewicht + 55), klein: roh. S/P = letzte Sieg- bzw. Platzmarke im Handicap, in Klammern die Differenz zu heute.'],
   ['RTR / ARR / TR', 'RTR: Rating-Leistung, aufs heutige Gewicht bereinigt (klein: roh). ARR: Leistung gemessen am vorderen Drittel des Einlaufs (kg), Ø der letzten Läufe, gewichtsbereinigt. TR: Zeit-Rating (lb) plus Upgrade aus dem Finishing Speed, aufs heutige Gewicht umgerechnet. #x/n = Rang im Feld. In „Letzte Läufe“ ARR/TR antippen öffnet den Feldvergleich.'],
@@ -1411,6 +1413,11 @@ class Component extends DCLogic {
           boxTip: 'Box ' + x.draw + ': Ø-Wert ' + fx(D.mean, 2) + ', Abweichung ' + sgn(D.dev, 2) + ' (z ' + sgn(D.z, 1) + ') aus ' + D.n + ' Läufen' + (D.sig ? ' – signifikant' : '') }; })(),
       op: x.nr ? .4 : 1, strike: x.nr ? 'line-through' : 'none', rowBg: isMid ? C.card : 'transparent',
       gold: !!pw?.gold, warn: !!pw?.warn,
+      // Rahmen um die faire Quote nach dem Value-Faktor der Karte: Gold ab VF_GOLD, Silber ab VF_SILBER
+      ...(() => { const vf = pw?.wert, g = vf != null && vf >= VF_GOLD - 1e-9, s = !g && vf != null && vf >= VF_SILBER - 1e-9;
+        return { vfBd: g ? '2px solid ' + C.gold : s ? '2px solid ' + C.silver : '2px solid transparent', vfPad: '1px 4px',
+          vfTip: vf == null ? '' : 'Value-Faktor ×' + fx(vf, 2) + (g ? ' – goldener Rahmen (ab ' + fx(VF_GOLD, 2) + ')'
+            : s ? ' – silberner Rahmen (ab ' + fx(VF_SILBER, 2) + ')' : '') }; })(),
       warnTip: pw?.warn ? 'Unterstes Fünftel des Value-Faktors (×' + fx(pw.wert, 2) + '): solche Pferde laufen seltener ins Geld, als ihre Quote erwarten lässt – im Test A/E ≈ 0,7' : '', power: p ?? '–', rank: rank ?? '–',
       powerFg: p == null ? C.ink3 : p >= 105 ? C.good : p <= 95 ? C.bad : C.ink, rankBg: top3 ? C.green : 'transparent', rankFg: top3 ? C.onGreen : C.ink3,
       hasLadder: !!(fair && coteFair), fairPos: fp, mktPos: mp, segL: Math.min(fp, mp), segW: Math.abs(fp - mp), tone,
