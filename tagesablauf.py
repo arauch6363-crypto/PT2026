@@ -378,7 +378,7 @@ def morgen(base, tag: date | None = None, *, dashboard: bool = True, karte: bool
         erg["karte"] = str(_versuchen("Rennkarte", lambda: _racecard.run(base, tag, festkurse=False,
                                                                            uebersetzen_aktiv=False), log, schlafen))
         log(f"Rennkarte gebaut: {Path(erg['karte']).name}")
-        daten = json.loads(sp.read_text(encoding="utf-8"))
+        daten = _racecard.daten_lesen(sp)
         ohne = boden_annahme(daten)
         if ohne:
             log(f"Boden nur angenommen: {', '.join(ohne)} – prüfe France Galop vor den Festkursen erneut.")
@@ -397,7 +397,7 @@ def morgen(base, tag: date | None = None, *, dashboard: bool = True, karte: bool
 
     if not festkurse:
         return erg
-    if not sp.exists():
+    if not _racecard.daten_vorhanden(sp):
         log(f"Keine Kartendaten {sp.name} – Festkurse übersprungen.")
         return erg
     log(f"— Festkurse je Veranstaltung ab {FK_VORLAUF_MIN} min vor dem ersten Rennen, alle {FK_TAKT_MIN} min —")
@@ -409,7 +409,7 @@ def morgen(base, tag: date | None = None, *, dashboard: bool = True, karte: bool
     leer: dict[str, int] = {}
     begonnen: set[str] = set()                           # Start-Meldung je Veranstaltung nur einmal
     while True:
-        daten = json.loads(sp.read_text(encoding="utf-8"))
+        daten = _racecard.daten_lesen(sp)
         hhmm = jetzt().strftime("%H:%M")
         alle = veranstaltungen(daten)
         for k, v in alle.items():
@@ -435,7 +435,7 @@ def morgen(base, tag: date | None = None, *, dashboard: bool = True, karte: bool
                 _racecard.festkurse_aktualisieren(base, tag)
             except Exception as e:                       # Wettstar/Netz: beim nächsten Takt erneut
                 log(f"  Festkurse nicht geholt: {type(e).__name__}: {e}")
-            daten = json.loads(sp.read_text(encoding="utf-8"))
+            daten = _racecard.daten_lesen(sp)
             nach = offene_veranstaltungen(daten, jetzt().strftime("%H:%M"))
             jetzt_v = veranstaltungen(daten)
             for k in faellig:

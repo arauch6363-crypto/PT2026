@@ -41,6 +41,14 @@ class Karte:
     def daten_pfad(self, out):
         return Path(out).with_name(Path(out).stem + "_daten.json")
 
+    @staticmethod
+    def daten_lesen(sp):
+        return json.loads(Path(sp).read_text(encoding="utf-8"))
+
+    @staticmethod
+    def daten_vorhanden(sp):
+        return Path(sp).exists()
+
     def _pfad(self):
         return self.daten_pfad(self.base / "racecards" / f"racecard_{TAG:%Y%m%d}.html")
 

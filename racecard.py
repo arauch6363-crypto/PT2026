@@ -3095,8 +3095,12 @@ def run(base: Path, tag=None, out: Path | None = None, *, nur_flach: bool = True
     out.parent.mkdir(parents=True, exist_ok=True)
     sp = daten_pfad(out)                                   # fertig berechnete Daten für festkurse_aktualisieren
     daten_schreiben(sp, daten)
-    print(f"Kartendaten gespeichert (für festkurse_aktualisieren): {sp}  ({sp.stat().st_size / 1e6:.1f} MB)")
+    print(f"Kartendaten gespeichert (für festkurse_aktualisieren): {daten_gz(sp)}  "
+          f"({daten_gz(sp).stat().st_size / 1e6:.1f} MB)")
     _ausgeben(daten, out, claude)
+    weg = karten_aufraeumen(out.parent, tag)
+    if weg:
+        print(f"Ältere Karten-HTML gelöscht ({len(weg)}; Kartendaten bleiben): {', '.join(weg)}")
     return out
 
 
@@ -3115,10 +3119,10 @@ def festkurse_uebernehmen(daten: dict, pfad: Path) -> set:
     """Festkurse/Toto (x["fk"]) je Rennen und Startnummer aus gespeicherten Kartendaten in neue übernehmen, samt
     festkurse_stand und festkurse_bahnen. Rückgabe: race_ids, in denen ein Festkurs Sieg übernommen wurde."""
     pfad = Path(pfad)
-    if not pfad.exists():
+    if not daten_vorhanden(pfad):
         print(f"Festkurse behalten: keine gespeicherte Karte {pfad.name} – Festkurse werden neu geholt.")
         return set()
-    alt = json.loads(pfad.read_text(encoding="utf-8"))
+    alt = daten_lesen(pfad)
     alt_r, mit = alt.get("races") or {}, set()
     n = 0
     for rid, r in (daten.get("races") or {}).items():
@@ -3136,33 +3140,97 @@ def festkurse_uebernehmen(daten: dict, pfad: Path) -> set:
     return mit
 
 
-def daten_schreiben(sp: Path, daten: dict) -> None:
-    """Kartendaten als JSON und zusätzlich gzip-komprimiert (…_daten.json.gz, rund 1/10 der Größe): Die Aufgabe
-    „Racecard-Durchgang“ lädt über das Drive-Tool höchstens 10 MB – Karte und JSON werden größer."""
+def daten_schreiben(sp: Path, daten: dict) -> bool:
+    """Kartendaten nur noch gzip-komprimiert (…_daten.json.gz, rund 1/3 der Größe; seit 12/2026 ohne die
+    unkomprimierte …_daten.json, um Drive-Speicher zu sparen). Die Aufgabe „Racecard-Durchgang“ lädt über das
+    Drive-Tool höchstens 10 MB. Geschrieben wird nur, wenn sich der Inhalt geändert hat (jede neue Fassung kostet in
+    Drive zusätzlich eine gespeicherte Version). Rückgabe: geschrieben?"""
     import gzip
     text = json.dumps(daten, ensure_ascii=False, separators=(",", ":"))
-    Path(sp).write_text(text, encoding="utf-8")
-    with gzip.open(Path(sp).with_name(Path(sp).name + ".gz"), "wt", encoding="utf-8", compresslevel=6) as f:
+    gz = daten_gz(sp)
+    if gz.exists():
+        try:
+            with gzip.open(gz, "rt", encoding="utf-8") as f:
+                if f.read() == text:
+                    return False
+        except (OSError, EOFError):
+            pass
+    gz.parent.mkdir(parents=True, exist_ok=True)
+    with gzip.open(gz, "wt", encoding="utf-8", compresslevel=6) as f:
         f.write(text)
+    return True
 
 
 def daten_pfad(out: Path) -> Path:
-    """Gespeicherte Kartendaten neben der HTML-Datei: racecard_JJJJMMTT_daten.json."""
+    """Name der Kartendaten neben der HTML-Datei: racecard_JJJJMMTT_daten.json (gespeichert wird …_daten.json.gz,
+    siehe daten_gz; lesen mit daten_lesen, das auch ältere unkomprimierte Dateien findet)."""
     return Path(out).with_name(Path(out).stem + "_daten.json")
 
 
+def daten_gz(sp: Path) -> Path:
+    """Komprimierte Kartendaten zu daten_pfad: …_daten.json.gz."""
+    return Path(sp).with_name(Path(sp).name + ".gz") if not str(sp).endswith(".gz") else Path(sp)
+
+
+def daten_vorhanden(sp: Path) -> bool:
+    """Gibt es Kartendaten (…_daten.json.gz oder ältere …_daten.json)?"""
+    return daten_gz(sp).exists() or Path(sp).exists()
+
+
+def json_lesen(pfad: Path) -> dict:
+    """JSON-Datei lesen, auch gzip-komprimiert (Endung .gz)."""
+    import gzip
+    pfad = Path(pfad)
+    if pfad.suffix == ".gz":
+        with gzip.open(pfad, "rt", encoding="utf-8") as f:
+            return json.load(f)
+    return json.loads(pfad.read_text(encoding="utf-8"))
+
+
+def daten_lesen(sp: Path) -> dict:
+    """Kartendaten lesen: …_daten.json.gz, sonst (ältere Tage) …_daten.json."""
+    gz = daten_gz(sp)
+    return json_lesen(gz if gz.exists() else Path(sp))
+
+
+KARTE_HTML_TAGE = 7    # Karten-HTML älterer Tage löschen (karten_aufraeumen); die Kartendaten (.gz) bleiben
+
+
+def karten_aufraeumen(ordner: Path, heute, tage: int = KARTE_HTML_TAGE) -> list[str]:
+    """Karten-HTML (racecard_JJJJMMTT.html) löschen, die älter als `tage` Tage sind und deren Kartendaten noch da
+    sind (daraus lässt sich die Karte jederzeit neu erzeugen: durchgang.py markieren). Rückgabe: gelöschte Namen."""
+    import re
+    grenze = (pd.Timestamp(heute) - pd.Timedelta(days=tage)).strftime("%Y%m%d")
+    weg = []
+    for f in sorted(Path(ordner).glob("racecard_*.html")):
+        m = re.fullmatch(r"racecard_(\d{8})\.html", f.name)
+        if m and m.group(1) < grenze and daten_vorhanden(daten_pfad(f)):
+            try:
+                f.unlink()
+                weg.append(f.name)
+            except OSError:
+                pass
+    return weg
+
+
 CLAUDE_BLIND = False   # racecard_JJJJMMTT_claude.json (blinde Datei für den alten Skill rennkarten-durchgang) schreiben;
-#                        seit 11/2026 aus – der Durchgang liest die HTML-Karte. Die Marktdatei entsteht immer.
+#                        seit 11/2026 aus – der Durchgang liest die Kartendaten.
+MARKT_DATEI = False    # racecard_JJJJMMTT_markt.json schreiben; seit 12/2026 aus – Prognose und Konsens stehen in den
+#                        Kartendaten (tipp_auswertung und H5 lesen sie dort)
 
 
 def _ausgeben(daten: dict, out: Path, claude: bool = True) -> None:
     """HTML und (mit claude=True) die beiden Claude-JSONs schreiben. Die HTML bekommt die Urteile der Durchgänge des
     Tages (durchgang_JJJJMMTT_*.json im selben Ordner); Kartendaten und Claude-JSONs bleiben ohne sie."""
     import durchgang
-    out.write_text(html(durchgang.mit_durchgaengen(daten, out.parent)), encoding="utf-8")
-    print(f"Race Card gespeichert: {out}  ({daten['history']['runs']} historische Läufe, "
-          f"davon {daten['history']['tracked']} mit Tracking)")
-    if claude:                                            # Marktdatei (tipp_auswertung, H5); blinde nur auf Wunsch
+    seite = html(durchgang.mit_durchgaengen(daten, out.parent))
+    if out.exists() and out.read_text(encoding="utf-8") == seite:   # unverändert: keine neue Drive-Version
+        print(f"Race Card unverändert: {out}")
+    else:
+        out.write_text(seite, encoding="utf-8")
+        print(f"Race Card gespeichert: {out}  ({daten['history']['runs']} historische Läufe, "
+              f"davon {daten['history']['tracked']} mit Tracking)")
+    if claude and (MARKT_DATEI or CLAUDE_BLIND):          # Marktdatei / blinde Datei nur noch auf Wunsch
         import claude_export
         cj = claude_export.schreiben(daten, out.with_name(out.stem + "_claude.json"), blind=CLAUDE_BLIND)
         if CLAUDE_BLIND:
@@ -3199,6 +3267,12 @@ def nichtstarter_nachtragen(daten: dict, runners_heute: pd.DataFrame) -> list[st
     return neu
 
 
+def _kurse(daten: dict) -> str:
+    """Alle Festkurse/Toto der Karte als Text (zum Vergleich vor/nach dem Holen)."""
+    return json.dumps({rid: [(x.get("no"), x.get("fk")) for x in r.get("runners") or []]
+                       for rid, r in (daten.get("races") or {}).items()}, sort_keys=True, default=str)
+
+
 def festkurse_aktualisieren(base: Path, tag=None, out: Path | None = None, *, festkurse=True,
                             nur_fehlende: bool = True, nichtstarter: bool = True, claude: bool = True,
                             durchgang: bool = True) -> Path:
@@ -3216,9 +3290,9 @@ def festkurse_aktualisieren(base: Path, tag=None, out: Path | None = None, *, fe
     tag = pd.to_datetime(tag).date() if tag else pmu.heute()
     out = Path(out) if out else base / "racecards" / f"racecard_{tag:%Y%m%d}.html"
     sp = daten_pfad(out)
-    if not sp.exists():
-        raise FileNotFoundError(f"Keine gespeicherten Kartendaten {sp} – zuerst racecard.run(BASE) für {tag}.")
-    daten = json.loads(sp.read_text(encoding="utf-8"))
+    if not daten_vorhanden(sp):
+        raise FileNotFoundError(f"Keine gespeicherten Kartendaten {daten_gz(sp)} – zuerst racecard.run(BASE) für {tag}.")
+    daten = daten_lesen(sp)
     print(f"Kartendaten geladen: {sp} (erstellt {daten.get('generated', '?')})")
     if nichtstarter:
         try:
@@ -3246,12 +3320,14 @@ def festkurse_aktualisieren(base: Path, tag=None, out: Path | None = None, *, fe
             if not nur_fehlende:
                 daten.pop("festkurse_bahnen", None)
             vorher = wettstar.rennen_mit_festkurs(daten)
+            kurse_vorher = _kurse(daten)
             wettstar.anhaengen(daten, None if festkurse is True else festkurse, tag=tag,
                                rennen=offen if fertig else None)
             st = daten.setdefault("festkurse_bahnen", {})
             for k in wettstar.rennen_mit_festkurs(daten) - vorher:   # Bahnen mit neuen Kursen: Zeit dieses Laufs
                 st.pop(races[k].get("course"), None)
-            wettstar.stand_merken(daten, jetzt)
+            if _kurse(daten) != kurse_vorher:                # Stand nur bei neuen Kursen: sonst bliebe die Karte
+                wettstar.stand_merken(daten, jetzt)          # gleich und muss nicht neu geschrieben werden
     tipps_setzen(daten)
     if any((x.get("power") or {}).get("wert") is not None for r in daten["races"].values() for x in r["runners"]):
         try:
@@ -3259,7 +3335,10 @@ def festkurse_aktualisieren(base: Path, tag=None, out: Path | None = None, *, fe
             print(f"Value-Protokoll: {power_modell.protokollieren(daten, base)}")
         except Exception as e:
             print(f"Value-Protokoll nicht geschrieben: {e}")
-    daten_schreiben(sp, daten)
+    if daten_schreiben(sp, daten):
+        print(f"Kartendaten gespeichert: {daten_gz(sp)}")
+    else:
+        print("Kartendaten unverändert – nicht neu geschrieben.")
     _ausgeben(daten, out, claude)
     if durchgang:                                        # Claude-Tipps für Rennen mit neuen Festkursen starten
         try:

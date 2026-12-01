@@ -43,7 +43,8 @@ KOMBI_C = {"couple_place": 0.77, "2sur4": 0.66}
 
 def _karte_feld(pfad: Path) -> pd.DataFrame:
     """Alle Starter (ohne Nichtstarter) mit Modell-Siegchance aus einer gespeicherten Karte."""
-    d = json.loads(pfad.read_text(encoding="utf-8"))
+    import racecard as rc
+    d = rc.json_lesen(pfad)
     tag = str(d.get("date") or "").replace("-", "")
     rennen = d.get("races") or {}
     zeilen = []
@@ -73,8 +74,8 @@ def daten_laden(base: Path, ab: str | None = START_DATUM, bis: str | None = None
     """Feld (Modellchance), Toto-Endquote und Dividenden (NATIONAL, ohne NP/Rückzahlung) aller Karten im Zeitraum."""
     base = Path(base)
     karten = {}
-    for p in sorted((base / "racecards").rglob("racecard_*_daten.json")):
-        m = re.search(r"racecard_(\d{8})_daten", p.name)
+    for p in sorted((base / "racecards").rglob("racecard_*_daten.json*")):   # .json.gz zuletzt: gewinnt
+        m = re.fullmatch(r"racecard_(\d{8})_daten\.json(\.gz)?", p.name)
         if m and (ab is None or m.group(1) >= ab) and (bis is None or m.group(1) <= bis):
             karten[m.group(1)] = p
     feld = pd.concat([_karte_feld(p) for p in karten.values()], ignore_index=True) if karten else pd.DataFrame()
