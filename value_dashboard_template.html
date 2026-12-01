@@ -184,6 +184,10 @@ button.wz { min-height: 44px; cursor: pointer; }
     <label class="feld" title="die mit dem höchsten Kelly-Anteil; 0 = alle">max. je Veranstaltung <input type="number" id="jv" min="0" max="30" step="1" inputmode="numeric"></label>
     <label class="feld">höchstens 1 je Rennen <input type="checkbox" id="ejr"></label>
     <label class="feld" title="nur Pferde, die das Modell im Rennen höchstens auf diesem Rang sieht (Rang der fairen Quote); 0 = alle">Modell-Rang bis <input type="number" id="mr" min="0" max="10" step="1" inputmode="numeric"></label>
+    <label class="feld" title="Sieg-Festkurs ab; 0 = ohne Untergrenze">Festkurs von <input type="number" id="fkv" min="0" max="200" step="0.5" inputmode="decimal"></label>
+    <label class="feld" title="Sieg-Festkurs bis; 0 = ohne Obergrenze">Festkurs bis <input type="number" id="fkb" min="0" max="200" step="0.5" inputmode="decimal"></label>
+    <label class="feld" title="Rang des Festkurses im Feld, relativ: 0 = Favorit (kürzester Kurs) … 1 = längster Kurs">FK-Rang relativ von <input type="number" id="fkrv" min="0" max="1" step="0.05" inputmode="decimal"></label>
+    <label class="feld" title="Rang des Festkurses im Feld, relativ: 0 = Favorit (kürzester Kurs) … 1 = längster Kurs">FK-Rang relativ bis <input type="number" id="fkrb" min="0" max="1" step="0.05" inputmode="decimal"></label>
     <label class="feld" title="Value-Faktor der Karte (eigenes Modell: 1 = neutral, goldener Rahmen ab etwa 1,15); 0 = ohne Filter. Karten ohne Faktor fallen bei aktivem Filter heraus">Value-Faktor ab <input type="number" id="vf" min="0" max="2" step="0.05" inputmode="decimal"></label>
     <label class="feld" title="nur das Pferd mit dem höchsten Kelly-Anteil seines Rennens (verglichen mit allen Startern)">Höchster Kelly je Rennen <input type="checkbox" id="tk"></label>
     <label class="feld" title="nur das Pferd mit dem höchsten Wert (Value) seines Rennens (verglichen mit allen Startern)">Höchster Wert je Rennen <input type="checkbox" id="tw"></label>
@@ -375,6 +379,10 @@ function auswahl(pool, f) {
     if (f.top === 'nein' && r.is_top !== 0) return false;
     if (f.min_kelly && !(r.wert / (r.fk_sieg - 1) >= f.min_kelly - TOL)) return false;
     if (f.max_rang && !(r.rank_fq <= f.max_rang)) return false;      // Modell-Rang (Rang der fairen Quote im Rennen)
+    if (f.fk_min && !(r.fk_sieg >= f.fk_min - TOL)) return false;     // Sieg-Festkurs von …
+    if (f.fk_max && !(r.fk_sieg <= f.fk_max + TOL)) return false;     // … bis
+    if ((f.fk_rang_min > 0 || f.fk_rang_max < 1)                      // Festkurs-Rang relativ (0 = Favorit … 1)
+        && !(r.fk_rk >= f.fk_rang_min - TOL && r.fk_rk <= f.fk_rang_max + TOL)) return false;
     if (f.min_faktor && !(r.vf >= f.min_faktor - TOL)) return false;   // Value-Faktor der Karte
     if (topK && !topK(r)) return false;                              // höchster Kelly-Anteil im Rennen
     if (topW && !topW(r)) return false;                              // höchster Wert im Rennen
@@ -840,8 +848,8 @@ if (typeof module !== 'undefined') module.exports = {simulieren, claudeAuswertun
   const wocheName = k => 'KW ' + Number(k.split('-W')[1]);
 
   // ---- Strategie (Vorgabe = Tipp-Strategie der Karte)
-  const VORGABE = {st: 'kelly8', wa: 'sieg', chance: 'karte', minw: '0.2', mk: '5', jv: '7', ejr: true, mr: '0', vf: '0', tk: false, tw: false, abzug: '23'};
-  const FELDER = Object.keys(VORGABE), ZAHLEN = ['minw', 'mk', 'jv', 'mr', 'vf', 'abzug'];
+  const VORGABE = {st: 'kelly8', wa: 'sieg', chance: 'karte', minw: '0.2', mk: '5', jv: '7', ejr: true, mr: '0', fkv: '0', fkb: '0', fkrv: '0', fkrb: '1', vf: '0', tk: false, tw: false, abzug: '23'};
+  const FELDER = Object.keys(VORGABE), ZAHLEN = ['minw', 'mk', 'jv', 'mr', 'fkv', 'fkb', 'fkrv', 'fkrb', 'vf', 'abzug'];
   const EINSATZ = {kelly8: '⅛ Kelly', kelly4: '¼ Kelly', kelly2: '½ Kelly', kelly1: '1/1 Kelly', level10: '10 € fest', level50: '50 € fest', level1p: '1 % der Bank'};
   // Claude-Tipps: eigene Einsatz-Variante und Wettart (im Browser gemerkt)
   const C_VORGABE = {c_st: 'level50', c_wa: 'sieg'};
@@ -860,6 +868,8 @@ if (typeof module !== 'undefined') module.exports = {simulieren, claudeAuswertun
     $('strat_text').textContent = [EINSATZ[w.st], w.wa === 'ew' ? 'Each-Way' : 'nur Sieg', `Wert ≥ ${kurz(zahl(w.minw))}`,
       `Kelly ≥ ${kurz(zahl(w.mk))} %`, jv ? `≤ ${jv} je Veranst.` : 'alle je Veranst.', w.ejr ? '1 je Rennen' : null,
       Math.floor(zahl(w.mr)) > 0 ? `Modell-Rang ≤ ${Math.floor(zahl(w.mr))}` : null,
+      zahl(w.fkv) > 0 || zahl(w.fkb) > 0 ? `FK ${zahl(w.fkv) > 0 ? kurz(zahl(w.fkv)) : '1'}–${zahl(w.fkb) > 0 ? kurz(zahl(w.fkb)) : '∞'}` : null,
+      zahl(w.fkrv) > 0 || zahl(w.fkrb) < 1 ? `FK-Rang ${nf(zahl(w.fkrv), 2)}–${nf(Math.min(1, zahl(w.fkrb)), 2)}` : null,
       zahl(w.vf) > 0 ? `Value-Faktor ≥ ${nf(zahl(w.vf), 2)}` : null,
       w.tk ? 'höchster Kelly je Rennen' : null, w.tw ? 'höchster Wert je Rennen' : null,
       w.chance === 'schatten' ? 'Schatten' : null, zahl(w.abzug) !== 23 ? `Toto-Abzug ${kurz(zahl(w.abzug))} %` : null]
@@ -1147,6 +1157,8 @@ if (typeof module !== 'undefined') module.exports = {simulieren, claudeAuswertun
     const F = {chance: cl ? 'karte' : w.chance, toto_abzug: abzug, minw: zahl(w.minw), mode: 'none', mode_value: 0, top: 'beides',
                min_kelly: Math.max(0, zahl(w.mk)) / 100, je_veranstaltung: Math.max(0, Math.floor(zahl(w.jv))),
                eins_je_rennen: w.ejr, max_rang: Math.max(0, Math.floor(zahl(w.mr))),
+               fk_min: Math.max(0, zahl(w.fkv)), fk_max: Math.max(0, zahl(w.fkb)),
+               fk_rang_min: Math.min(1, Math.max(0, zahl(w.fkrv))), fk_rang_max: Math.min(1, Math.max(0, zahl(w.fkrb))),
                min_faktor: Math.max(0, zahl(w.vf)), top_kelly_rennen: !!w.tk, top_wert_rennen: !!w.tw, claude: cl};
     const START = 1000;
     const res = simulieren(pool, F, cl ? cSt : w.st, START, cl ? cWa : w.wa);
