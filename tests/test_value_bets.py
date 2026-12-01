@@ -262,7 +262,10 @@ def test_html_simulation_gleich_python(tmp_path):
                (vb.FilterConfig(minw=0.2, mode="none", top_wert_rennen=True, je_veranstaltung=3), "level10", "ew"),
                (vb.FilterConfig(minw=0.0, mode="none", top_kelly_rennen=True, top_wert_rennen=True), "kelly4", "sieg"),
                (vb.FilterConfig(minw=0.2, mode="none", min_faktor=1.15), "kelly8", "sieg"),
-               (vb.FilterConfig(minw=0.0, mode="none", min_faktor=1.0, je_veranstaltung=4), "level10", "ew")]
+               (vb.FilterConfig(minw=0.0, mode="none", min_faktor=1.0, je_veranstaltung=4), "level10", "ew"),
+               (vb.FilterConfig(minw=0.1, mode="none", fk_min=4, fk_max=15), "kelly8", "sieg"),
+               (vb.FilterConfig(minw=0.0, mode="none", fk_rang_min=0.2, fk_rang_max=0.6), "level10", "ew"),
+               (vb.FilterConfig(minw=0.0, mode="none", fk_max=10, fk_rang_max=0.5, eins_je_rennen=True), "kelly4", "sieg")]
     faelle = [(x[0], x[1], x[2] if len(x) > 2 else "ew") for x in faelle]
     js = _node_sim(pool, [[vars(f), v, w] for f, v, w in faelle])
     for (f, v, w), j in zip(faelle, js):
@@ -939,3 +942,8 @@ def test_hoechster_kelly_und_wert_je_rennen():
     assert list(k) == [False, True, False, True, True]
     w = vb._bester_im_rennen(pool, pool["wert"].astype(float))      # Wert: A1 (Nichtstarter A3 zählt nicht)
     assert list(w) == [True, False, False, True, True]
+
+
+def test_festkurs_rang():
+    assert vb.festkurs_rang([3.0, None, 8.0, 3.0, 20.0]) == [0.1667, None, 0.6667, 0.1667, 1.0]
+    assert vb.festkurs_rang([5.0, None]) == [None, None]

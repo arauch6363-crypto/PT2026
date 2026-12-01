@@ -148,13 +148,14 @@ def _pferde_rennen(rennen: dict, datum: str, lam=None) -> list[dict]:
         f_ = _zahl((r.get("fk") or {}).get("sieg"))
         fks.append(f_ if f_ is not None and f_ > 1 else None)
     werte = _chance_werte(p, fks, n, plaetze, lam)
+    fk_rk = festkurs_rang(fks)
     # Schattenversion (faire Quote mit Prognose-Schicht, power.sieg_schatten) – nur wenn alle Starter sie haben
     ss = [_zahl(pw.get("sieg_schatten")) for _, pw, _ in starter]
     schatten = (_chance_werte(np.array(ss) / sum(ss), fks, n, plaetze, lam) if all(x is not None and x > 0 for x in ss)
                 else [dict.fromkeys(CHANCE_SPALTEN) for _ in starter])
 
     zeilen = []
-    for (r, pw, _), pbl, fk_sieg, g_, sh_ in zip(starter, p_blind, fks, werte, schatten):
+    for (r, pw, _), pbl, fk_sieg, g_, sh_, rk_ in zip(starter, p_blind, fks, werte, schatten, fk_rk):
         fk = r.get("fk") or {}
         fk_platz = _zahl(fk.get("platz"))
         if fk_platz is not None and fk_platz <= 1:
@@ -173,7 +174,8 @@ def _pferde_rennen(rennen: dict, datum: str, lam=None) -> list[dict]:
             "fk_sieg": fk_sieg,
             "fk_platz": fk_platz,
             "cote_dec": cote,
-            "vf": _zahl(pw.get("wert")),         # Value-Faktor der Karte (eigenes Modell, nicht in der fairen Quote)
+            "vf": _zahl(pw.get("wert")),
+            "fk_rk": rk_,                        # Festkurs-Rang relativ im Feld: 0 = Favorit … 1 = längster Kurs         # Value-Faktor der Karte (eigenes Modell, nicht in der fairen Quote)
             "ohne_morgenquote": bool(morgen),
             "p_fk": 1 / fk_sieg if fk_sieg is not None else None,
             "p_blind": float(pbl),
@@ -189,6 +191,17 @@ CHANCE_SPALTEN = ["p", "fair", "rank_fq", "rank_pct", "rel", "wert", "p_model", 
 # faire Quote im Dashboard: die der Karte, die der Karte nur an Tagen mit Schattenversion (fairer Vergleich) oder die
 # Schattenversion
 CHANCEN = ("karte", "karte_schatten_tage", "schatten")
+
+
+def festkurs_rang(fks: list) -> list:
+    """Festkurs-Rang je Starter relativ im Feld der Starter mit Festkurs: 0 = kürzester Kurs (Favorit) … 1 = längster;
+    Gleichstand gemittelt; ohne Festkurs oder nur ein Kurs: None."""
+    s = pd.Series([f if f is not None else np.nan for f in fks], dtype=float)
+    n = int(s.notna().sum())
+    if n < 2:
+        return [None] * len(fks)
+    rk = (s.rank(method="average") - 1) / (n - 1)
+    return [None if np.isnan(v) else round(float(v), 4) for v in rk]
 
 
 def _chance_werte(p: np.ndarray, fks: list, n: int, plaetze: int, lam=None) -> list[dict]:
@@ -435,7 +448,7 @@ def load_day(json_path: str | Path, parquet_path: str | Path | None,
 def _leerer_pool() -> pd.DataFrame:
     return pd.DataFrame(columns=[
         "date", "race_id", "race", "course", "no", "horse", "n", "p", "fair", "rank_fq",
-        "rank_pct", "rel", "fk_sieg", "fk_platz", "cote_dec", "vf", "wert", "ohne_morgenquote", "p_fk",
+        "rank_pct", "rel", "fk_sieg", "fk_platz", "cote_dec", "vf", "fk_rk", "wert", "ohne_morgenquote", "p_fk",
         "p_model", "p_blind", "p_pq", "p_platz", "fair_platz", "paid_places", "is_top", "festkurse_stand",
         "verfahren", "power_trainiert", "wert_trainiert", "toto_end", "fk_toto", "kurs_rel", "nr", "settled", "pos", "won",
         "placed", "sieger_n", *CLAUDE_SPALTEN, *[f"{c}_sh" for c in CHANCE_SPALTEN]])
@@ -621,6 +634,10 @@ class FilterConfig:
     min_kelly: float = 0.0
     chance: str = "karte"
     max_rang: int = 0           # nur Starter mit Modell-Rang (Rang der fairen Quote im Rennen) ≤ max_rang; 0 = alle
+    fk_min: float = 0.0         # nur Starter mit Sieg-Festkurs ≥ fk_min (0 = ohne Untergrenze)
+    fk_max: float = 0.0         # … und ≤ fk_max (0 = ohne Obergrenze)
+    fk_rang_min: float = 0.0    # nur Starter mit relativem Festkurs-Rang (0 = Favorit … 1 = längster Kurs) ≥ fk_rang_min
+    fk_rang_max: float = 1.0    # … und ≤ fk_rang_max
     min_faktor: float = 0.0     # nur Starter mit Value-Faktor der Karte ≥ min_faktor (0 = ohne; Karten ohne Faktor fallen raus)
     top_kelly_rennen: bool = False   # nur der Starter mit dem höchsten Kelly-Anteil seines Rennens (aller Starter)
     top_wert_rennen: bool = False    # nur der Starter mit dem höchsten Wert (Value) seines Rennens (aller Starter)
@@ -682,6 +699,14 @@ def auswahl(pool: pd.DataFrame, f: FilterConfig) -> pd.DataFrame:
         ok &= kelly_anteil(pool) >= f.min_kelly - TOL
     if f.max_rang:
         ok &= pd.to_numeric(pool["rank_fq"], errors="coerce") <= f.max_rang
+    fk = pd.to_numeric(pool["fk_sieg"], errors="coerce")
+    if f.fk_min:
+        ok &= fk >= f.fk_min - TOL
+    if f.fk_max:
+        ok &= fk <= f.fk_max + TOL
+    if f.fk_rang_min > 0 or f.fk_rang_max < 1:
+        rk = pd.to_numeric(pool["fk_rk"], errors="coerce") if "fk_rk" in pool else pd.Series(np.nan, index=pool.index)
+        ok &= (rk >= f.fk_rang_min - TOL) & (rk <= f.fk_rang_max + TOL)
     if f.min_faktor:
         vf = pd.to_numeric(pool["vf"], errors="coerce") if "vf" in pool else pd.Series(np.nan, index=pool.index)
         ok &= vf >= f.min_faktor - TOL
@@ -1093,7 +1118,7 @@ TEMPLATE = Path(__file__).with_name("value_dashboard_template.html")
 DASHBOARD_DATEI = "value_dashboard.html"
 _HTML_SPALTEN = [
     "date", "race_id", "race", "course", "no", "horse", "n", "p", "fair", "rank_fq", "rank_pct",
-    "rel", "fk_sieg", "fk_platz", "cote_dec", "vf", "wert", "is_top", "p_fk", "p_model", "p_pq",
+    "rel", "fk_sieg", "fk_platz", "cote_dec", "vf", "fk_rk", "wert", "is_top", "p_fk", "p_model", "p_pq",
     "p_platz", "fair_platz", "toto_end", "fk_toto", "kurs_rel", "p_blind", "nr", "settled", "pos", "won", "placed",
     "sieger_n", *CLAUDE_SPALTEN, *[f"{c}_sh" for c in CHANCE_SPALTEN]]
 
