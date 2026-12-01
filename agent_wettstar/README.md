@@ -1,7 +1,8 @@
 # Wett-Agent Wettstar (Sieg FK)
 
-Spielt die Claude-Tipps eines Durchgangs (Aufgabe „Racecard-Durchgang“) als Festkurs-Siegwetten bei
-wettstar-pferdewetten.de: **NAP 10 €, BET 5 €** (Mindesteinsatz, sonst 1/8 Kelly der Startbank), sofort nach der Auslösung, nur bei Festkurs ≥ Untergrenze (mq).
+Spielt die Claude-Tipps eines Durchgangs (Aufgabe „Racecard-Durchgang“) und MODELL-Tipps (je Rennen jedes Pferd mit
+Modell-Rang ≤ 2 und Value-Faktor ≥ 1,05, das nicht schon NAP/BET ist) als Festkurs-Siegwetten bei
+wettstar-pferdewetten.de: **NAP 10 €, BET 5 €, MODELL 5 €** (Mindesteinsatz, sonst 1/8 Kelly der Startbank), sofort nach der Auslösung, nur bei Festkurs ≥ Untergrenze (mq).
 
 Reicht das Guthaben nicht für alle Tipps, wettet der Agent von oben (Payload-Reihenfolge = Startzeit), solange
 Einsatz + 5 % Steuer gedeckt sind, und hört beim ersten ungedeckten Tipp auf – eine Grenze unterhalb des

@@ -1,6 +1,6 @@
 ---
 name: wettstar-bettor
-description: Platziert Festkurs-Siegwetten (Sieg FK) auf wettstar-pferdewetten.de per Playwright in einer einzigen Browser-Session mit einem Login. Enthält Rennlink-Auflösung, Guthaben-Check und Dialog-Validierung. Verwenden für die Tipps (NAP/BET) aus dem Payload der Aufgabe Racecard-Durchgang oder nach ausdrücklicher Nutzeranweisung.
+description: Platziert Festkurs-Siegwetten (Sieg FK) auf wettstar-pferdewetten.de per Playwright in einer einzigen Browser-Session mit einem Login. Enthält Rennlink-Auflösung, Guthaben-Check und Dialog-Validierung. Verwenden für die Tipps (NAP/BET/MODELL) aus dem Payload der Aufgabe Racecard-Durchgang oder nach ausdrücklicher Nutzeranweisung.
 ---
 
 # Wettstar Festkurs-Wetten
@@ -12,7 +12,7 @@ Gilt nur im Auftrag laut Agent-Systemprompt (dessen Sicherheitsregeln haben Vorr
 2. `/tmp/ws/bets.json` schreiben, eine Liste mit je einem Objekt pro Wette:
    `{"bahn":"Deauville","zeit":"16:50","nr":14,"name":"SUPERCLASS","min_fk":6.5,"stake":10,"p":0.217,"startbank":174.21}`
    - `zeit` = Startzeit (französische Zeit), `nr` = Startnummer (Zahl vor dem Punkt),
-     `min_fk` = Untergrenze für den Festkurs (mq aus dem Payload), `stake` = Mindesteinsatz (10 NAP, 5 BET),
+     `min_fk` = Untergrenze für den Festkurs (mq aus dem Payload), `stake` = Mindesteinsatz (10 NAP, 5 BET/MODELL),
      `p` = Modell-Siegchance, `startbank` = Startbank des Tages (beide optional). Das Skript setzt
      max(stake, gerundet(1/8 × Kelly × Startbank)); gewettet wird, solange das Guthaben reicht (bis 0).
    - `bahn` und `name` wie auf der Karte (Großschreibung, Akzente, Apostrophe egal; das Skript vergleicht normalisiert).

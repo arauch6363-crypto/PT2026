@@ -5,6 +5,9 @@ Aufruf am Ende der Aufgabe „Racecard-Durchgang“ (Schritt 8 in claude_projekt
 
 - Tipps = Kandidaten mit Urteil „wette“ (NAP, 10 €) oder „klein“ (BET, 5 €) aus DURCHGANG.json – nur die Datei
   dieses Durchgangs übergeben, damit kein Tipp zweimal gespielt wird. Bahn, Zeit und RxCy kommen aus der Karte.
+- Dazu MODELL-Tipps (Mindesteinsatz 5 €, sonst 1/8 Kelly der Startbank wie BET): in jedem Rennen dieses Durchgangs
+  jedes Pferd mit Modell-Rang ≤ MODELL_RANG_MAX (nach power.p, Gleichstand zählt) und Value-Faktor (power.wert)
+  ≥ MODELL_FAKTOR_MIN, mit Festkurs, das nicht schon NAP/BET ist. Gespielt wird zum Festkurs der Karte oder gar nicht.
 - Keine Rennen für Araber/Anglo-Araber/AQPS (vollblut.karte_nicht_vollblut, derselbe Filter wie im Value-Dashboard).
 - Rennen, die in weniger als VORLAUF_MIN Minuten starten (Paris), werden weggelassen.
 - Keine Tipps: keine Session, Ausgabe {"gestartet": false, ...}.
@@ -38,10 +41,57 @@ API = "https://api.anthropic.com/v1/sessions"
 KEY_VAR = "WETT_AGENT_API_KEY"
 BUDGET_CENT = "500"                               # Kostengrenze je Session: 5 $
 VORLAUF_MIN = 3                                   # Start mindestens so viele Minuten entfernt
+MODELL_RANG_MAX = 2                               # MODELL-Tipps: Modell-Rang höchstens …
+MODELL_FAKTOR_MIN = 1.05                          # … und Value-Faktor mindestens …
+MINDEST = {"NAP": 10.0, "BET": 5.0, "MODELL": 5.0}  # Mindesteinsatz je Kennzeichen (wie im Systemprompt)
+MAX_TIPPS, MAX_MINDEST = 20, 150.0                # Grenzen je Auslösung (Systemprompt, Regel 3): darüber wettet der
+                                                  # Agent gar nicht – deshalb vorher MODELL-Tipps kürzen
+
+
+def in_grenzen(ts: list[dict]) -> tuple[list[dict], list[str]]:
+    """Hält die Grenzen je Auslösung ein: NAP/BET bleiben immer; MODELL-Tipps nur, solange Zahl und Summe der
+    Mindesteinsätze passen (in Startzeit-Reihenfolge, die frühesten zuerst). Rückgabe: (tipps, weggelassen)."""
+    fest = [t for t in ts if t["kennzeichen"] != "MODELL"]
+    n, summe = len(fest), sum(MINDEST.get(t["kennzeichen"], 0.0) for t in fest)
+    behalten, weg = set(), []
+    for t in (t for t in ts if t["kennzeichen"] == "MODELL"):
+        if n + 1 <= MAX_TIPPS and summe + MINDEST["MODELL"] <= MAX_MINDEST:
+            n, summe = n + 1, summe + MINDEST["MODELL"]
+            behalten.add(id(t))
+        else:
+            weg.append(f"{t['race_id']} Nr. {t['nr']} {t['name']}: MODELL-Tipp über der Grenze je Auslösung "
+                       f"({MAX_TIPPS} Tipps / {MAX_MINDEST:g} € Mindesteinsatz)")
+    return [t for t in ts if t["kennzeichen"] != "MODELL" or id(t) in behalten], weg
+
+
+def _zahl(x):
+    try:
+        v = float(x)
+    except (TypeError, ValueError):
+        return None
+    return v if v == v else None
+
+
+def modell_tipps(r: dict) -> list[dict]:
+    """Starter mit Modell-Rang ≤ MODELL_RANG_MAX (1 + Zahl der Starter mit höherer Power-Zahl power.p) und
+    Value-Faktor power.wert ≥ MODELL_FAKTOR_MIN, mit Sieg-Festkurs: no, horse, fk, p (power.sieg)."""
+    st = [x for x in r.get("runners") or [] if not x.get("nr")]
+    ps = [_zahl((x.get("power") or {}).get("p")) for x in st]
+    out = []
+    for x, px in zip(st, ps):
+        pw, fk = x.get("power") or {}, _zahl((x.get("fk") or {}).get("sieg"))
+        vf = _zahl(pw.get("wert"))
+        if px is None or vf is None or not (fk and fk > 1):
+            continue
+        rang = 1 + sum(1 for q in ps if q is not None and q > px)
+        if rang <= MODELL_RANG_MAX and vf >= MODELL_FAKTOR_MIN - 1e-9:
+            out.append({"no": int(x["no"]), "horse": x.get("horse"), "fk": fk, "p": _zahl(pw.get("sieg"))})
+    return out
 
 
 def tipps(karte: dict, dg: dict, jetzt: str) -> tuple[list[dict], list[str]]:
-    """NAP/BET des Durchgangs, mit Bahn und Zeit aus der Karte. Rückgabe: (tipps, weggelassen)."""
+    """NAP/BET des Durchgangs plus MODELL-Tipps (modell_tipps, ohne Pferde, die schon NAP/BET sind), mit Bahn und
+    Zeit aus der Karte. Rückgabe: (tipps, weggelassen)."""
     info = {p["race_id"]: p for p in durchgang.plan(karte, set(), "00:00")}
     rennen = {str(r.get("race_id")): r for r in durchgang.rennen_liste(karte)}
     grenze = (datetime.strptime(jetzt, "%H:%M") + timedelta(minutes=VORLAUF_MIN)).strftime("%H:%M")
@@ -57,6 +107,9 @@ def tipps(karte: dict, dg: dict, jetzt: str) -> tuple[list[dict], list[str]]:
             continue
         kand = [{**k, "kz": durchgang.KENNZEICHEN.get(k.get("urteil"))} for k in r.get("kandidaten") or []]
         kand = [k for k in kand if k["kz"]]
+        claude = {int(k["no"]) for k in kand}
+        kand += [{"no": m["no"], "horse": m["horse"], "fk": m["fk"], "mq": m["fk"], "kz": "MODELL", "p_modell": m["p"]}
+                 for m in modell_tipps(kr) if m["no"] not in claude]
         laeufer = {int(x["no"]): x for x in (rennen.get(str(r["race_id"])) or {}).get("runners") or []
                    if x.get("no") is not None}
         for k in kand:
@@ -201,6 +254,8 @@ def main(argv: list[str]) -> None:
     karte, dgp = durchgang.laden(args[0]), Path(args[1])
     dg = json.loads(dgp.read_text(encoding="utf-8"))
     ts, weg = tipps(karte, dg, jetzt)
+    ts, zuviel = in_grenzen(ts)
+    weg += zuviel
     p = payload(dg, dgp.name, ts, dry)
     if zeige or not ts:
         print(json.dumps({"gestartet": False, "grund": "nur anzeigen" if zeige else "keine Tipps",
