@@ -59,6 +59,7 @@ def _karte_feld(pfad: Path) -> pd.DataFrame:
         for x, pi, si in zip(st, p / p.sum(), sh):
             zeilen.append({"date": tag, "race_id": str(r.get("race_id")), "no": int(x["no"]), "horse": x.get("horse"),
                            "p": float(pi), "p_sh": float(si),
+                           "vf": (x.get("power") or {}).get("wert"),        # Value-Faktor der Karte
                            "fk_karte": (x.get("fk") or {}).get("sieg"),     # Festkurs Sieg der Karte
                            "toto_karte": (x.get("fk") or {}).get("toto")})   # Toto-Stand beim Holen der Festkurse
     return pd.DataFrame(zeilen)
@@ -377,9 +378,10 @@ def rueckrechnung(base: Path, ab: str | None = START_DATUM, bis: str | None = No
 
 
 # ---------------------------------------------------------------------------------------------------------------
-# Kombiwetten im Value-Dashboard: Vollkombi aller Pferde, die sich für Kombiwetten qualifizieren (Filter im Browser,
-# Vorgabe Wert > 0), 1 € je Kombination. Hier je Rennen die Dividenden und die Chancen jeder Kombination der
-# Kandidaten (Pferde mit Wert ≥ 0) aus gezogenen Einläufen – Modell (faire Chance der Karte bzw. Schattenversion,
+# Kombiwetten im Value-Dashboard: Vollkombi aller Pferde mit silbernem oder goldenem Rahmen (Value-Faktor der Karte
+# ≥ VF_SILBER bzw. ≥ VF_GOLD), wahlweise mit Steller, 1 € je Kombination. Hier je Rennen die Dividenden und die
+# Chancen jeder Kombination der Kandidaten (Pferde mit Rahmen, dazu faire Quote Nr. 1 und die beste faire Quote mit
+# Wert ≥ 0 als mögliche Steller) aus gezogenen Einläufen – Modell (faire Chance der Karte bzw. Schattenversion,
 # Modell-λ) und Festkurs (1/FK der Karte normiert, Markt-λ) für „erwartet Modell“ und „erwartet Festkurs“.
 DASH_ARTEN = {                  # Schlüssel: (PMU-Code, Pferde je Kombination, Reihenfolge zählt, unter den ersten …)
     "dreier": ("TRIO_ORDRE", 3, True, 3),           # die ersten drei in richtiger Reihenfolge
@@ -388,7 +390,8 @@ DASH_ARTEN = {                  # Schlüssel: (PMU-Code, Pferde je Kombination, 
     "platzzwilling": ("COUPLE_PLACE", 2, False, 3), # zwei unter den ersten drei
     "2sur4": ("DEUX_SUR_QUATRE", 2, False, 4),      # zwei unter den ersten vier
 }
-DASH_MAX_KANDIDATEN = 8         # je Rennen höchstens so viele Kandidaten (höchster Wert zuerst)
+DASH_MAX_KANDIDATEN = 8         # je Rennen höchstens so viele Pferde mit Rahmen (höchster Value-Faktor zuerst)
+VF_SILBER, VF_GOLD = 1.05, 1.10  # Value-Faktor: silberner / goldener Rahmen (wie Racecard und Modell-Tipps)
 DASH_N_SIM = 10000
 
 
@@ -436,9 +439,10 @@ def kombi_chancen(E: np.ndarray, nos: np.ndarray, kand: np.ndarray, stellen: int
 def dashboard_daten(base: Path, pool: pd.DataFrame, ab: str | None = START_DATUM, *, n_sim: int = DASH_N_SIM,
                     seed: int = 0, log=print) -> dict:
     """Je Rennen mit Karte: Dividenden der fünf Wettarten (NATIONAL, ohne NP/Rückzahlung; fehlt die Wettart, wurde
-    sie nicht angeboten oder ist noch nicht abgerechnet) und je faire Quote ("karte", "schatten") die Kandidaten
-    (Wert ≥ 0 gegen den Festkurs, aus dem Pool des Dashboards) mit den Chancen ihrer Kombinationen nach Modell ("m")
-    sowie nach Festkurs ("f", nur wenn alle Starter einen Festkurs haben)."""
+    sie nicht angeboten oder ist noch nicht abgerechnet) und je faire Quote ("karte", "schatten"): die Pferde mit
+    Rahmen ("no": Value-Faktor ≥ VF_SILBER, aus dem Pool des Dashboards), die möglichen Steller faire Quote Nr. 1
+    ("f1") und beste faire Quote mit Wert ≥ 0 ("fw") und die Chancen ihrer Kombinationen nach Modell ("m") sowie nach
+    Festkurs ("f", nur wenn alle Starter einen Festkurs haben)."""
     lam = einlauf.laden(base)
     daten = daten_laden(base, ab)
     feld, dv = daten["feld"], daten["dividenden"]
@@ -467,29 +471,36 @@ def dashboard_daten(base: Path, pool: pd.DataFrame, ab: str | None = START_DATUM
         nos = g["no"].to_numpy(int)
         r_out: dict = {"div": div.get(str(rid), {}), "c": {}}
         alle = np.zeros(len(g), bool)
+        vf = np.array([werte["vf"].get((str(rid), int(no)), np.nan) if "vf" in werte else np.nan for no in nos],
+                      float)
+        nr_ = g["nr"].fillna(False).astype(bool).to_numpy() if "nr" in g else np.zeros(len(g), bool)
+        rahmen = np.where(np.isfinite(vf) & (vf >= VF_SILBER - 1e-9) & ~nr_)[0]
+        rahmen = rahmen[np.lexsort((nos[rahmen], -vf[rahmen]))][:DASH_MAX_KANDIDATEN]
         for chance, sp, spw in (("karte", "p", "wert"), ("schatten", "p_sh", "wert_sh")):
             if not np.all(g[sp] > 0) or spw not in werte:
                 continue
+            p_ = g[sp].to_numpy(float)
             w = np.array([werte[spw].get((str(rid), int(no)), np.nan) for no in nos], float)
-            ok = np.where(np.isfinite(w) & (w >= -1e-9))[0]
-            if len(ok) < 1:
-                continue
-            ok = ok[np.argsort(-w[ok], kind="stable")][:DASH_MAX_KANDIDATEN]
+            # mögliche Steller: faire Quote Nr. 1 (höchste Modellchance) und die beste faire Quote mit Wert ≥ 0;
+            # nach dem Bau der Karte Nichtstarter: kein Steller (die Wette entfiele)
+            i1 = int(np.argmax(p_))
+            f1 = None if nr_[i1] else i1
+            mit_wert = np.where(np.isfinite(w) & (w >= -1e-9) & ~nr_)[0]
+            fw = int(mit_wert[np.argmax(p_[mit_wert])]) if len(mit_wert) else None
             kand = np.zeros(len(g), bool)
-            kand[ok] = True
-            # Faire Quote Nr. 1 (höchste Modellchance) – als Steller oder Zusatzpferd wählbar, auch ohne Wert;
-            # nach dem Bau der Karte Nichtstarter: keine Nr. 1 (die Wette entfiele)
-            i1 = int(np.argmax(g[sp].to_numpy(float)))
-            f1 = None if bool(g["nr"].iloc[i1]) else i1
-            if f1 is not None:
-                kand[f1] = True
+            kand[rahmen] = True
+            for i in (f1, fw):
+                if i is not None:
+                    kand[i] = True
             if kand.sum() < 2:
                 continue
             alle |= kand
-            E = einlauf.einlaeufe(g[sp].to_numpy(float), 4, lam["modell"], n_sim, rng)
-            r_out["c"][chance] = {"no": sorted(nos[ok].tolist()), "m": kombi_chancen(E, nos, kand),
+            E = einlauf.einlaeufe(p_, 4, lam["modell"], n_sim, rng)
+            r_out["c"][chance] = {"no": sorted(nos[rahmen].tolist()), "m": kombi_chancen(E, nos, kand),
                                   "f1": None if f1 is None else int(nos[f1]),
-                                  "f1n": None if f1 is None else g["horse"].iloc[f1]}
+                                  "f1n": None if f1 is None else g["horse"].iloc[f1],
+                                  "fw": None if fw is None else int(nos[fw]),
+                                  "fwn": None if fw is None else g["horse"].iloc[fw]}
         if not r_out["c"]:
             continue
         fk = pd.to_numeric(g["fk_karte"], errors="coerce").to_numpy(float)

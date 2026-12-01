@@ -38,7 +38,8 @@ def bauen(base: Path, tage: int = 6, rennen: int = 8, seed: int = 0) -> None:
             sh = modell * np.exp(rng.normal(0, 0.1, n)) if d % 2 else [None] * n   # Schattenversion jeden zweiten Tag
             races[rid] = {"race_id": rid, "reunion": 1, "race_no": c, "runners": [
                 {"no": i + 1, "horse": f"H{i}", "nr": False,
-                 "power": {"sieg": float(m), "sieg_schatten": None if s_ is None else float(s_)},
+                 "power": {"sieg": float(m), "sieg_schatten": None if s_ is None else float(s_),
+                           "wert": round(0.9 + 0.05 * ((i * 7 + c + d) % 6), 2)},   # Value-Faktor 0,90 … 1,15
                  "fk": {"toto": round(float(0.85 / karte[i] * karte.sum()), 2),
                         "sieg": round(float(0.8 / (publik[i] * np.exp(rng.normal(0, 0.15)))), 1)}}
                 for i, (m, s_) in enumerate(zip(modell, sh))]}
