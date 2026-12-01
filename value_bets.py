@@ -302,7 +302,11 @@ def aenderungen(pool: pd.DataFrame) -> list[dict]:
 
 
 def _karte_lesen(pfad: Path) -> dict:
-    """Kartendaten aus ``racecard_*_daten.json`` oder aus der HTML-Karte (``const DATA = …``)."""
+    """Kartendaten aus ``racecard_*_daten.json.gz``, ``…_daten.json`` oder aus der HTML-Karte (``const DATA = …``)."""
+    if pfad.suffix.lower() == ".gz":
+        import gzip
+        with gzip.open(pfad, "rt", encoding="utf-8") as f:
+            return json.load(f)
     text = pfad.read_text(encoding="utf-8")
     if pfad.suffix.lower() != ".html":
         return json.loads(text)
@@ -563,7 +567,7 @@ def load_folder(ordner: str | Path, ergebnis_ordner: str | Path | None = None,
     ``einlauf_lambda``: Exponenten des Einlauf-Modells für die Platzchance aller Tage (einlauf.laden(BASE)["modell"]);
     None = bisherige Vorgabe.
 
-    Karte: ``racecard_YYYYMMDD_daten.json``, sonst ``racecard_YYYYMMDD.html``;
+    Karte: ``racecard_YYYYMMDD_daten.json.gz``, sonst ``…_daten.json``, sonst ``racecard_YYYYMMDD.html``;
     Ergebnis: ``*YYYYMMDD*.parquet`` (bei mehreren gewinnt eines in einem Ordner
     ``pmu_races``). Fehlt das Ergebnis eines Tages, gibt es eine Warnung und der
     Tag bleibt offen. Mit ``cache`` wird der Pool zusätzlich als Parquet gespeichert.
@@ -573,10 +577,11 @@ def load_folder(ordner: str | Path, ergebnis_ordner: str | Path | None = None,
     for p in sorted(ordner.rglob("racecard_*.html")):
         if re.fullmatch(r"racecard_\d{8}\.html", p.name):
             jsons[p.name[9:17]] = p
-    for p in sorted(ordner.rglob("racecard_*_daten.json")):
-        d = _datum_aus_name(p)
-        if d:
-            jsons[d] = p          # JSON vor HTML
+    for muster in ("racecard_*_daten.json", "racecard_*_daten.json.gz"):   # komprimiert vor JSON vor HTML
+        for p in sorted(ordner.rglob(muster)):
+            d = _datum_aus_name(p)
+            if d:
+                jsons[d] = p
     jsons = {d: p for d, p in jsons.items()
              if (ab is None or d >= str(ab).replace("-", ""))
              and (bis is None or d <= str(bis).replace("-", ""))}

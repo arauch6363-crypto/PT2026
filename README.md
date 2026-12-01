@@ -503,7 +503,11 @@ Je Starter:
   `festkurs` im Value-Protokoll wird automatisch gefüllt. Eine fertige Tabelle aus `wettstar.festkurse(datum)` kann
   auch übergeben werden (`festkurse=df`), `festkurse=False` schaltet es ab.
 * **Karte vorberechnen, Kurse später nachtragen**: `racecard.run(BASE)` speichert neben der HTML-Datei die fertig
-  berechneten Kartendaten (`racecard_JJJJMMTT_daten.json`). `racecard.festkurse_aktualisieren(BASE)` lädt sie, holt
+  berechneten Kartendaten (seit 12/2026 nur komprimiert: `racecard_JJJJMMTT_daten.json.gz`; ältere Tage auch
+  `…_daten.json`, gelesen mit `racecard.daten_lesen`). Karte und Daten werden nur geschrieben, wenn sich etwas
+  geändert hat (jede neue Fassung kostet in Drive eine gespeicherte Version); Karten-HTML älterer Tage
+  (`racecard.KARTE_HTML_TAGE` = 7) löscht `racecard.run`, die Kartendaten bleiben – neu erzeugen mit
+  `durchgang.py markieren`. `racecard.festkurse_aktualisieren(BASE)` lädt sie, holt
   nur Festkurse/Toto von Wettstar neu, übernimmt neue Nichtstarter aus dem PMU-Programm (Modell-Siegchancen der übrigen
   wieder auf 100 %), zieht das Value-Protokoll nach und schreibt HTML und Claude-JSONs neu – ein bis zwei Minuten
   statt des vollen Laufs. Rennen, die schon Festkurse Sieg haben, bleiben dabei unverändert (`nur_fehlende=True`,
@@ -742,7 +746,8 @@ und keine Anzeige in Colab. In der Seite rechnet der Browser nach denselben Rege
 vergleicht beide Rechnungen über Node.
 
 - **Eingaben je Tag:**
-  - `racecards/racecard_YYYYMMDD_daten.json`, ersatzweise die HTML-Karte `racecard_YYYYMMDD.html` mit denselben Daten
+  - `racecards/racecard_YYYYMMDD_daten.json.gz` (ältere Tage `…_daten.json`), ersatzweise die HTML-Karte
+    `racecard_YYYYMMDD.html` mit denselben Daten
   - `parquet/pmu_races/YYYYMMDD.parquet` mit dem Einlauf
 - Tage ohne Einlauf bleiben offen und werden in der Kopfzeile genannt.
 - **Pool:** alle Starter mit Festkurs Sieg und Wert ≥ 0. **Nichtstarter** (nach dem Bau der Karte zurückgezogen, `pmu_runners.status` bzw. `incident`
@@ -908,7 +913,7 @@ Gesamturteil (Wette, kleine Wette, keine Wette) mit eigener Kursspanne. Dazu geh
 nicht gelesen. Automatisch läuft er über die Aufgabe „Racecard-Durchgang API“ (`claude_projekt/aufgabe_durchgang.md`).
 Der frühere Skill `rennkarten-durchgang` (Prognose-Abgleich mit blinder JSON) ist entfernt (Git-Historie).
 
-**Seit 11/2026 nur noch die Marktdatei:** Die blinde `racecard_JJJJMMTT_claude.json` (alter Skill `rennkarten-durchgang`) entsteht nicht mehr (`racecard.CLAUDE_BLIND = False`, einschalten mit `True`); der Durchgang liest die HTML-Karte. `tipp_auswertung` und Hypothese H5 lesen Rennart/Ränge aus der Marktdatei bzw. den Kartendaten `racecard_JJJJMMTT_daten.json`.
+**Seit 11/2026 keine blinde Datei, seit 12/2026 auch keine Marktdatei mehr:** Die blinde `racecard_JJJJMMTT_claude.json` (alter Skill `rennkarten-durchgang`) entsteht nicht mehr (`racecard.CLAUDE_BLIND = False`), ebenso die Marktdatei `racecard_JJJJMMTT_markt.json` (`racecard.MARKT_DATEI = False`; einschalten mit `True`). Der Durchgang liest die Kartendaten. `tipp_auswertung` rechnet Prognose-Chance und -Rang ohne Marktdatei aus den Kartendaten (`claude_export.export_markt`), Hypothese H5 liest Prognose und Konsens direkt dort.
 
 **Claude-Version der Karte** (`claude_export.py`): Neben `racecard_JJJJMMTT.html` schreibt `racecard.run` zwei
 Dateien (abschalten mit `claude=False`), passend zu den zwei Teilen des Skills:

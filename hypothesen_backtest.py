@@ -206,17 +206,21 @@ def h4(h: pd.DataFrame):
 
 def h5(h: pd.DataFrame, base: Path | None):
     """Presse-Konsens aus den gespeicherten Karten (vorwärts, ab dem ersten gespeicherten Tag): je Tag die blinde
-    Claude-JSON, ohne sie (seit 11/2026 nicht mehr erzeugt) die Kartendaten racecard_JJJJMMTT_daten.json – beide mit
-    Rennart und TR/ARR/RTR-Rang; Prognose/Konsens aus der Marktdatei."""
+    Claude-JSON, ohne sie (seit 11/2026 nicht mehr erzeugt) die Kartendaten racecard_JJJJMMTT_daten.json(.gz) – beide
+    mit Rennart und TR/ARR/RTR-Rang; Prognose/Konsens aus den Kartendaten, ältere Tage aus der Marktdatei."""
     ordner = Path(base) / "racecards" if base else None
     dateien = sorted(ordner.glob("racecard_*_claude.json")) if ordner else []
     tage = {f.name[10:18] for f in dateien}
-    dateien += sorted(f for f in (ordner.glob("racecard_*_daten.json") if ordner else []) if f.name[10:18] not in tage)
+    karten = {}
+    for f in sorted(ordner.glob("racecard_*_daten.json*") if ordner else []):   # .gz zuletzt: gewinnt
+        if f.name[10:18] not in tage and f.name.endswith((".json", ".json.gz")):
+            karten[f.name[10:18]] = f
+    dateien += [karten[k] for k in sorted(karten)]
     z = []
     for f in dateien:
         try:
-            dd = json.loads(f.read_text(encoding="utf-8"))
-        except ValueError:
+            dd = rc.json_lesen(f)
+        except (ValueError, OSError, EOFError):
             continue
         fm = f.with_name(f"racecard_{f.name[10:18]}_markt.json")       # seit dem blinden Ablauf: Prognose dort
         try:

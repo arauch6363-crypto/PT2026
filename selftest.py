@@ -1793,13 +1793,14 @@ def festkurse_aktualisieren_pruefen() -> None:
                                 FK_Platz=None, NS=False) for i, x in enumerate(r["runners"])])
         with contextlib.redirect_stdout(io.StringIO()) as aus:
             rc.festkurse_aktualisieren(Path(tmp), tag, out, festkurse=df, nichtstarter=False)
-        neu = _json.loads(rc.daten_pfad(out).read_text(encoding="utf-8"))
+        neu = rc.daten_lesen(rc.daten_pfad(out))
         st = neu["races"][rid]["runners"]
-        ok_dateien = (out.exists() and out.with_name(out.stem + "_markt.json").exists()
+        ok_dateien = (out.exists() and rc.daten_gz(rc.daten_pfad(out)).exists()        # Kartendaten komprimiert
+                      and out.with_name(out.stem + "_markt.json").exists() == rc.MARKT_DATEI   # Marktdatei: aus
                       and out.with_name(out.stem + "_claude.json").exists() == rc.CLAUDE_BLIND)   # blinde Datei: aus
         html_urteil = _dg.laden(out)["races"][rid]["runners"][0].get("claude") or {}
         ok_durchgang = (html_urteil.get("kennzeichen") == "NAP" and "claude" not in st[0]
-                        and '"kennzeichen"' not in out.with_name(out.stem + "_markt.json").read_text(encoding="utf-8"))
+                        and '"kennzeichen"' not in _json.dumps(neu))
     nr_df = pd.DataFrame([{"race_id": rid, "saddle_no": st[1]["no"], "status": "NON_PARTANT", "incident": None}])
     neu_nr = rc.nichtstarter_nachtragen(neu, nr_df)
     pruefe(ok_dateien and st[0]["fk"]["sieg"] == 2.5 and st[1]["fk"]["toto"] == 4.5 and st[1]["fk"]["sieg"] is None
@@ -1831,7 +1832,7 @@ def festkurse_aktualisieren_pruefen() -> None:
         out = Path(tmp) / "racecards" / f"racecard_{tag:%Y%m%d}.html"
         out.parent.mkdir(parents=True)
         rc.daten_pfad(out).write_text(_json.dumps(d, default=str), encoding="utf-8")
-        lies = lambda: _json.loads(rc.daten_pfad(out).read_text(encoding="utf-8"))
+        lies = lambda: rc.daten_lesen(rc.daten_pfad(out))
         with contextlib.redirect_stdout(io.StringIO()):
             rc.festkurse_aktualisieren(Path(tmp), tag, out, festkurse=tab([r, r3], 2.5, r3), nichtstarter=False)
             a = lies()

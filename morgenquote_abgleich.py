@@ -38,7 +38,8 @@ def _zahl(v):
 
 def karte_lesen(pfad: Path) -> pd.DataFrame:
     """Je Starter der Karte: race_id, saddle_no, horse, nr und die Kurse aus QUELLEN."""
-    d = json.loads(Path(pfad).read_text(encoding="utf-8"))
+    import racecard as rc
+    d = rc.daten_lesen(pfad)
     out = []
     for rid, r in (d.get("races") or {}).items():
         for x in r.get("runners") or []:
@@ -70,7 +71,7 @@ def pmu_tag(base: Path, ymd: str) -> pd.DataFrame:
 
 def tage_mit_ergebnis(base: Path, tage: int, bis: str | None = None) -> list[str]:
     """Die letzten `tage` Tage, für die es eine Karte UND PMU-Starter mit Platzierungen gibt."""
-    karten = {p.stem.split("_")[1] for p in (Path(base) / "racecards").glob("racecard_*_daten.json")}
+    karten = {p.name.split("_")[1] for p in (Path(base) / "racecards").glob("racecard_*_daten.json*")}
     ok = []
     for ymd in sorted(karten, reverse=True):
         if bis and ymd > bis:

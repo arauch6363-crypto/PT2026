@@ -40,8 +40,8 @@ Sitzung „entschieden“ schreibt (er nimmt sich die Seite im Lauf des Tages vo
 
 ### 3. Material holen und bauen
 
-- download_file_content für `TAG.parquet`, `racecard_TAG_daten.json.gz` (Ordner racecards; fehlt sie,
-  `racecard_TAG_daten.json`) und jede `durchgang_TAG_*.json`. Die Inhalte landen als Datei unter
+- download_file_content für `TAG.parquet`, `racecard_TAG_daten.json.gz` (Ordner racecards; nur bei älteren
+  Tagen ohne sie `racecard_TAG_daten.json`) und jede `durchgang_TAG_*.json`. Die Inhalte landen als Datei unter
   `~/.claude/projects/*/tool-results/` oder `/tmp/claude-tool-results/`, entweder roh (Binärdatei) oder als JSON mit
   base64 im Feld `content`. Je Datei unter ihrem Titel nach AO kopieren bzw. dekodieren; nie den Inhalt in die
   Unterhaltung holen.
