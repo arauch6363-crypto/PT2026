@@ -642,13 +642,10 @@ def test_kombi_dashboard_js(tmp_path):
     t = vb.TEMPLATE.read_text(encoding="utf-8")
     sim = t[t.index("// SIM-START"):t.index("// SIM-END")]
     pj = {"spalten": list(pool.columns), "zeilen": json.loads(pool.to_json(orient="values"))}
-    filter_ = [{"art": a, "chance": "karte", "minw": w, "fair_max": 0, "max_pferde": m, "steuer": True,
-                "steller": st, "fair1_dazu": d}
-               for a in kombi.DASH_ARTEN for w, m in ((0, 0), (0.2, 3))
-               for st, d in (("", False), ("", True), ("wert", False), ("wert", True), ("kelly", False),
-                             ("kelly", True), ("fair1", False))]
+    regeln = ("voll", "gold", "st_vf", "st_f1", "st_fw")
+    filter_ = [{"art": a, "chance": "karte", "regel": rg, "steuer": True} for a in kombi.DASH_ARTEN for rg in regeln]
     assert any(R["c"]["karte"].get("f1") not in R["c"]["karte"]["no"] for R in kw["rennen"].values()
-               if "karte" in R["c"])                    # faire Quote Nr. 1 auch ohne Wert in den Kombi-Chancen
+               if "karte" in R["c"])                    # Steller faire Quote Nr. 1 auch ohne Rahmen in den Chancen
     js = (sim + f"\nconst pool = zeilen({json.dumps(pj)}), KW = {json.dumps(kw)};\n"
           f"console.log(JSON.stringify({json.dumps(filter_)}.map(f => kombiSim(pool, KW, f).kpi)));")
     (tmp_path / "kb.js").write_text(js, encoding="utf-8")
@@ -661,24 +658,15 @@ def test_kombi_dashboard_js(tmp_path):
             R = kw["rennen"].get(rid)
             if not R or f["art"] not in R["div"] or "karte" not in R["c"]:
                 continue
-            q = g[g["no"].isin(R["c"]["karte"]["no"]) & (g["wert"] > 1e-6) & (g["wert"] >= f["minw"] - 1e-6)]
-            q = q.sort_values(["wert", "no"], ascending=[False, True])
-            if f["max_pferde"]:
-                q = q.head(f["max_pferde"])
-            f1 = R["c"]["karte"].get("f1")
-            stl = None
-            if f["steller"] == "wert":
-                stl = int(q["no"].iloc[0]) if len(q) else None
-            elif f["steller"] == "kelly":
-                k_ = q.assign(kel=q["wert"] / (q["fk_sieg"] - 1)).sort_values(["kel", "wert", "no"], ascending=[False, False, True])
-                stl = int(k_["no"].iloc[0]) if len(k_) else None
-            elif f["steller"] == "fair1":
-                stl = f1
-            if f["steller"] and stl is None:
+            C = R["c"]["karte"]
+            schwelle = kombi.VF_GOLD if f["regel"] == "gold" else kombi.VF_SILBER
+            q = g[g["no"].isin(C["no"]) & (pd.to_numeric(g["vf"]) >= schwelle - 1e-9)]
+            q = q.sort_values(["vf", "no"], ascending=[False, True])
+            stl = {"st_vf": int(q["no"].iloc[0]) if len(q) else None, "st_f1": C.get("f1"),
+                   "st_fw": C.get("fw")}.get(f["regel"])
+            if f["regel"].startswith("st_") and stl is None:
                 continue
-            menge = set(int(x) for x in q["no"])
-            if f1 is not None and (f["fair1_dazu"] or f["steller"] == "fair1"):
-                menge.add(int(f1))
+            menge = set(int(x) for x in q["no"]) | ({int(stl)} if stl is not None else set())
             if len(menge) < n:
                 continue
             nos = sorted(menge)
@@ -693,9 +681,9 @@ def test_kombi_dashboard_js(tmp_path):
         assert k["auszahlung"] == pytest.approx(aus, abs=0.01)
         assert k["gewinn"] == pytest.approx(aus - 1.05 * tickets, abs=0.02)
     assert any(k["tickets"] for k in erg)
-    t_ = {(f["art"], f["minw"], f["steller"], f["fair1_dazu"]): k["tickets"] for f, k in zip(filter_, erg)}
-    assert t_[("zwilling", 0, "wert", False)] < t_[("zwilling", 0, "", False)]      # Steller: weniger Kombinationen
-    assert t_[("zwilling", 0, "", True)] > t_[("zwilling", 0, "", False)]           # FQ 1 dazu: mehr
+    t_ = {(f["art"], f["regel"]): k["tickets"] for f, k in zip(filter_, erg)}
+    assert t_[("zwilling", "gold")] < t_[("zwilling", "voll")]           # nur Gold: weniger Kombinationen
+    assert t_[("zwilling", "st_vf")] < t_[("zwilling", "voll")]          # Steller: weniger Kombinationen
 
 
 def test_kombi_liste_js(tmp_path):

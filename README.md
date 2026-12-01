@@ -837,23 +837,22 @@ vergleicht beide Rechnungen über Node.
   geschätzt – bei wenigen Tagen eine Rückrechnung, kein Beleg.
 - **Kombi-Bereich (unter den Sieg-Picks, gleiche Handy-Ansicht):** Segment **Dreier** (Trio Ordre: die ersten drei in
   richtiger Reihenfolge), **Zwilling** (Couplé Gagnant), **Drilling** (Trio), **Platzzwilling** (Couplé Placé: zwei
-  unter den ersten drei) und **2 aus 4** (Deux sur Quatre). Eigene „Qualifikation“ (antippen klappt auf): faire Quote
-  (Karte / Schatten), Min. Wert (Vorgabe 0 = Wert > 0), Fair unter X, max. Pferde je Rennen (höchster Wert zuerst),
-  5 % Steuer; „Auf Vorgabe zurück“. Gespielt wird die **Vollkombi** aller qualifizierten Pferde, **1 € je
-  Kombination** (Dreier: alle Reihenfolgen, 3 Pferde = 6 €; Drilling: 4 Pferde = 4 €; Paare: 3 Pferde = 3 €); unter 2
-  Pferden keine Kombiwette, Dreier/Drilling erst ab 3. Abgerechnet gegen die PMU-Dividenden (NATIONAL), nur in Rennen,
+  unter den ersten drei) und **2 aus 4** (Deux sur Quatre). Gespielt werden die Pferde mit **Rahmen** wie in der
+  Racecard (Value-Faktor ≥ 1,05 silbern, ≥ 1,10 golden), **1 € je Kombination** (Dreier: alle Reihenfolgen, 3 Pferde =
+  6 €; Drilling: 4 Pferde = 4 €; Paare: 3 Pferde = 3 €); unter 2 Pferden keine Kombiwette, Dreier/Drilling erst ab 3.
+  „Qualifikation“ (antippen klappt auf): **Regel**, faire Quote (Karte / Schatten, für die Steller und „erwartet
+  Modell“), 5 % Steuer. Regeln (seit 12/2026; die früheren Regeln nach Wert und fairer Quote sind entfernt):
+  **Vollkombi Silber + Gold**, **Vollkombi nur Gold**, **Steller höchster Value-Faktor** (alle anderen mit Rahmen
+  dazu), **Steller faire Quote Nr. 1** und **Steller beste faire Quote mit Value** (höchste faire Chance unter den
+  Pferden mit Wert ≥ 0) – der Steller steht in jeder Kombination (Dreier: an beliebiger Stelle) und kommt auch ohne
+  Rahmen dazu. Die Tabelle **„Regeln im Vergleich“** rechnet alle fünf; Antippen übernimmt die Regel. In der
+  Rennliste ★ = Steller, (Gold)/(Silber) = Rahmen. Abgerechnet gegen die PMU-Dividenden (NATIONAL), nur in Rennen,
   in denen die Wettart abgerechnet ist. Sichten wie bei Sieg: Signal „Treffer gegen Festkurs-Erwartung“ (mit z),
   „Woche für Woche“, „Bank & Ergebnis“, „Treffer kumuliert“ (echt gegen erwartet Modell und Festkurs), „Bank im
   Verlauf“ und die Liste der Kombi-Rennen. Die Chancen der Kombinationen rechnet `kombi.dashboard_daten` aus gezogenen
   Einläufen (Modell: faire Chance mit Modell-λ; Festkurs: 1/FK der Karte normiert mit Markt-λ) für die Pferde mit
-  Wert ≥ 0 (höchstens 8 je Rennen) plus die faire Quote Nr. 1 (auch ohne Wert; nach dem Kartenbau Nichtstarter: keine);
-  `kombiSim` in der Seite (SIM-Block, mit Node gegen Python getestet).
-  - **Steller** (im Filterblatt): keiner (Vollkombi), **Top-Wert**, **Top-Kelly** (höchster Kelly-Anteil Wert ÷
-    (Festkurs − 1), beide unter den qualifizierten) oder **faire Quote Nr. 1** – gespielt nur die Kombinationen mit dem
-    Steller (Dreier: an beliebiger Stelle). **„Faire Quote Nr. 1 immer dazu“** nimmt die Nr. 1 zusätzlich in die
-    Kombination (auch ohne Wert, über „max. Pferde“ hinaus); so reicht schon 1 qualifiziertes Pferd für einen Zwilling.
-    Die Tabelle **„Steller im Vergleich“** rechnet alle 7 Regeln (keiner/Top-Wert/Top-Kelly je mit und ohne FQ 1,
-    Steller FQ 1) mit derselben Qualifikation; Antippen übernimmt die Regel. In der Rennliste ★ = Steller, (FQ 1).
+  Rahmen (höchstens 8 je Rennen, höchster Value-Faktor zuerst) plus die beiden möglichen Steller (nach dem Kartenbau
+  Nichtstarter: keine); `kombiSim` in der Seite (SIM-Block, mit Node gegen Python getestet).
 - **Kombiwetten (Vorwärtstest):** `vb.start(BASE)` rechnet mit `kombi.vorwaertstest` je Karte Couplé Placé und 2sur4
   so, wie man sie wetten würde: unsere Chance **nur aus dem Modell** (ohne Tagesquoten) bzw. aus der Schattenversion
   mit Prognose-Schicht, Publikum aus den **Festkursen der Karte** (`publikum="fk"`, Vorgabe; wahlweise der Toto-Stand
