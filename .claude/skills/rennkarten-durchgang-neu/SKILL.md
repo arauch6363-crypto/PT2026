@@ -68,7 +68,8 @@ Reihenfolge wie der Nutzer sie geht. Jeder Punkt kann Pro-Argument, Gegenargumen
    relativ zum Feld,** in dieser Reihenfolge: ARR, Valeur (außerhalb des Handicaps), TR, ΔL600, RTR, Duelle (nur mit
    mehreren Duellen); dazu Platzquote und Gewinn je Lauf mit Rang im Feld (Blatt: Karriere). **Exposure** relativ zum
    Alter und zum Feld (21 Starts als 3-Jähriger sind sehr viel; 4-jährig mit 25 Starts gilt noch als „relativ jung“); wenig
-   gelaufene Pferde steigern sich bis ins vierte Jahr, der Zenit liegt bei 3 bis 5 Jahren.
+   gelaufene Pferde steigern sich bis ins vierte Jahr, der Zenit liegt bei 3 bis 5 Jahren. In Rennen mit Debütanten
+   hat ein bereits gelaufenes Pferd die **Rennerfahrung** voraus (`P-RENNERFAHRUNG`).
    **Marke – nur im Handicap:** Dort zählt die heutige Marke gegen die letzte Sieg- bzw. Platzmarke, weil das Gewicht
    die Valeur ausgleicht – nicht ganz, hohe Marken sind leicht im Vorteil. **In allen anderen Rennen** (Conditions, Claimer, Listed, Gruppe, Rennart unbekannt) gleicht
    niemand die Valeurs aus: Dort zählt, wer die **höchste gewichtsbereinigte Valeur** im Feld hat (Valeur − Gewicht +
@@ -197,6 +198,10 @@ Handicap-Form auf ähnlicher Marke.
 - `P-WALLACH` erster bis dritter Start als Wallach
 - `P-UNEXPOSED` unexposed mit Steigerungspotenzial
 - `P-ERSTER-ANSATZ` „erster Ansatz“ nach einer Reihe schwacher Läufe
+- `P-RENNERFAHRUNG` gelaufenes Pferd gegen Debütanten (Maiden, junge Pferde)
+- `P-ARR-STEIGERUNG` junges Pferd (weniger als 5 Läufe), ARR vom vorletzten zum letzten Lauf gestiegen
+- `P-ABSTAMMUNG-PASSUNG` junges Pferd erstmals auf neuem Belag, Abstammung passt dazu
+- `P-MASSSTAB-SCHWACH` Maßstab mit gewichtigen Minuspunkten oder mehreren Fragezeichen (weiche Elle)
 
 ## Gesamturteil
 
@@ -214,6 +219,8 @@ wenn der Festkurs **klar über der Spanne** liegt – etwa 10 % und mehr über i
 - `U-KEIN-AUSWEG` **Kleine Wette nur auf stimmiger Grundlage:** Sie ist für Pferde, bei denen einiges fehlt, aber die
   Grundlage stimmt (unexposed, starke Verbindungen). Ist das Pferd exposed und sind Trainer oder Jockey schwach bzw.
   ohne aktuelle Form, lautet das Urteil keine Wette, auch wenn Value, Konstanz oder Marke dafür sprechen.
+- `U-SIEGER-FRAGEN` Nach Handicap-Sieg mit Aufgewicht und weiteren Fragezeichen höchstens kleine Wette, und nur bei
+  hohem Value.
 - **Keine Wette**, wenn die Fragezeichen überwiegen, die Leitfrage verneint wird oder der Festkurs nicht klar über der
   Spanne liegt.
 
