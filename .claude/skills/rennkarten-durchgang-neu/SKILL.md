@@ -199,6 +199,9 @@ Handicap-Form auf ähnlicher Marke.
 - `P-UNEXPOSED` unexposed mit Steigerungspotenzial
 - `P-ERSTER-ANSATZ` „erster Ansatz“ nach einer Reihe schwacher Läufe
 - `P-RENNERFAHRUNG` gelaufenes Pferd gegen Debütanten (Maiden, junge Pferde)
+- `P-ARR-STEIGERUNG` junges Pferd (weniger als 5 Läufe), ARR vom vorletzten zum letzten Lauf gestiegen
+- `P-ABSTAMMUNG-PASSUNG` junges Pferd erstmals auf neuem Belag, Abstammung passt dazu
+- `P-MASSSTAB-SCHWACH` Maßstab mit gewichtigen Minuspunkten oder mehreren Fragezeichen (weiche Elle)
 
 ## Gesamturteil
 
@@ -216,6 +219,8 @@ wenn der Festkurs **klar über der Spanne** liegt – etwa 10 % und mehr über i
 - `U-KEIN-AUSWEG` **Kleine Wette nur auf stimmiger Grundlage:** Sie ist für Pferde, bei denen einiges fehlt, aber die
   Grundlage stimmt (unexposed, starke Verbindungen). Ist das Pferd exposed und sind Trainer oder Jockey schwach bzw.
   ohne aktuelle Form, lautet das Urteil keine Wette, auch wenn Value, Konstanz oder Marke dafür sprechen.
+- `U-SIEGER-FRAGEN` Nach Handicap-Sieg mit Aufgewicht und weiteren Fragezeichen höchstens kleine Wette, und nur bei
+  hohem Value.
 - **Keine Wette**, wenn die Fragezeichen überwiegen, die Leitfrage verneint wird oder der Festkurs nicht klar über der
   Spanne liegt.
 

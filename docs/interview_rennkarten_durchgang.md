@@ -251,8 +251,10 @@ R3C5; R3C4 fehlt in beiden Durchgängen des 16.11. (Ursache klären); danach 15.
   für Sand stark positiv, von weiterer Steigerung ist auszugehen, was die fehlenden Kilo gegenüber den Maßstäben
   ausgleichen kann. Trainer zudem in starker Form.“ – „Insgesamt eine klare Wette für mich.“
 
-Ergebnis: Claude lernt (Wette). Neu: `P-RENNERFAHRUNG`, `P-ARR-STEIGERUNG` (vorläufig), `P-MASSSTAB-SCHWACH`
-(vorläufig); `G-KEIN-REFERENZ` relativ zum Feld gelesen.
+Ergebnis: Claude lernt (Wette). Vom Nutzer als Regeln formuliert (alle gewichtig): `P-RENNERFAHRUNG`,
+`P-ARR-STEIGERUNG` (weniger als 5 Läufe, ARR vom vorletzten zum letzten Lauf gestiegen), `P-ABSTAMMUNG-PASSUNG`
+(erstmals neuer Belag, passende Abstammung gleicht 2–3 Punkte ARR aus), `P-MASSSTAB-SCHWACH`; `G-KEIN-REFERENZ`
+relativ zum Feld gelesen.
 
 ### 01.12. Deauville R4C5 – Signor Galli (Claude: Wette/NAP)
 
@@ -261,7 +263,8 @@ Ergebnis: Claude lernt (Wette). Neu: `P-RENNERFAHRUNG`, `P-ARR-STEIGERUNG` (vorl
   Fragezeichen, dass ich von einem NAP auf ein BET gehen würde. BET passt aber, da das Pferd sehr hohen Value (89 %)
   hat – neben den weiteren positiven Faktoren.“
 
-Ergebnis: Claude lernt (kleine Wette). Neu: `U-SIEGER-FRAGEN` (vorläufig, ohne Deckel-Vermerk bis zur Rückschau).
+Ergebnis: Claude lernt (kleine Wette). Vom Nutzer als Regel formuliert: `U-SIEGER-FRAGEN` (gewichtig, Deckel: nur
+hoher bis sehr hoher Value trägt eine kleine Wette).
 
 ## Stand
 
@@ -275,7 +278,7 @@ Skill v1 geschrieben: `.claude/skills/rennkarten-durchgang-neu/` (SKILL.md, DATE
 - Erprobung v1 an weiteren Rennen; danach alten Skill ersetzen und README anpassen.
 - 01.12.: Testfälle für Lyon R3C1 und Deauville R4C5 anlegen (Karte von Drive, Durchgang des Rennens) und Testsatz
   für die Skill-Änderungen dieser Sitzung laufen lassen; `P-RENNERFAHRUNG` als Auslöser in `scripts/blatt.py`
-  (Debütanten im Feld, Kandidat gelaufen); Rückschau für `U-SIEGER-FRAGEN`, bevor es einen Deckel bekommt.
+  (Debütanten im Feld, Kandidat gelaufen); Rückschau für den Deckel `U-SIEGER-FRAGEN` nachholen.
 - Durchsicht (Stand 18.11.): erledigt 16.11. Marseille R4C1–R4C8, Mans
   R3C7–R3C8; 18.11. Pau R2C3. Offen: 18.11. Pau R2C4–R2C8 (Durchgang 11:40); 16.11. Mans R3C6 Zartop (gezeigt,
   Antwort fehlt), R3C5, R3C3, R3C2, R3C1 (Durchgang 11:47); 17.11. ab Angers R2C1 (Allez Papa/Ipanema Rose gezeigt,
