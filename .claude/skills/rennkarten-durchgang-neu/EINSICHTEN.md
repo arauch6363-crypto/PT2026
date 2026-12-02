@@ -47,8 +47,6 @@ Datum, höchstens zwei je Einsicht) dienen nur dem Wiedererkennen der Lage; das 
 - **[gewichtig]** `P-CGD` CGD „lässt aufhorchen“ und kann bei dünnem Value den Ausschlag geben, wenn Boden und Marke passen.
   *Algeciras, Mister Chang, Cervaro.*
 - **[gewichtig]** `P-MARKE-UNTER` / `G-UEBER-SIEGMARKE` **Deckel** Im Handicap zählt die Marke gegen Sieg- und Platzmarken der letzten zwölf Monate: leicht darunter ist für exposed Pferde ein Plus (außer bei stetigem Abstieg). Ein exposed Pferd ab etwa 1 kg über seiner letzten Siegmarke trägt höchstens eine kleine Wette, auch nach Plätzen auf höherer Marke; bei jungen Pferden ist es nur ein Fragezeichen. *Silgreypit (+3,5 kg); Nolito 20.11.*
-- **[leicht]** `P-MARKE-HOCH` / `P-MARKE-BEWIESEN` Im Handicap sind hohe Marken leicht im Vorteil, im Sprint mehr. Wer
-  seine Marke im Handicap verteidigt hat, bringt außerhalb des Handicaps eine verlässliche Valeur mit.
 - **[leicht]** `G-DREIJAEHRIG-FRUEH` / `P-DREIJAEHRIG-HERBST` Dreijährige gegen Ältere im Handicap: bis zum Sommer
   trotz Gewichtsvorteil eher im Nachteil, ab Sommer und im Herbst eher im Vorteil.
 - **[gewichtig]** `P-RENNERFAHRUNG` In Maiden-Rennen mit Debütanten und gelaufenen Pferden ist ein bereits gelaufenes
@@ -107,15 +105,14 @@ Datum, höchstens zwei je Einsicht) dienen nur dem Wiedererkennen der Lage; das 
 - **[ausschlaggebend]** `G-ABSTAMMUNG` **Veto** Junges Pferd, Belag oder Boden zum ersten Mal, Abstammung klar unpassend (Gesamtwert etwa −15 und schlechter, schlechte Reife) → keine Wette; leicht unpassend (etwa −9) ist nur ein Fragezeichen. *Littoral Nord 11.11. (−17), Magenta Melody 16.11. (−9).*
 - **[gewichtig]** `P-BODEN-BEWAEHRT` Bewährung auf genau dem heutigen Boden trägt auch dünnen Value.
   *Algeciras.*
-- **[gewichtig]** `P-ABSTAMMUNG-PASSUNG` Junges Pferd erstmals auf einem neuen Belag (erstmals PSF, erstmals Gras):
-  Passt die Abstammung zum Belag, gleicht das 2–3 Punkte ARR-Rückstand aus. *Dingson 01.12. (Belag +74).*
+- **[gewichtig]** `P-ABSTAMMUNG-PASSUNG` / `F-BELAG-NEU` Erstmals auf einem Belag zählt die Abstammung, der Vater mehr
+  als der Muttervater (bei „neutral“ die Rohwerte prüfen): Passt sie, wiegt das Neue bei einem Pferd mit Form kaum und
+  gleicht bei jungen Pferden 2–3 Punkte ARR-Rückstand aus. Form von PSF überträgt sich schlechter auf Gras als
+  umgekehrt. *Dingson 01.12. (Belag +74); Boomslang 18.11.*
 - **[leicht]** `F-BODEN-SOUPLE` Nur auf Souple bewährt, heute Très souple: leicht dagegen, trägt hoher Value. *Kenergy 10.11.*
 - **[gewichtig]** `G-BODEN-WEICH-SCHWACH` Auf sehr weichem Boden deutlich schlechterer Schnitt bzw. erstmals Very slow bei weiteren
   Fragezeichen. *Crew Dragon, Tulpar, Piano Bar.*
 - **[gewichtig]** `G-RICHTUNG` In der heutigen Kursrichtung klar schlechter. *Fireman 11.11.*
-- **[leicht]** `F-BELAG-NEU` Erstmals ein Belag wiegt bei einem Pferd mit Form kaum negativ, wenn die Abstammung zum
-  Belag passt; dabei zählt der Vater mehr als der Muttervater, Rohwerte prüfen, wenn das Blatt „neutral“ sagt. Von PSF
-  auf Gras überträgt sich Form schlechter als umgekehrt. *Touessrok, Baila Nak 17.11.; Boomslang 18.11.*
 - **[gewichtig]** `P-WECHSEL-BESSER` / `G-WECHSEL-SCHLECHTER` Gute Form auf dem Belag, Boden oder der Distanz mit der
   schwächeren Bilanz, heute die mit der besseren → weitere Steigerung zu erwarten; umgekehrt eher Abfall. Ohne Bilanz
   entscheidet die Abstammung.
@@ -164,8 +161,6 @@ Datum, höchstens zwei je Einsicht) dienen nur dem Wiedererkennen der Lage; das 
   *Verdansk, L'Annonciade.*
 - **[leicht]** `U-KLEINE-WETTE` Kleine Wette passt zu: unexposed, starke Verbindungen, ein klares Fragezeichen (lange Pause, erstmals
   PSF) oder viel Klasse, aber lange sieglos. *Come Alone, Magenta Melody, Cervaro.*
-- **[leicht · vorläufig]** `U-KURZE-QUOTE` Bei kurzer Quote tragen Fragezeichen schwerer (wenig Kurs als Puffer); die Faustregel nach Value bleibt.
-  *Lovely Warrior 16.11.*
 - **[gewichtig]** `G-MASSSTAB-BESSER` **Deckel** Lief ein Maßstab in seinem Referenzlauf klar besser als der Kandidat in seinem
   (etwa 2 Punkte ARR mehr, in einem stärkeren Rennen), reicht es bei kurzer Quote nicht für eine Wette. *X Rays 15.11.*
 - **[gewichtig]** `U-SIEGER-FRAGEN` **Deckel** Aufgewicht nach Handicap-Sieg: Kommen mehrere Fragezeichen dazu, etwa
@@ -193,3 +188,6 @@ unter der Kennung rechts mit. Gestrichene Regeln ohne Nachfolger: `ALT` → gest
 - `U-ARR-ABSTAND` → `G-ARR-UNTER`
 - `U-VALUE-OHNE-PRO` → `U-FAUSTREGEL`
 - `G-SELTEN-SIEG` → gestrichen
+- `P-MARKE-HOCH` → gestrichen
+- `P-MARKE-BEWIESEN` → gestrichen
+- `U-KURZE-QUOTE` → gestrichen
