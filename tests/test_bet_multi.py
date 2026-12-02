@@ -70,3 +70,9 @@ def test_kasse_nimmt_niedrigere_anzeige_nie_hoehere():
     assert _lauf(100.0, [5, 5], gelesen=lambda i, k: 5.0)[0] == []
     # Seitenkopf hinkt hinterher und zeigt noch den alten Stand → eigene Rechnung zählt
     assert _lauf(10.0, [5, 5], gelesen=lambda i, k: 10.0)[0] == [0]
+
+
+def test_kasse_unlesbare_anzeige_zaehlt_nicht_als_leer():
+    # 02.12.: Seitenkopf vor dem letzten Tipp nicht lesbar → früher als 0 € gewertet, NAP nicht gewettet.
+    # Nicht lesbar (None) heißt: eigene Rechnung zählt.
+    assert _lauf(261.21, [5, 5, 5, 5, 5, 10], gelesen=lambda i, k: None if i == 5 else k.rest)[0] == list(range(6))

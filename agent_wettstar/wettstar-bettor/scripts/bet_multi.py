@@ -13,6 +13,7 @@ BASE = "https://www.wettstar-pferdewetten.de"
 OUT = "/tmp/ws"
 KELLY_TEIL = 1 / 8 # Einsatz = max(stake, gerundet(1/8 × Kelly × Startbank)) auf volle Euro
 KLICK_TIMEOUT_MS = 15000  # hängender Klick (z. B. Overlay) bricht nach 15 s ab, dann zweiter Versuch
+GUTHABEN_LESEN = 3  # Versuche, das Guthaben im Seitenkopf zu lesen (Kopf lädt nach neuem Login manchmal verzögert)
 VERSUCHE = 2       # je Pferd; ein neuer Versuch nur bei Fehlern VOR dem Bestätigen (dann gibt es noch keine Wette)
 STEUER = 0.05     # Wettsteuer kommt zum Einsatz hinzu
 NAME_MIN = 0.80   # Mindestähnlichkeit des Namens bei gleicher Startnummer (Schreibweisen PMU-Karte vs. Wettstar)
@@ -135,6 +136,15 @@ def main():
             if not m: raise Skip("Guthaben nicht lesbar")
             return num(m.group(1))
 
+        def balance_vor_wette():
+            """Guthaben vor einer Wette; mehrere Versuche. None = nicht lesbar → es zählt die eigene Rechnung der
+            Kasse (Startguthaben minus eigene Wetten), nicht 0 € – sonst bricht ein bloßer Lesefehler den Lauf ab."""
+            for i in range(GUTHABEN_LESEN):
+                try: return balance()
+                except Exception: pg.wait_for_timeout(1500 * (i + 1))
+            print(f"HINWEIS: Guthaben nicht lesbar, es zählt die eigene Rechnung ({kasse.rest:.2f})")
+            return None
+
         bal = balance()
         kasse = Kasse(bal)
         need = sum(kosten(x["stake"]) for x in bets if x["url"])
@@ -183,8 +193,7 @@ def main():
                     stake = einsatz(basis, bt.get("p"), fk, bank)
                     print(f"{bt['name']}: Einsatz {stake} € (Mindest {basis:g}, p {bt.get('p')}, Bank {bank:.2f})")
                     if stake < 1: raise Skip("Einsatz unter 1 €")
-                    try: gelesen = balance()
-                    except Skip: gelesen = 0.0           # nicht lesbar: als leer behandeln, ab hier nichts mehr wetten
+                    gelesen = balance_vor_wette()        # None: eigene Rechnung zählt (Startguthaben war lesbar)
                     if not kasse.deckt(stake, gelesen):
                         print(f"{bt['name']}: ABBRUCH: zu wenig Guthaben ({kasse.rest:.2f} < {kosten(stake):.2f}), "
                               "ab hier keine Wetten mehr. KEINE Einzahlung."); break
