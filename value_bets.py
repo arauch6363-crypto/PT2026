@@ -20,6 +20,7 @@ import json
 import math
 import re
 import warnings
+import zlib
 from dataclasses import dataclass, field
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
@@ -574,14 +575,17 @@ def load_folder(ordner: str | Path, ergebnis_ordner: str | Path | None = None,
     """
     ordner = Path(ordner)
     jsons: dict[str, Path] = {}
+    ersatz: dict[str, list[Path]] = {}       # je Tag alle Kartenquellen, beste zuerst (falls eine beschädigt ist)
     for p in sorted(ordner.rglob("racecard_*.html")):
         if re.fullmatch(r"racecard_\d{8}\.html", p.name):
             jsons[p.name[9:17]] = p
+            ersatz.setdefault(p.name[9:17], []).insert(0, p)
     for muster in ("racecard_*_daten.json", "racecard_*_daten.json.gz"):   # komprimiert vor JSON vor HTML
         for p in sorted(ordner.rglob(muster)):
             d = _datum_aus_name(p)
             if d:
                 jsons[d] = p
+                ersatz.setdefault(d, []).insert(0, p)
     jsons = {d: p for d, p in jsons.items()
              if (ab is None or d >= str(ab).replace("-", ""))
              and (bis is None or d <= str(bis).replace("-", ""))}
@@ -605,7 +609,16 @@ def load_folder(ordner: str | Path, ergebnis_ordner: str | Path | None = None,
     for d in sorted(jsons):
         if d not in parquets and d < heute:
             warnings.warn(f"{d}: kein Ergebnis-Parquet – Tag bleibt offen", stacklevel=2)
-        tag = load_day(jsons[d], parquets.get(d), starter.get(d), einlauf_lambda=einlauf_lambda)
+        tag = None
+        for quelle in ersatz.get(d) or [jsons[d]]:
+            try:
+                tag = load_day(quelle, parquets.get(d), starter.get(d), einlauf_lambda=einlauf_lambda)
+                break
+            except (OSError, EOFError, ValueError, zlib.error) as e:   # z. B. beschädigte .gz (BadGzipFile, CRC) – nicht alles kippen
+                warnings.warn(f"{d}: Karte {quelle.name} nicht lesbar ({type(e).__name__}: {e})", stacklevel=2)
+        if tag is None:
+            warnings.warn(f"{d}: keine lesbare Karte – Tag ausgelassen", stacklevel=2)
+            continue
         if d in parquets and d < heute and not tag.empty and not tag["settled"].all():
             offen = tag.loc[~tag["settled"], "race"].unique()
             warnings.warn(f"{d}: kein Einlauf für {', '.join(offen)}", stacklevel=2)

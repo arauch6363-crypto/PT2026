@@ -33,3 +33,32 @@ def test_karten_aufraeumen(tmp_path):
     assert weg == ["racecard_20261120.html"]
     assert (tmp_path / "racecard_20261119.html").exists() and (tmp_path / "racecard_20261125.html").exists()
     assert rc.daten_vorhanden(rc.daten_pfad(tmp_path / "racecard_20261120.html"))   # Daten bleiben
+
+
+def _beschaedigen(gz):
+    b = bytearray(gz.read_bytes())
+    b[-6] ^= 0xFF                                                        # CRC im gzip-Trailer verfälschen
+    gz.write_bytes(bytes(b))
+
+
+def test_beschaedigte_gz_wird_neu_geschrieben_ohne_tmp_rest(tmp_path):
+    sp = rc.daten_pfad(tmp_path / "racecard_20261201.html")
+    d = {"date": "2026-12-01", "races": {}}
+    rc.daten_schreiben(sp, d)
+    _beschaedigen(rc.daten_gz(sp))
+    assert rc.daten_schreiben(sp, d) is True and rc.daten_lesen(sp) == d
+    assert [p.name for p in tmp_path.iterdir()] == ["racecard_20261201_daten.json.gz"]
+
+
+def test_dashboard_ueberspringt_beschaedigte_karte(tmp_path):
+    import warnings
+    import value_bets as vb
+    for tag in ("20261130", "20261201"):
+        rc.daten_schreiben(rc.daten_pfad(tmp_path / f"racecard_{tag}.html"), {"date": tag, "races": []})
+    _beschaedigen(rc.daten_gz(rc.daten_pfad(tmp_path / "racecard_20261201.html")))
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        vb.load_folder(tmp_path, ab=None)                                # darf nicht abbrechen (BadGzipFile)
+    texte = [str(x.message) for x in w]
+    assert any("20261201: Karte racecard_20261201_daten.json.gz nicht lesbar" in t for t in texte)
+    assert any("20261201: keine lesbare Karte" in t for t in texte)

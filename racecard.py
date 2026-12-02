@@ -42,9 +42,11 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import re
 import time
 import unicodedata
+import zlib
 import warnings
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -3153,11 +3155,19 @@ def daten_schreiben(sp: Path, daten: dict) -> bool:
             with gzip.open(gz, "rt", encoding="utf-8") as f:
                 if f.read() == text:
                     return False
-        except (OSError, EOFError):
+        except (OSError, EOFError, zlib.error, ValueError):
             pass
     gz.parent.mkdir(parents=True, exist_ok=True)
-    with gzip.open(gz, "wt", encoding="utf-8", compresslevel=6) as f:
-        f.write(text)
+    tmp = gz.with_name(gz.name + ".tmp")        # erst vollständig schreiben, dann ersetzen: nie eine halbe .gz
+    try:
+        with gzip.open(tmp, "wt", encoding="utf-8", compresslevel=6) as f:
+            f.write(text)
+        with gzip.open(tmp, "rt", encoding="utf-8") as f:     # Prüfsumme sofort kontrollieren
+            if f.read() != text:
+                raise OSError(f"{tmp.name}: Kontrolllesen weicht ab")
+        os.replace(tmp, gz)
+    finally:
+        tmp.unlink(missing_ok=True)
     return True
 
 
