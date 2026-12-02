@@ -265,7 +265,9 @@ def test_html_simulation_gleich_python(tmp_path):
                (vb.FilterConfig(minw=0.0, mode="none", min_faktor=1.0, je_veranstaltung=4), "level10", "ew"),
                (vb.FilterConfig(minw=0.1, mode="none", fk_min=4, fk_max=15), "kelly8", "sieg"),
                (vb.FilterConfig(minw=0.0, mode="none", fk_rang_min=0.2, fk_rang_max=0.6), "level10", "ew"),
-               (vb.FilterConfig(minw=0.0, mode="none", fk_max=10, fk_rang_max=0.5, eins_je_rennen=True), "kelly4", "sieg")]
+               (vb.FilterConfig(minw=0.0, mode="none", fk_max=10, fk_rang_max=0.5, eins_je_rennen=True), "kelly4", "sieg"),
+               (vb.FilterConfig(minw=0.0, mode="none", mr_rang_min=0.1, mr_rang_max=0.6), "level10", "ew"),
+               (vb.FilterConfig(minw=0.0, mode="none", mr_rang_max=0.3, fk_rang_min=0.2), "kelly8", "sieg")]
     faelle = [(x[0], x[1], x[2] if len(x) > 2 else "ew") for x in faelle]
     js = _node_sim(pool, [[vars(f), v, w] for f, v, w in faelle])
     for (f, v, w), j in zip(faelle, js):
@@ -944,6 +946,9 @@ def test_modell_rang_nach_power_wie_karte():
     z = {r["no"]: r for r in vb._pferde_rennen(rn, "20261201")}
     assert [z[i]["mrang"] for i in (1, 2, 3, 4)] == [1, 3, 1, 4]          # Rang nach power.p, nicht nach Siegchance
     assert z[2]["rank_fq"] == 1                                             # faire Quote sähe Nr. 2 vorne
+    assert [z[i]["mrang_rk"] for i in (1, 2, 3, 4)] == [0.0, 0.6667, 0.0, 1.0]   # (Rang − 1) ÷ (Starter − 1)
     pool = pd.DataFrame(list(z.values())).assign(nr=False)
     sel = vb.auswahl(pool.assign(wert=0.1), vb.FilterConfig(minw=0.0, mode="none", max_rang=2))
     assert sorted(sel["no"]) == [1, 3]
+    sel = vb.auswahl(pool.assign(wert=0.1), vb.FilterConfig(minw=0.0, mode="none", mr_rang_min=0.5, mr_rang_max=1.0))
+    assert sorted(sel["no"]) == [2, 4]

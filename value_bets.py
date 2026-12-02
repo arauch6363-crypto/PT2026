@@ -180,6 +180,7 @@ def _pferde_rennen(rennen: dict, datum: str, lam=None) -> list[dict]:
             "cote_dec": cote,
             "vf": _zahl(pw.get("wert")),
             "fk_rk": rk_,
+            "mrang_rk": _modell_rang_rel(mr_ if mr_ is not None else g_.get("rank_fq"), n),
             "mrang": mr_,                        # Modell-Rang nach power.p (Karte, Wett-Agent); fehlt: Rang der fairen Quote                        # Festkurs-Rang relativ im Feld: 0 = Favorit … 1 = längster Kurs         # Value-Faktor der Karte (eigenes Modell, nicht in der fairen Quote)
             "ohne_morgenquote": bool(morgen),
             "p_fk": 1 / fk_sieg if fk_sieg is not None else None,
@@ -196,6 +197,14 @@ CHANCE_SPALTEN = ["p", "fair", "rank_fq", "rank_pct", "rel", "wert", "p_model", 
 # faire Quote im Dashboard: die der Karte, die der Karte nur an Tagen mit Schattenversion (fairer Vergleich) oder die
 # Schattenversion
 CHANCEN = ("karte", "karte_schatten_tage", "schatten")
+
+
+def _modell_rang_rel(rang, n: int):
+    """Modell-Rang relativ im Feld: 0 = Modell-Favorit … 1 = letzter (Rang − 1) ÷ (Starter − 1); ohne Rang oder bei
+    nur einem Starter: None."""
+    if rang is None or n < 2:
+        return None
+    return round(min(1.0, max(0.0, (float(rang) - 1) / (n - 1))), 4)
 
 
 def festkurs_rang(fks: list) -> list:
@@ -457,7 +466,7 @@ def load_day(json_path: str | Path, parquet_path: str | Path | None,
 def _leerer_pool() -> pd.DataFrame:
     return pd.DataFrame(columns=[
         "date", "race_id", "race", "course", "no", "horse", "n", "p", "fair", "rank_fq",
-        "rank_pct", "rel", "fk_sieg", "fk_platz", "cote_dec", "vf", "fk_rk", "mrang", "wert", "ohne_morgenquote", "p_fk",
+        "rank_pct", "rel", "fk_sieg", "fk_platz", "cote_dec", "vf", "fk_rk", "mrang", "mrang_rk", "wert", "ohne_morgenquote", "p_fk",
         "p_model", "p_blind", "p_pq", "p_platz", "fair_platz", "paid_places", "is_top", "festkurse_stand",
         "verfahren", "power_trainiert", "wert_trainiert", "toto_end", "fk_toto", "kurs_rel", "nr", "settled", "pos", "won",
         "placed", "sieger_n", *CLAUDE_SPALTEN, *[f"{c}_sh" for c in CHANCE_SPALTEN]])
@@ -661,6 +670,8 @@ class FilterConfig:
     fk_max: float = 0.0         # … und ≤ fk_max (0 = ohne Obergrenze)
     fk_rang_min: float = 0.0    # nur Starter mit relativem Festkurs-Rang (0 = Favorit … 1 = längster Kurs) ≥ fk_rang_min
     fk_rang_max: float = 1.0    # … und ≤ fk_rang_max
+    mr_rang_min: float = 0.0    # nur Starter mit relativem Modell-Rang (0 = Modell-Favorit … 1 = letzter) ≥ mr_rang_min
+    mr_rang_max: float = 1.0    # … und ≤ mr_rang_max
     min_faktor: float = 0.0     # nur Starter mit Value-Faktor der Karte ≥ min_faktor (0 = ohne; Karten ohne Faktor fallen raus)
     top_kelly_rennen: bool = False   # nur der Starter mit dem höchsten Kelly-Anteil seines Rennens (aller Starter)
     top_wert_rennen: bool = False    # nur der Starter mit dem höchsten Wert (Value) seines Rennens (aller Starter)
@@ -733,6 +744,9 @@ def auswahl(pool: pd.DataFrame, f: FilterConfig) -> pd.DataFrame:
     if f.fk_rang_min > 0 or f.fk_rang_max < 1:
         rk = pd.to_numeric(pool["fk_rk"], errors="coerce") if "fk_rk" in pool else pd.Series(np.nan, index=pool.index)
         ok &= (rk >= f.fk_rang_min - TOL) & (rk <= f.fk_rang_max + TOL)
+    if f.mr_rang_min > 0 or f.mr_rang_max < 1:
+        mk = pd.to_numeric(pool["mrang_rk"], errors="coerce") if "mrang_rk" in pool else pd.Series(np.nan, index=pool.index)
+        ok &= (mk >= f.mr_rang_min - TOL) & (mk <= f.mr_rang_max + TOL)
     if f.min_faktor:
         vf = pd.to_numeric(pool["vf"], errors="coerce") if "vf" in pool else pd.Series(np.nan, index=pool.index)
         ok &= vf >= f.min_faktor - TOL
@@ -1144,7 +1158,7 @@ TEMPLATE = Path(__file__).with_name("value_dashboard_template.html")
 DASHBOARD_DATEI = "value_dashboard.html"
 _HTML_SPALTEN = [
     "date", "race_id", "race", "course", "no", "horse", "n", "p", "fair", "rank_fq", "rank_pct",
-    "rel", "fk_sieg", "fk_platz", "cote_dec", "vf", "fk_rk", "mrang", "wert", "is_top", "p_fk", "p_model", "p_pq",
+    "rel", "fk_sieg", "fk_platz", "cote_dec", "vf", "fk_rk", "mrang", "mrang_rk", "wert", "is_top", "p_fk", "p_model", "p_pq",
     "p_platz", "fair_platz", "toto_end", "fk_toto", "kurs_rel", "p_blind", "nr", "settled", "pos", "won", "placed",
     "sieger_n", *CLAUDE_SPALTEN, *[f"{c}_sh" for c in CHANCE_SPALTEN]]
 
