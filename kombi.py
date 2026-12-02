@@ -62,6 +62,7 @@ def _karte_feld(pfad: Path) -> pd.DataFrame:
             zeilen.append({"date": tag, "race_id": str(r.get("race_id")), "no": int(x["no"]), "horse": x.get("horse"),
                            "p": float(pi), "p_sh": float(si),
                            "vf": (x.get("power") or {}).get("wert"),        # Value-Faktor der Karte
+                           "pz": (x.get("power") or {}).get("p"),           # Power-Zahl (Modell-Rang wie Karte)
                            "fk_karte": (x.get("fk") or {}).get("sieg"),     # Festkurs Sieg der Karte
                            "toto_karte": (x.get("fk") or {}).get("toto")})   # Toto-Stand beim Holen der Festkurse
     return pd.DataFrame(zeilen)
@@ -452,7 +453,7 @@ def dashboard_daten(base: Path, pool: pd.DataFrame, ab: str | None = START_DATUM
     """Je Rennen mit Karte: Dividenden der fünf Wettarten (NATIONAL, ohne NP/Rückzahlung; fehlt die Wettart, wurde
     sie nicht angeboten oder ist noch nicht abgerechnet) und je faire Quote ("karte", "schatten"): die Pferde mit
     Rahmen ("no": Value-Faktor ≥ VF_SILBER laut Karte, auch mit Value < 0; diese zusätzlich in "neg", dazu je
-    Pferd mit Rahmen Value-Faktor "vf" und Name "nm"), die möglichen Steller faire Quote Nr. 1
+    Pferd mit Rahmen Value-Faktor "vf", Name "nm", Modell-Rang im Feld "mr" und relativ "mrk"), die möglichen Steller faire Quote Nr. 1
     ("f1") und beste faire Quote mit Wert ≥ 0 ("fw") und die Chancen ihrer Kombinationen nach Modell ("m") sowie nach
     Festkurs ("f", nur wenn alle Starter einen Festkurs haben)."""
     lam = einlauf.laden(base)
@@ -488,6 +489,12 @@ def dashboard_daten(base: Path, pool: pd.DataFrame, ab: str | None = START_DATUM
         vf_feld = pd.to_numeric(g["vf"], errors="coerce").to_numpy(float) if "vf" in g else np.full(len(g), np.nan)
         vf = np.where(np.isfinite(vf_feld), vf_feld, np.array(vf_pool, float))
         fk_k = pd.to_numeric(g["fk_karte"], errors="coerce").to_numpy(float) if "fk_karte" in g else np.full(len(g), np.nan)
+        # Modell-Rang im ganzen Feld wie Karte und Wett-Agent: 1 + Starter mit höherer Power-Zahl (sonst höherer
+        # Siegchance); relativ: (Rang − 1) ÷ (Starter − 1), 0 = Modell-Favorit … 1 = letzter
+        pz = pd.to_numeric(g["pz"], errors="coerce").to_numpy(float) if "pz" in g else np.full(len(g), np.nan)
+        basis = pz if np.all(np.isfinite(pz)) else g["p"].to_numpy(float)
+        mrang = np.array([1 + int(np.sum(basis > b)) for b in basis])
+        mrang_rk = (mrang - 1) / (len(g) - 1)
         nr_ = g["nr"].fillna(False).astype(bool).to_numpy() if "nr" in g else np.zeros(len(g), bool)
         rahmen = np.where(np.isfinite(vf) & (vf >= VF_SILBER - 1e-9) & ~nr_)[0]
         rahmen = rahmen[np.lexsort((nos[rahmen], -vf[rahmen]))][:DASH_MAX_KANDIDATEN]
@@ -516,6 +523,8 @@ def dashboard_daten(base: Path, pool: pd.DataFrame, ab: str | None = START_DATUM
                                   "neg": sorted(neg),               # Rahmen, aber Value < 0 (Option im Dashboard)
                                   "vf": {str(int(nos[i])): round(float(vf[i]), 4) for i in rahmen},
                                   "nm": {str(int(nos[i])): g["horse"].iloc[i] for i in rahmen},
+                                  "mr": {str(int(nos[i])): int(mrang[i]) for i in rahmen},
+                                  "mrk": {str(int(nos[i])): round(float(mrang_rk[i]), 4) for i in rahmen},
                                   "f1": None if f1 is None else int(nos[f1]),
                                   "f1n": None if f1 is None else g["horse"].iloc[f1],
                                   "fw": None if fw is None else int(nos[fw]),
