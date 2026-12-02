@@ -1,0 +1,118 @@
+# Umsetzungsplan: Toto-Quotenverlauf, zwei Modelle und Schattenmodus (02.12.2026)
+
+Ergebnis einer Befragungsrunde (grilling) am 02.12.2026; vom Nutzer Punkt für Punkt entschieden. Dieser Plan
+dokumentiert nur. Umgesetzt wird erst nach Freigabe.
+
+## Ziel
+
+Ein Modell, das ohne Festkurswetten Value findet. Hintergrund: Der Buchmacher wird wegen zu hoher Gewinne
+irgendwann keine Festkurswetten mehr annehmen. Das Konto bleibt aber lesbar, Festkurse stehen also weiter als
+Information zur Verfügung. Gewettet würde dann im PMU-Toto. Bis sich die Strategie bewährt hat, läuft alles nur
+im **Schattenmodus**: Es wird protokolliert, nicht gewettet. Später kann der Wett-Agent die Value-Wetten platzieren.
+
+## Befunde, auf denen der Plan beruht
+
+- **Toto-Quote live:** `pmu.py` liest die Siegquote schon heute über den Endpunkt `…/R{r}/C{c}/participants`
+  (`dernierRapportDirect.rapport`), bisher nur nachträglich als `odds_final`. Wenn wir denselben Endpunkt vor dem
+  Start mehrmals abfragen, bekommen wir den Quotenverlauf. Eine neue Quelle ist nicht nötig.
+- **Tagesablauf:** `tagesablauf.morgen` endet, sobald alle Veranstaltungen Festkurse haben. Danach geht die VM bei
+  mehr als `PAUSE_AB_MIN` (60 min) Leerlauf aus.
+- **Vorarbeit:** `value_bets.modell_toto` rechnet schon `log(Endquote) ~ log(Festkurs) + log(p_power)`.
+- **Power-Modell:** bedingtes Logit auf Sieg ja/nein (`_clogit_offset` in `power_modell.py`). Modell 1 übernimmt
+  diesen Aufbau.
+
+## Entscheidungen des Nutzers
+
+### Erfassung
+
+| # | Entscheidung |
+|---|---|
+| Q1 | Quelle ist nur die PMU-API (`participants`). Alles zur Siegquote wird gespeichert: Quote, Tendenz, Favoriten-Kennzeichen, Pool-Umsatz, soweit geliefert. |
+| Q2 | Abfragen 60 / 30 / 15 / 5 / 2 min vor dem Start. Die Startzeit wird bei jeder Abfrage neu von PMU gelesen, weil sich Starts verschieben. Die Endquote kommt wie bisher aus den Ergebnissen (`odds_final`). Die 2-min-Abfrage dient nur der Auswertung. |
+| Q3 | Nur Vollblut (pur-sang), nur Rennen mit Festkurs, keine Araber. |
+| Q4 | Die VM bleibt an Renntagen bis zum letzten Rennen plus 5 min an. Die Abfragen werden als weitere Schritte in die Warte- und Pause-Schleife von `tagesablauf.morgen` eingebaut, kein eigener Prozess. Die Pause-Logik überbrückt nur noch Lücken von mehr als 60 min. |
+| Q5 | Ablage in `<BASE>/toto/toto_JJJJMMTT.csv` (Google Drive über rclone), Langformat: race_id, Startnummer, Abfragezeit, Minuten vor Start, Toto-Quote, Rohfelder. Jede Abfrage hängt Zeilen an und schließt die Datei. |
+| Q6/Q23 | **Nur Toto aus der PMU-API erfassen.** Der Festkurs wird **nicht** neu abgefragt, und es gibt keinen Festkurs-Verlauf, weil der nicht von PMU kommt. Modell 1 nimmt den letzten bekannten Festkurs aus der Karte. |
+| Q24 | Fehlt eine frühe Abfrage (60/30/15 min), wird die Bewegung auf 0 gesetzt und ein Kennzeichen vermerkt. Fehlt die 5-min-Abfrage, gibt es keinen Schatteneintrag für das Rennen. Ist der Start schon näher als die fällige Abfrage, wenn die Schleife ihn bemerkt, wird die Abfrage übersprungen und nicht verspätet nachgeholt. |
+
+### Modell 1: Markt-Siegchance
+
+| # | Entscheidung |
+|---|---|
+| Q7 | Bedingtes Logit auf Sieg ja/nein je Rennen, mit `log p_power` als festem Ausgangswert (wie `_clogit_offset`). Ausgabe: **Markt-Siegchance**, daraus die faire Quote mit Markt = 1 ÷ Markt-Siegchance. |
+| Q11 | Nur eine Fassung, mit Festkurs. Das Konto bleibt lesbar, auch wenn keine Festkurswetten mehr möglich sind. |
+| Q23 | Merkmale: Value-Faktor, `log Festkurs` (letzter bekannter aus der Karte), `log Toto-Quote 5 min`, Toto-Verlauf 60→30→15→5 min. Kein Festkurs-Verlauf. |
+| Q9 | Kein Anlernen mit Altdaten (`odds_final` als Ersatz). Trainiert wird nur auf echten Abfragen. |
+
+### Modell 2: Endquote-Prognose
+
+| # | Entscheidung |
+|---|---|
+| Q8 | Ziel ist `log(Endquote ÷ Toto-Quote 5 min)`, die prognostizierte Endquote also Quote 5 min × exp(Prognose). Zuerst ein lineares Modell (Ridge), Boosting erst bei viel Daten. |
+| Q8 | Merkmale (Vorschlag): Log-Bewegungen 60→30, 30→15, 15→5 min; Marktanteil (1/Quote, je Rennen normiert) und Favoritenrang; Feldgröße, Pool-Umsatz; Uhrzeit, Bahnkategorie; Abstand Festkurs zu Toto zum Zeitpunkt 5 min; PMU-Tendenzfeld; Kennzeichen für fehlende Abfragen (Q24). |
+
+### Value und Schattenmodus
+
+| # | Entscheidung |
+|---|---|
+| Q12 | **Toto-Value** = Markt-Siegchance × prognostizierte Endquote − 1. Ein **Toto-Kandidat** hat mindestens +10 %. Protokolliert wird trotzdem jeder Starter, damit die Schwelle später aus den Daten gewählt werden kann. |
+| Q13 | Den Einfluss des eigenen Einsatzes auf die Quote berücksichtigen wir vorerst nicht, weil die Pools groß genug sein sollten. |
+| Q14 | Platzhalter ab Tag 1, solange kein Modell trainiert ist: Modell 1 = Power-Siegchance, Modell 2 = „Endquote = Quote 5 min“. Die Platzhalter bleiben später die Vergleichsbasis. |
+| Q15 | Aufruf 5 min vor dem Start. Ablage in `<BASE>/toto/schatten/schatten_JJJJMMTT.csv`, eine Zeile je Starter mit allen Inputs, Markt-Siegchance, prognostizierter Endquote, Toto-Value, Kandidat ja/nein und Modellversion. Der Ergebnis-Abruf am nächsten Morgen ergänzt Endquote und Sieg ja/nein. |
+| Q17 | Keine Push-Meldung bei Toto-Kandidaten, solange der Schattenmodus läuft (Empfehlung übernommen, Antwort offen gelassen). |
+
+### Training
+
+| # | Entscheidung |
+|---|---|
+| Q10/Q18 | Keine Mindestmengen. Das **erste Training läuft nach einer Woche** gesammelter Daten. Danach **automatisch jeden Montag** in `tagesablauf.morgen`, direkt nach dem Value-Dashboard und vor der Rennkarte. |
+| Q18 | Jede Version wird eingefroren abgelegt (`<BASE>/toto/modelle/m1_vN.json`, `m2_vN.json`). Die Schattendatei vermerkt, welche Version lief. |
+| Q20 | Am Anfang gibt es wenig Daten (etwa 40 bis 50 Rennen nach einer Woche), deshalb werden die Modelle kräftig zum Platzhalter hin gebremst: Modell 1 mit L2-Strafe um `log p_power`, Modell 2 mit Ridge zur Null-Bewegung. Die Strafe wird jeden Montag über eine zeitliche Kreuzvalidierung neu gewählt. Trainiert wird immer auf allen bisherigen Daten. |
+| Q22 | Schlägt das Training fehl, bleibt die alte Version aktiv und es kommt die Push-Meldung „Toto-Training fehlgeschlagen“. Bei Erfolg kommt eine kurze Meldung mit Version und Anzahl Rennen. |
+
+### Dashboard
+
+| # | Entscheidung |
+|---|---|
+| Q18/Q21 | Das Training wird im Value-Dashboard gezeigt, wie die bisherigen Modelltrainings: Anzahl Rennen, Koeffizienten mit Standardfehler, gewählte Strafe, Fit in der Kreuzvalidierung gegen den Platzhalter. |
+| Q16 | Ein neuer Abschnitt **Toto-Schattenmodus** im bestehenden Value-Dashboard erscheint erst, wenn beide Modelle trainiert sind (ab etwa Woche 2). Er zeigt, kumuliert je Tag: Gewinn bei 1 Einheit je Toto-Kandidat zur echten Endquote; den Fehler von Modell 2 (mittlere Abweichung in log) gegen den Platzhalter; den Log-Loss von Modell 1 gegen Markt (Endquote) und Power. Die echte Bewertung kommt nur aus dem Schattenmodus, weil dort jede Woche eine eingefrorene Version läuft. |
+
+## Begriffe (für `GLOSSARY.md`, bei der Umsetzung)
+
+Q19 wurde offen gelassen. Die Empfehlung gilt, bis der Nutzer etwas anderes sagt.
+
+- **Toto-Quote**: die laufende PMU-Siegquote vor dem Start. _Avoid_: Kurs, Quote ohne Zusatz
+- **Endquote**: die Toto-Quote beim Start (`odds_final`). _Avoid_: Schlussquote
+- **Quotenverlauf**: die Toto-Quoten eines Starters zu den festen Abfragezeitpunkten
+- **Markt-Siegchance**: die Ausgabe von Modell 1. _Avoid_: „faire Quote mit Markt“, weil „faire Quote“ im Glossar schon 1 ÷ Modell-Siegchance heißt
+- **Endquote-Prognose**: die Ausgabe von Modell 2
+- **Toto-Value**: Markt-Siegchance × Endquote-Prognose − 1. _Avoid_: Value ohne Zusatz
+- **Toto-Kandidat**: ein Starter mit Toto-Value von mindestens +10 %
+
+## Arbeitspakete (Reihenfolge)
+
+1. **Erfassung** (Vorrang, weil jeder Tag ohne Erfassung Daten kostet): `toto.py` mit der Abfrage je Rennen
+   (PMU `participants`) und dem Anhängen an `toto_JJJJMMTT.csv`. Den Zeitplan berechnet eine reine Funktion aus
+   den Startzeiten und der Uhrzeit, damit er testbar bleibt. Einbau in `tagesablauf.morgen` (Schleife bis zum
+   letzten Rennen, Pause-Logik angepasst). Tests mit gefälschter Uhr und gefälschter PMU-Antwort.
+2. **Schattenmodus mit Platzhaltern**: Merkmalsbau aus dem Quotenverlauf, Aufruf bei der 5-min-Abfrage,
+   `schatten_JJJJMMTT.csv`. Ergänzung von Endquote und Sieg in `tagesablauf.ergebnisse_holen`.
+3. **Training**: `toto_modell.py` (Modell 1 als bedingtes Logit mit Offset, Modell 2 als Ridge, zeitliche
+   Kreuzvalidierung für die Strafe, Versionen einfrieren). Montagslauf in `tagesablauf.morgen`, erster Lauf nach
+   7 Tagen Daten.
+4. **Dashboard**: Trainingsteil sowie der Abschnitt Toto-Schattenmodus in `value_bets.py` und
+   `value_dashboard_template.html`.
+
+Danach die Begriffe ins Glossar und gegebenenfalls ein ADR zum Schattenmodus.
+
+## Rahmen
+
+- Ein Commit je Arbeitspaket. Nach Code-Änderungen `python -m pytest -q tests`, bei Änderungen an Karte oder
+  Pipeline auch `python selftest.py`.
+- Wetten werden erst platziert, wenn der Nutzer den Schattenmodus ausdrücklich beendet. Das ist ein eigener Plan.
+
+## Offene Punkte für später
+
+- Schwelle für den Toto-Kandidaten (+10 %) aus den Schattendaten neu wählen.
+- Einfluss des eigenen Einsatzes, falls doch kleine Pools gespielt werden (Q13).
+- Wechsel von Ridge zu Boosting bei Modell 2, sobald genug Daten da sind.
