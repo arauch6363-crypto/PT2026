@@ -311,6 +311,14 @@ button.wz { min-height: 44px; cursor: pointer; }
         <select id="kb_regel"><option value="voll">Vollkombi Silber + Gold</option><option value="gold">Vollkombi nur Gold</option>
           <option value="st_vf">Steller höchster Value-Faktor</option><option value="st_f1">Steller faire Quote Nr. 1</option>
           <option value="st_fw">Steller beste faire Quote mit Value</option></select></label>
+      <div class="bereich" title="Modell-Rang im ganzen Feld, relativ: 0 = Modell-Favorit … 1 = letzter; gilt für die Pferde mit Rahmen, nicht für Steller">
+        <div class="kopf_b"><span>Modell-Rang relativ</span><span class="num" id="kb_mrrv_txt"></span></div>
+        <div class="regler" data-von="kb_mrrv" data-bis="kb_mrrb"><div class="spur"></div><div class="fuell"></div>
+          <input type="range" id="kb_mrrv" min="0" max="1" step="0.1" aria-label="Modell-Rang relativ von">
+          <input type="range" id="kb_mrrb" min="0" max="1" step="0.1" aria-label="Modell-Rang relativ bis">
+          <div class="skala_b num"><span>0</span><span>0,5</span><span>1</span></div></div>
+      </div>
+      <label class="feld" title="höchstens so viele Pferde mit Rahmen: die vom Modell am besten eingeschätzten unter den Rahmen-Pferden (nach den übrigen Filtern); 0 = alle; Steller kommen zusätzlich dazu">Modell-Rang bis (unter Rahmen) <input type="number" id="kb_mr" min="0" max="10" step="1" inputmode="numeric"></label>
       <label class="feld" title="auch Pferde mit Rahmen (Value-Faktor ≥ 1,05), deren Value gegen den Festkurs unter 0 liegt">auch Value &lt; 0 <input type="checkbox" id="kb_neg"></label>
       <label class="feld" title="5 % Wettsteuer auf den Einsatz wie bei den Siegwetten">5 % Steuer <input type="checkbox" id="kb_steuer"></label>
       <div class="knoepfe"><button type="button" class="knopf" id="kb_zurueck">Auf Vorgabe zurück</button>
@@ -689,8 +697,14 @@ function kombiSim(pool, KW, f, start = 1000) {
     const zeile = n => je[rid].find(r => r.no === n) || {};
     const vfVon = n => { const v = (C.vf || {})[n]; return v === undefined ? zeile(n).vf : v; };
     const neg = C.neg || [];
-    const q = C.no.filter(n => zeile(n).nr !== true && vfVon(n) >= schwelle - 1e-9 && (f.neg || !neg.includes(n)))
-      .map(n => ({no: n, vf: vfVon(n)})).sort((a, b) => (b.vf - a.vf) || (a.no - b.no));
+    // Modell-Rang relativ im ganzen Feld (f.mr_min … f.mr_max), dann höchstens f.mr_bis Pferde: die vom Modell am
+    // besten eingeschätzten unter den übrigen Rahmen-Pferden (0 = alle)
+    const mrk = n => (C.mrk || {})[n], mr = n => (C.mr || {})[n] ?? 99;
+    const relAn = (f.mr_min ?? 0) > 0 || (f.mr_max ?? 1) < 1;
+    let q = C.no.filter(n => zeile(n).nr !== true && vfVon(n) >= schwelle - 1e-9 && (f.neg || !neg.includes(n))
+      && (!relAn || (mrk(n) >= (f.mr_min ?? 0) - 1e-9 && mrk(n) <= (f.mr_max ?? 1) + 1e-9)));
+    if (f.mr_bis > 0) q = q.sort((a, b) => (mr(a) - mr(b)) || (a - b)).slice(0, f.mr_bis);
+    q = q.map(n => ({no: n, vf: vfVon(n)})).sort((a, b) => (b.vf - a.vf) || (a.no - b.no));
     // Steller (muss in jeder Kombination stehen, bei Dreier an beliebiger Stelle)
     const f1 = C.f1 === null || C.f1 === undefined ? null : C.f1;
     let stl = null;
@@ -1250,7 +1264,7 @@ if (typeof module !== 'undefined') module.exports = {simulieren, claudeAuswertun
     drilling: 'Drilling: die ersten drei, Reihenfolge egal (4 Pferde = 4 Kombinationen).',
     platzzwilling: 'Platzzwilling: zwei unter den ersten drei (3 Pferde = 3 Kombinationen).',
     '2sur4': '2 aus 4: zwei unter den ersten vier (3 Pferde = 3 Kombinationen).'};
-  const KB_VORGABE = {kb_chance: 'karte', kb_regel: 'voll', kb_neg: false, kb_steuer: true};
+  const KB_VORGABE = {kb_chance: 'karte', kb_regel: 'voll', kb_mrrv: '0', kb_mrrb: '1', kb_mr: '2', kb_neg: false, kb_steuer: true};
   const KB_FELDER = Object.keys(KB_VORGABE), KB_HAKEN = ['kb_steuer', 'kb_neg'], KB_TEXTF = ['kb_chance', 'kb_regel'];
   const KB_NAME = Object.fromEntries(KB_REGELN);
   let kbArt = 'dreier';
@@ -1369,9 +1383,13 @@ if (typeof module !== 'undefined') module.exports = {simulieren, claudeAuswertun
     const w = kbLese(), gleich = KB_FELDER.every(k => KB_HAKEN.includes(k) || KB_TEXTF.includes(k) ? w[k] === KB_VORGABE[k] : zahl(w[k]) === zahl(KB_VORGABE[k]));
     segment($('kb_art'), KB_ARTEN, kbArt, a => { kbArt = a; try { localStorage.setItem('vd-kb-art', a); } catch (e) {} kbNeu(); });
     $('kb_art_text').textContent = KB_TEXT[kbArt];
-    const f = {art: kbArt, chance: w.kb_chance, regel: w.kb_regel, steuer: w.kb_steuer, neg: w.kb_neg};
+    const f = {art: kbArt, chance: w.kb_chance, regel: w.kb_regel, steuer: w.kb_steuer, neg: w.kb_neg,
+               mr_min: Math.min(1, Math.max(0, zahl(w.kb_mrrv))), mr_max: Math.min(1, Math.max(0, zahl(w.kb_mrrb))),
+               mr_bis: Math.max(0, Math.floor(zahl(w.kb_mr)))};
     $('kb_strat_titel').textContent = gleich ? 'Qualifikation' : 'Eigene Qualifikation';
     $('kb_strat_text').textContent = [KB_NAME[f.regel], f.regel === 'gold' ? 'Value-Faktor ≥ 1,10' : 'Value-Faktor ≥ 1,05',
+      f.mr_min > 0 || f.mr_max < 1 ? `Modell-Rang rel. ${nf(f.mr_min, 1)}–${nf(f.mr_max, 1)}` : null,
+      f.mr_bis ? `höchstens ${f.mr_bis} nach Modell-Rang` : null,
       f.neg ? 'auch Value < 0' : 'Value ≥ 0', f.chance === 'schatten' ? 'Schatten' : null,
       f.steuer ? '5 % Steuer' : 'ohne Steuer', '1 € je Kombination'].filter(Boolean).join(' · ');
     const S = kombiSim(pool, KW, f, 1000);
@@ -1391,7 +1409,7 @@ if (typeof module !== 'undefined') module.exports = {simulieren, claudeAuswertun
   const kbBlatt = offen => { $('kb_blatt').hidden = !offen; $('kb_strat_knopf').setAttribute('aria-expanded', String(offen)); };
   $('kb_strat_knopf').onclick = () => kbBlatt($('kb_blatt').hidden);
   $('kb_fertig').onclick = () => kbBlatt(false);
-  $('kb_zurueck').onclick = () => { kbSetze(KB_VORGABE); kbNeu(); };
+  $('kb_zurueck').onclick = () => { kbSetze(KB_VORGABE); reglerZeigen(); kbNeu(); };
   $('kb_rennen_knopf').onclick = () => { $('kb_rennen').hidden = !$('kb_rennen').hidden; kbKnopf(); };
   kbNeu();
 
@@ -1411,8 +1429,9 @@ if (typeof module !== 'undefined') module.exports = {simulieren, claudeAuswertun
     }
   }
   for (const [, v, b] of REGLER) {
-    v.addEventListener('input', () => { if (+v.value > +b.value) b.value = v.value; reglerZeigen(); });
-    b.addEventListener('input', () => { if (+b.value < +v.value) v.value = b.value; reglerZeigen(); });
+    const nach = v.closest('#kb_blatt') ? () => kbNeu() : () => {};   // Kombi-Felder rechnen vor dem Angleichen
+    v.addEventListener('input', () => { if (+v.value > +b.value) { b.value = v.value; nach(); } reglerZeigen(); });
+    b.addEventListener('input', () => { if (+b.value < +v.value) { v.value = b.value; nach(); } reglerZeigen(); });
   }
   for (const id of FELDER) $(id).addEventListener('input', neu);
   reglerZeigen();

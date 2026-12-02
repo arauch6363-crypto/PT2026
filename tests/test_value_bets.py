@@ -645,8 +645,11 @@ def test_kombi_dashboard_js(tmp_path):
     sim = t[t.index("// SIM-START"):t.index("// SIM-END")]
     pj = {"spalten": list(pool.columns), "zeilen": json.loads(pool.to_json(orient="values"))}
     regeln = ("voll", "gold", "st_vf", "st_f1", "st_fw")
-    filter_ = [{"art": a, "chance": "karte", "regel": rg, "steuer": True, "neg": ng}
+    filter_ = [{"art": a, "chance": "karte", "regel": rg, "steuer": True, "neg": ng, "mr_min": 0, "mr_max": 1, "mr_bis": 0}
                for a in kombi.DASH_ARTEN for rg in regeln for ng in (False, True)]
+    filter_ += [{"art": a, "chance": "karte", "regel": rg, "steuer": True, "neg": True, "mr_min": lo, "mr_max": hi, "mr_bis": mb}
+                for a in ("zwilling", "dreier") for rg in ("voll", "st_vf", "st_f1")
+                for lo, hi, mb in ((0, 1, 2), (0.1, 0.6, 0), (0, 0.5, 3))]
     assert any(R["c"]["karte"]["neg"] for R in kw["rennen"].values() if "karte" in R["c"])   # Rahmen mit Value < 0
     assert any(R["c"]["karte"].get("f1") not in R["c"]["karte"]["no"] for R in kw["rennen"].values()
                if "karte" in R["c"])                    # Steller faire Quote Nr. 1 auch ohne Rahmen in den Chancen
@@ -666,6 +669,11 @@ def test_kombi_dashboard_js(tmp_path):
             schwelle = kombi.VF_GOLD if f["regel"] == "gold" else kombi.VF_SILBER
             q = g[g["no"].isin(C["no"]) & (pd.to_numeric(g["vf"]) >= schwelle - 1e-9)
                   & (f["neg"] | ~g["no"].isin(C["neg"]))]
+            if f["mr_min"] > 0 or f["mr_max"] < 1:
+                mk = q["no"].map(lambda n: C["mrk"][str(n)])
+                q = q[(mk >= f["mr_min"] - 1e-9) & (mk <= f["mr_max"] + 1e-9)]
+            if f["mr_bis"]:
+                q = q.assign(_mr=q["no"].map(lambda n: C["mr"][str(n)])).sort_values(["_mr", "no"]).head(f["mr_bis"])
             q = q.sort_values(["vf", "no"], ascending=[False, True])
             stl = {"st_vf": int(q["no"].iloc[0]) if len(q) else None, "st_f1": C.get("f1"),
                    "st_fw": C.get("fw")}.get(f["regel"])
@@ -686,10 +694,16 @@ def test_kombi_dashboard_js(tmp_path):
         assert k["auszahlung"] == pytest.approx(aus, abs=0.01)
         assert k["gewinn"] == pytest.approx(aus - 1.05 * tickets, abs=0.02)
     assert any(k["tickets"] for k in erg)
-    t_ = {(f["art"], f["regel"], f["neg"]): k["tickets"] for f, k in zip(filter_, erg)}
+    t_ = {(f["art"], f["regel"], f["neg"]): k["tickets"] for f, k in zip(filter_, erg)
+          if not f["mr_bis"] and f["mr_min"] == 0 and f["mr_max"] == 1}
     assert t_[("zwilling", "gold", False)] < t_[("zwilling", "voll", False)]   # nur Gold: weniger Kombinationen
     assert t_[("zwilling", "st_vf", False)] < t_[("zwilling", "voll", False)]  # Steller: weniger Kombinationen
     assert t_[("zwilling", "voll", True)] > t_[("zwilling", "voll", False)]    # mit Value < 0: mehr Kombinationen
+    m_ = {(f["art"], f["regel"], f["mr_min"], f["mr_max"], f["mr_bis"]): k["tickets"] for f, k in zip(filter_, erg) if f["neg"]}
+    assert m_[("zwilling", "voll", 0, 1, 2)] < m_[("zwilling", "voll", 0, 1, 0)]   # höchstens 2 Rahmen-Pferde
+    assert m_[("dreier", "voll", 0, 1, 2)] == 0                                    # Dreier braucht 3 Pferde
+    R0 = next(R["c"]["karte"] for R in kw["rennen"].values() if "karte" in R["c"] and R["c"]["karte"]["no"])
+    assert set(R0["mr"]) == set(R0["mrk"]) == {str(n) for n in R0["no"]}
 
 
 def test_kombi_liste_js(tmp_path):

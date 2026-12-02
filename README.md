@@ -845,7 +845,10 @@ vergleicht beide Rechnungen über Node.
   6 €; Drilling: 4 Pferde = 4 €; Paare: 3 Pferde = 3 €); unter 2 Pferden keine Kombiwette, Dreier/Drilling erst ab 3.
   „Qualifikation“ (antippen klappt auf): **Regel**, faire Quote (Karte / Schatten, für die Steller und „erwartet
   Modell“), **auch Value < 0** (Vorgabe aus: nur Pferde mit Rahmen und Value ≥ 0; an: auch Rahmen-Pferde mit Value < 0,
-  in der Rennliste „(Value < 0)“), 5 % Steuer. Regeln (seit 12/2026; die früheren Regeln nach Wert und fairer Quote sind entfernt):
+  in der Rennliste „(Value < 0)“), **Modell-Rang relativ** (Schieberegler von/bis, Modell-Rang im ganzen Feld, 0 =
+  Modell-Favorit … 1 = letzter), **Modell-Rang bis (unter Rahmen)** (Vorgabe 2: höchstens so viele Rahmen-Pferde, die vom
+  Modell am besten eingeschätzten unter ihnen; 0 = alle – mit 2 gibt es Dreier/Drilling nur mit Steller), 5 % Steuer.
+  Beide Rang-Filter gelten für die Rahmen-Pferde, Steller kommen zusätzlich dazu. Regeln (seit 12/2026; die früheren Regeln nach Wert und fairer Quote sind entfernt):
   **Vollkombi Silber + Gold**, **Vollkombi nur Gold**, **Steller höchster Value-Faktor** (alle anderen mit Rahmen
   dazu), **Steller faire Quote Nr. 1** und **Steller beste faire Quote mit Value** (höchste faire Chance unter den
   Pferden mit Wert ≥ 0) – der Steller steht in jeder Kombination (Dreier: an beliebiger Stelle) und kommt auch ohne
