@@ -239,6 +239,30 @@ Erledigt: 16.11. Marseille R4C1–R4C8, Mans R3C7–R3C8; 18.11. Pau R2C3. Offen
 Erledigt: 16.11. Marseille R4C1–R4C8, Mans R3C7–R3C8. Offen: Mans R3C6 (gezeigt, noch ohne Antwort), R3C1–R3C3,
 R3C5; R3C4 fehlt in beiden Durchgängen des 16.11. (Ursache klären); danach 15.11. und ab 17.11.
 
+### 01.12. Lyon R3C1 – Dingson (Claude: nein, FK 12, Spanne 11–15)
+
+- „In Maiden-Rennen mit Debütanten und gelaufenen Pferden ist ein bereits gelaufenes Pferd durch die Rennerfahrung in
+  der Regel definitiv im Vorteil.“
+- „Dingson lag hinsichtlich der Leitfrage unter zwei Konkurrenten, einer von beiden kommt allerdings aus einer längeren
+  Pause mit Trainerwechsel und erstmals als Wallach, der andere (Olympic Bere) war bei seinem hohen ARR nur 6/7, das
+  Rennen wurde nicht aufgewertet.“
+- „Dingson steigerte sich beim zweiten Lauf (ARR +2,5), der zweite Lauf fand auf Très souple statt – sehr anderen
+  Verhältnissen als heute –, das heißt selbst eine schwächere Form hätte man heute verzeihen können. Die Abstammung ist
+  für Sand stark positiv, von weiterer Steigerung ist auszugehen, was die fehlenden Kilo gegenüber den Maßstäben
+  ausgleichen kann. Trainer zudem in starker Form.“ – „Insgesamt eine klare Wette für mich.“
+
+Ergebnis: Claude lernt (Wette). Neu: `P-RENNERFAHRUNG`, `P-ARR-STEIGERUNG` (vorläufig), `P-MASSSTAB-SCHWACH`
+(vorläufig); `G-KEIN-REFERENZ` relativ zum Feld gelesen.
+
+### 01.12. Deauville R4C5 – Signor Galli (Claude: Wette/NAP)
+
+- „Ein Handicap-Sieg mit 2,5 kg Aufgewicht (gewann von vorne in einem langsamen Rennen, könnte also profitiert haben)
+  und Wechsel von Chantilly-PSF auf Deauville-PSF in ein leicht schwereres Rennen ergibt in Summe zumindest so viele
+  Fragezeichen, dass ich von einem NAP auf ein BET gehen würde. BET passt aber, da das Pferd sehr hohen Value (89 %)
+  hat – neben den weiteren positiven Faktoren.“
+
+Ergebnis: Claude lernt (kleine Wette). Neu: `U-SIEGER-FRAGEN` (vorläufig, ohne Deckel-Vermerk bis zur Rückschau).
+
 ## Stand
 
 Skill v1 geschrieben: `.claude/skills/rennkarten-durchgang-neu/` (SKILL.md, DATEN.md, FAELLE.md, scripts/blatt.py), parallel zum alten Skill.
@@ -249,6 +273,9 @@ Skill v1 geschrieben: `.claude/skills/rennkarten-durchgang-neu/` (SKILL.md, DATE
 - Rückmeldung zu Claudes Vorhersagen in 10.11. R1C5 fehlt.
 - `tipp_auswertung.py` auf den neuen Protokoll-Block (`wetten`) umstellen.
 - Erprobung v1 an weiteren Rennen; danach alten Skill ersetzen und README anpassen.
+- 01.12.: Testfälle für Lyon R3C1 und Deauville R4C5 anlegen (Karte von Drive, Durchgang des Rennens) und Testsatz
+  für die Skill-Änderungen dieser Sitzung laufen lassen; `P-RENNERFAHRUNG` als Auslöser in `scripts/blatt.py`
+  (Debütanten im Feld, Kandidat gelaufen); Rückschau für `U-SIEGER-FRAGEN`, bevor es einen Deckel bekommt.
 - Durchsicht (Stand 18.11.): erledigt 16.11. Marseille R4C1–R4C8, Mans
   R3C7–R3C8; 18.11. Pau R2C3. Offen: 18.11. Pau R2C4–R2C8 (Durchgang 11:40); 16.11. Mans R3C6 Zartop (gezeigt,
   Antwort fehlt), R3C5, R3C3, R3C2, R3C1 (Durchgang 11:47); 17.11. ab Angers R2C1 (Allez Papa/Ipanema Rose gezeigt,

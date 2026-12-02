@@ -51,6 +51,8 @@ Datum, höchstens zwei je Einsicht) dienen nur dem Wiedererkennen der Lage; das 
   seine Marke im Handicap verteidigt hat, bringt außerhalb des Handicaps eine verlässliche Valeur mit.
 - **[leicht]** `G-DREIJAEHRIG-FRUEH` / `P-DREIJAEHRIG-HERBST` Dreijährige gegen Ältere im Handicap: bis zum Sommer
   trotz Gewichtsvorteil eher im Nachteil, ab Sommer und im Herbst eher im Vorteil.
+- **[gewichtig]** `P-RENNERFAHRUNG` In Maiden-Rennen mit Debütanten und gelaufenen Pferden ist ein bereits gelaufenes
+  Pferd durch die Rennerfahrung in der Regel klar im Vorteil. *Dingson 01.12.*
 - **[gewichtig · vorläufig]** `G-MODELL-UNSICHER` Sehr hoher Value (über etwa +100 %) auf Formen, die das Modell schlecht einschätzen kann
   (Ausland, extern, wenig Daten) → eher Modell unsicher als Markt falsch; eher keine Wette. *Arkansas 11.11.*
 
@@ -70,7 +72,19 @@ Datum, höchstens zwei je Einsicht) dienen nur dem Wiedererkennen der Lage; das 
   Platzierung zeigt. *Teardrop Explodes, Cervaro, Lady Madeira.*
 - **[gewichtig]** `G-KEIN-REFERENZ` Kein Referenzlauf (erster Start auf dem Belag, nur Formen anderswo) bei mittlerem Value → keine
   Wette, wenn sonst wenig dafür spricht. Eine passende Leistung, die älter als etwa ein Jahr ist, beantwortet die
-  Leitfrage nicht; dann zählen die Formen der letzten zwölf Monate. *Laith; Neuf de Paques 19.11.*
+  Leitfrage nicht; dann zählen die Formen der letzten zwölf Monate. Bei jungen, wenig gelaufenen Pferden gilt das
+  relativ zum Feld: Haben auch die Maßstäbe keinen Referenzlauf, ist der fehlende kein Argument gegen den Kandidaten;
+  dann zählen die besten Läufe aller Pferde mit ihren Umständen. *Laith; Neuf de Paques 19.11.; Dingson 01.12.
+  (Ausnahme)*
+- **[gewichtig · vorläufig]** `P-ARR-STEIGERUNG` Junges Pferd mit wenigen Starts, das sich von Lauf zu Lauf steigert
+  (ARR etwa +2 und mehr), der letzte Lauf unter deutlich anderen Bedingungen als heute (z. B. Très souple, heute PSF)
+  und die Abstammung klar passend zum heutigen Belag oder Boden → weitere Steigerung ist zu erwarten; das gleicht einen
+  ARR-Rückstand von etwa 1–2 Punkten auf die Besten aus. Auch eine schwächere Form unter so anderen Bedingungen wäre zu
+  verzeihen. *Dingson 01.12. (ARR 34,0 → 36,5, Belag +74, Rückstand 1,3).*
+- **[gewichtig · vorläufig]** `P-MASSSTAB-SCHWACH` Der ARR eines Maßstabs ist nur so viel wert wie sein Lauf: aus einem
+  abgewerteten Rennen mit schwachem Platz (etwa 6/7) oder bei einem Maßstab mit mehreren Fragezeichen (lange Pause,
+  Trainerwechsel, erstmals Wallach) ist er eine weiche Elle – ein Vorsprung von 1–2 Punkten ARR verneint die Leitfrage
+  für den Kandidaten dann nicht. *Dingson 01.12. (Olympic Bere 6/7 abgewertet, Laetibey 111 Tage Pause).*
 
 ## 3. Läufe seit dem Referenzlauf
 
@@ -155,6 +169,10 @@ Datum, höchstens zwei je Einsicht) dienen nur dem Wiedererkennen der Lage; das 
   *Lovely Warrior 16.11.*
 - **[gewichtig]** `G-MASSSTAB-BESSER` **Deckel** Lief ein Maßstab in seinem Referenzlauf klar besser als der Kandidat in seinem
   (etwa 2 Punkte ARR mehr, in einem stärkeren Rennen), reicht es bei kurzer Quote nicht für eine Wette. *X Rays 15.11.*
+- **[gewichtig · vorläufig]** `U-SIEGER-FRAGEN` Letzter Sieg im Handicap, heute mit mehreren kleinen Fragezeichen
+  zusammen – Aufgewicht (etwa 2,5 kg), Sieg von vorne in langsamem Rennen (`G-SIEG-MIT-VERLAUF`), Wechsel auf einen
+  anderen PSF-Geläuf und ein etwas stärkeres Rennen (Klassenindex etwa +5) → eher kleine Wette als Wette, auch wenn
+  vieles für das Pferd spricht; sehr hoher Value trägt die kleine Wette. *Signor Galli 01.12. (+89 %, NAP → BET).*
 - **[leicht]** `U-FAVORIT-KLAR` Steht ein klarer Favorit (Festkurs unter 2) im Rennen, ist sich der Markt sehr sicher;
   ein Value-Kandidat dagegen braucht eine klare Beweislage.
 
