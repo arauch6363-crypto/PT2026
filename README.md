@@ -766,7 +766,10 @@ vergleicht beide Rechnungen über Node.
   Stand zu Wochenbeginn. Die **Trefferquote Platz** zählt alle Picks unter den ersten 3, auch ohne Platzbein (anders
   als `place_rate` in Python, das nur Wetten mit Platzbein zählt).
 - **Filter:** Einsatz, Wettart, faire Quote (Karte / Schatten), Mindest-Wert, Mindest-Kelly-Anteil, Höchstzahl je
-  Veranstaltung (0 = alle), höchstens 1 je Rennen und Toto-Abzug. Vorgabe ist die Tipp-Strategie: ⅛ Kelly, nur Sieg,
+  Veranstaltung (0 = alle), höchstens 1 je Rennen; **Festkurs**, **FK-Rang relativ** und **Modell-Rang relativ**
+  (`mr_rang_min/max`, `mrang_rk`: 0 = Modell-Favorit … 1 = letzter) je als Schieberegler mit zwei Griffen (von/bis;
+  Festkurs 1–50 in 0,5er-Schritten, Enden = ohne Grenze; die beiden Ränge 0–1 in 0,1er-Schritten). Der Toto-Abzug
+  ist fest 18 %. Vorgabe ist die Tipp-Strategie: ⅛ Kelly, nur Sieg,
   Wert ≥ 0,2, Kelly-Anteil ≥ 5 %, höchstens 7 je Veranstaltung und 1 je Rennen; „Auf Vorgabe zurück“ stellt sie
   wieder her. Modus (`max`/`rank`/`rel`) und Top-Wert gibt es nur noch in Python (`vb.FilterConfig`).
 - **Zum Toto ausgezahlt** (Kachel in „Bank & Ergebnis“): dieselben Picks und Einsätze, aber das Sieg-Bein zur
@@ -870,8 +873,7 @@ vergleicht beide Rechnungen über Node.
   sie mit Größenklasse. Für die Bahn-Merkmale in Version 20 (MERKMALE.md, Punkt 8).
 - **Woche für Woche** (für die Picks des Filters, je ISO-Kalenderwoche und gesamt; `wochenBlick`): realisiertes
   **FK/Toto** (geometrisches Mittel Festkurs ÷ Toto-Endquote, blau = über der Schwelle (1 + 5 % Steuer) ÷
-  (1 − Toto-Abzug), der Gewinnschwelle, falls die Toto-Endquote die wahre Chance wäre; den Abzug trägt man in den
-  Filtern ein, Vorgabe 23 %), **Sieger gegen die Toto-Erwartung** (Σ (1 − Abzug) ÷ Toto-Endquote; die Karte oben
+  (1 − Toto-Abzug), der Gewinnschwelle, falls die Toto-Endquote die wahre Chance wäre; Toto-Abzug fest 18 %), **Sieger gegen die Toto-Erwartung** (Σ (1 − Abzug) ÷ Toto-Endquote; die Karte oben
   nennt dazu z – liegt sie deutlich darüber, weiß das Modell mehr als selbst die Endquote) und **Modell → Toto** (t,
   je Woche ab 20 Picks). Diese Zahlen statt der Bank verfolgen: bei der Varianz einzelner Treffer sagt die Bank wenig.
 - **Faire Quote: Berechnung im Verlauf:** Liste unter dem Bank-Diagramm und ◆-Marken darin (Werte beim Antippen) an jedem

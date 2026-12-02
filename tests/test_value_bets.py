@@ -534,7 +534,7 @@ def test_wochenblick_js(tmp_path):
     w, kw1, kw2, kw3 = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
     assert kw1["key"] == "2026-W44" and kw1["von"] == "20261026" and kw1["bis"] == "20261101"
     assert kw2["key"] == "2020-W53" and kw3["key"] == "2025-W01"                 # Jahreswechsel nach ISO 8601
-    assert w["schwelle"] == pytest.approx(1.05 / 0.77)
+    assert w["schwelle"] == pytest.approx(1.05 / 0.82)
     sel = vb.auswahl(vb.mit_wert(pool), f)
     sel = sel[sel["settled"].astype(bool)].copy()
     sel["kw"] = pd.to_datetime(sel["date"]).dt.isocalendar().week
@@ -543,8 +543,8 @@ def test_wochenblick_js(tmp_path):
         s = sel[sel["kw"] == x["kw"]]
         s = s[(s["fk_toto"] > 0) & (s["toto_end"] > 0)]
         g = float(np.exp(np.log(s["fk_toto"]).mean()))
-        p = 0.77 / s["toto_end"]
-        assert x["n"] == len(s) and x["fk_toto"] == pytest.approx(g) and x["edge_toto"] == pytest.approx(g * 0.77 - 1.05)
+        p = 0.82 / s["toto_end"]
+        assert x["n"] == len(s) and x["fk_toto"] == pytest.approx(g) and x["edge_toto"] == pytest.approx(g * 0.82 - 1.05)
         assert x["sieger"] == int(s["won"].sum()) and x["erw_toto"] == pytest.approx(p.sum())
         assert x["z_toto"] == pytest.approx((s["won"].sum() - p.sum()) / np.sqrt((p * (1 - p)).sum()))
     alle = sel[(sel["fk_toto"] > 0) & (sel["toto_end"] > 0)]
