@@ -105,6 +105,47 @@ Q19 wurde offen gelassen. Die Empfehlung gilt, bis der Nutzer etwas anderes sagt
 
 Danach die Begriffe ins Glossar und gegebenenfalls ein ADR zum Schattenmodus.
 
+## Sicherheit des bisherigen Ablaufs
+
+Rennkarte, Festkurse, Claude-Durchgang, Ergebnisse und Dashboard müssen weiter so funktionieren wie bisher. Die
+Umsetzung berührt diesen Ablauf an drei Stellen:
+
+| Stelle | Risiko |
+|---|---|
+| Schleife in `tagesablauf.morgen` (Abfragen bis zum letzten Rennen, geänderte Pause-Logik) | hoch: hier laufen Karte, Festkurse und der Start des Durchgangs |
+| Training am Montag nach dem Dashboard und vor der Karte | mittel: Karte kommt zu spät, wenn das Training zu lange dauert |
+| Ergebnisse holen und Dashboard (Endquote nachtragen, neuer Abschnitt) | gering: es kommt nur etwas dazu |
+
+Diese Schutzmaßnahmen gelten für alle Arbeitspakete:
+
+1. **Ein Schalter für alles Neue:** Mit der Umgebungsvariablen `PT2026_TOTO=0` (bzw. in `~/.pt2026.env`) ist jeder
+   Toto-Teil aus: keine Abfragen, kein Schattenaufruf, kein Training, kein Dashboard-Abschnitt. Die Pause-Logik
+   arbeitet dann wie heute. Wenn am ersten Tag etwas hakt, wird nur der Schalter umgelegt, ohne Code zurückzunehmen.
+2. **Fehler bleiben eingekapselt:** Jede Toto-Abfrage, jeder Schattenaufruf, das Training und das Nachtragen der
+   Endquote laufen in eigenem `try/except`. Ein Fehler wird ins Protokoll geschrieben (bei Training: Push-Meldung),
+   hält aber nie Karte, Festkurse, Durchgang, Ergebnisse oder Dashboard auf.
+3. **Der bisherige Ablauf hat Vorrang:** Sind ein Festkurs-Schritt und eine Toto-Abfrage gleichzeitig fällig, kommt
+   der Festkurs-Schritt zuerst, einschließlich Start des Durchgangs. Wird eine Toto-Abfrage dadurch zu spät, entfällt
+   sie (Q24).
+4. **Zeitlimit für das Training:** höchstens etwa 10 min. Reicht die Zeit bis zur Karte nicht, wird das Training auf
+   nach der Karte verschoben. Bei Abbruch bleibt die alte Modellversion aktiv.
+5. **Nichts Bestehendes wird überschrieben:** Neue Dateien liegen nur in `<BASE>/toto/`. Karte, die Merker des
+   Durchgangs und `value_dashboard.html` werden nur ergänzt, nicht umgebaut. Ein Fehler im neuen
+   Dashboard-Abschnitt lässt den Rest des Dashboards stehen.
+6. **Tests:**
+   - Alle bestehenden Tests (`python -m pytest -q tests`, darunter die Tests in `tests/test_tagesablauf.py`) und
+     `python selftest.py` bleiben grün.
+   - Neuer Test mit gestellter Uhr: Mit `PT2026_TOTO=0` laufen genau dieselben Schritte zur selben Zeit wie vorher,
+     einschließlich Pausen und Weckzeiten.
+   - Neuer Test: Mit Toto an bleiben die Festkurs-Schritte und der Start des Durchgangs unverändert. Eine Toto-Abfrage,
+     die einen Fehler wirft, bricht den Tag nicht ab.
+   - Neuer Test: Ein Training über dem Zeitlimit verzögert die Karte nicht.
+
+**Was im Container nicht prüfbar ist:** die echte VM mit Drive über rclone, Cloud Scheduler und die Live-Antworten
+von PMU. Deshalb wird am **ersten Live-Tag** das Protokoll `taeglich_JJJJMMTT.log` in Drive geprüft: Karte
+pünktlich, Festkurse da, Durchgang ausgelöst, Toto-Abfragen vorhanden. Erst danach geht es mit dem nächsten
+Arbeitspaket weiter. Bei Problemen wird `PT2026_TOTO=0` gesetzt.
+
 ## Rahmen
 
 - Ein Commit je Arbeitspaket. Nach Code-Änderungen `python -m pytest -q tests`, bei Änderungen an Karte oder
