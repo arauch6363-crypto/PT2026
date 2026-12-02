@@ -844,7 +844,8 @@ vergleicht beide Rechnungen über Node.
   Racecard (Value-Faktor ≥ 1,05 silbern, ≥ 1,10 golden), **1 € je Kombination** (Dreier: alle Reihenfolgen, 3 Pferde =
   6 €; Drilling: 4 Pferde = 4 €; Paare: 3 Pferde = 3 €); unter 2 Pferden keine Kombiwette, Dreier/Drilling erst ab 3.
   „Qualifikation“ (antippen klappt auf): **Regel**, faire Quote (Karte / Schatten, für die Steller und „erwartet
-  Modell“), 5 % Steuer. Regeln (seit 12/2026; die früheren Regeln nach Wert und fairer Quote sind entfernt):
+  Modell“), **auch Value < 0** (Vorgabe aus: nur Pferde mit Rahmen und Value ≥ 0; an: auch Rahmen-Pferde mit Value < 0,
+  in der Rennliste „(Value < 0)“), 5 % Steuer. Regeln (seit 12/2026; die früheren Regeln nach Wert und fairer Quote sind entfernt):
   **Vollkombi Silber + Gold**, **Vollkombi nur Gold**, **Steller höchster Value-Faktor** (alle anderen mit Rahmen
   dazu), **Steller faire Quote Nr. 1** und **Steller beste faire Quote mit Value** (höchste faire Chance unter den
   Pferden mit Wert ≥ 0) – der Steller steht in jeder Kombination (Dreier: an beliebiger Stelle) und kommt auch ohne

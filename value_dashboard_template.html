@@ -311,6 +311,7 @@ button.wz { min-height: 44px; cursor: pointer; }
         <select id="kb_regel"><option value="voll">Vollkombi Silber + Gold</option><option value="gold">Vollkombi nur Gold</option>
           <option value="st_vf">Steller höchster Value-Faktor</option><option value="st_f1">Steller faire Quote Nr. 1</option>
           <option value="st_fw">Steller beste faire Quote mit Value</option></select></label>
+      <label class="feld" title="auch Pferde mit Rahmen (Value-Faktor ≥ 1,05), deren Value gegen den Festkurs unter 0 liegt">auch Value &lt; 0 <input type="checkbox" id="kb_neg"></label>
       <label class="feld" title="5 % Wettsteuer auf den Einsatz wie bei den Siegwetten">5 % Steuer <input type="checkbox" id="kb_steuer"></label>
       <div class="knoepfe"><button type="button" class="knopf" id="kb_zurueck">Auf Vorgabe zurück</button>
         <button type="button" class="knopf primaer" id="kb_fertig">Fertig</button></div>
@@ -684,8 +685,12 @@ function kombiSim(pool, KW, f, start = 1000) {
     if (!R || !R.div || !R.div[f.art] || !R.c || !R.c[chance]) continue;
     const C = R.c[chance];
     const regel = f.regel || 'voll', schwelle = regel === 'gold' ? KB_VF_GOLD : KB_VF_SILBER;
-    const q = je[rid].filter(r => r.nr !== true && C.no.includes(r.no) && r.vf >= schwelle - 1e-9)
-      .sort((a, b) => (b.vf - a.vf) || (a.no - b.no));
+    // Pferde mit Rahmen laut Karte; mit Value < 0 (C.neg) nur mit Option „auch Value < 0“ (f.neg)
+    const zeile = n => je[rid].find(r => r.no === n) || {};
+    const vfVon = n => { const v = (C.vf || {})[n]; return v === undefined ? zeile(n).vf : v; };
+    const neg = C.neg || [];
+    const q = C.no.filter(n => zeile(n).nr !== true && vfVon(n) >= schwelle - 1e-9 && (f.neg || !neg.includes(n)))
+      .map(n => ({no: n, vf: vfVon(n)})).sort((a, b) => (b.vf - a.vf) || (a.no - b.no));
     // Steller (muss in jeder Kombination stehen, bei Dreier an beliebiger Stelle)
     const f1 = C.f1 === null || C.f1 === undefined ? null : C.f1;
     let stl = null;
@@ -699,14 +704,15 @@ function kombiSim(pool, KW, f, start = 1000) {
     const nos = [...menge].sort((a, b) => a - b), div = Object.fromEntries(R.div[f.art]);
     const pm = (C.m || {})[f.art] || {}, pf = R.f ? (R.f[f.art] || {}) : null, r0 = je[rid][0];
     const ks = kombiListe(nos, A.n, A.ord).filter(k => stl === null || k.split('-').map(Number).includes(stl));
-    const name = n => (je[rid].find(r => r.no === n) || {}).horse || (n === f1 ? C.f1n || '' : n === C.fw ? C.fwn || '' : '');
+    const name = n => zeile(n).horse || (C.nm || {})[n] || (n === f1 ? C.f1n || '' : n === C.fw ? C.fwn || '' : '');
     const t = ks.map(k => ({date: r0.date, race_id: rid, kombi: k, div: div[k] || 0, treffer: (div[k] || 0) > 0,
                             p_modell: pm[k] || 0, p_fk: pf ? (pf[k] || 0) : null}));
     tickets.push(...t);
     const aus = _summe(t.map(x => x.div));
     races.push({date: r0.date, race_id: rid, race: r0.race, course: r0.course,
                 pferde: nos.map(n => `${n === stl ? '★ ' : ''}${n} ${name(n)}`.trim()
-                  + ((je[rid].find(r => r.no === n) || {}).vf >= KB_VF_GOLD - 1e-9 ? ' (Gold)' : (je[rid].find(r => r.no === n) || {}).vf >= KB_VF_SILBER - 1e-9 ? ' (Silber)' : '')).join(', '),
+                  + (vfVon(n) >= KB_VF_GOLD - 1e-9 ? ' (Gold)' : vfVon(n) >= KB_VF_SILBER - 1e-9 ? ' (Silber)' : '')
+                  + (neg.includes(n) ? ' (Value < 0)' : '')).join(', '),
                 steller: stl,
                 n_pferde: nos.length, tickets: ks.length, einsatz: ks.length, steuer: rhu(st * ks.length, 2),
                 auszahlung: rhu(aus, 2), profit: rhu(aus - ks.length - st * ks.length, 2),
@@ -1244,8 +1250,8 @@ if (typeof module !== 'undefined') module.exports = {simulieren, claudeAuswertun
     drilling: 'Drilling: die ersten drei, Reihenfolge egal (4 Pferde = 4 Kombinationen).',
     platzzwilling: 'Platzzwilling: zwei unter den ersten drei (3 Pferde = 3 Kombinationen).',
     '2sur4': '2 aus 4: zwei unter den ersten vier (3 Pferde = 3 Kombinationen).'};
-  const KB_VORGABE = {kb_chance: 'karte', kb_regel: 'voll', kb_steuer: true};
-  const KB_FELDER = Object.keys(KB_VORGABE), KB_HAKEN = ['kb_steuer'], KB_TEXTF = ['kb_chance', 'kb_regel'];
+  const KB_VORGABE = {kb_chance: 'karte', kb_regel: 'voll', kb_neg: false, kb_steuer: true};
+  const KB_FELDER = Object.keys(KB_VORGABE), KB_HAKEN = ['kb_steuer', 'kb_neg'], KB_TEXTF = ['kb_chance', 'kb_regel'];
   const KB_NAME = Object.fromEntries(KB_REGELN);
   let kbArt = 'dreier';
   try { const a = localStorage.getItem('vd-kb-art'); if (KOMBI_ARTEN[a]) kbArt = a; } catch (e) {}
@@ -1363,10 +1369,10 @@ if (typeof module !== 'undefined') module.exports = {simulieren, claudeAuswertun
     const w = kbLese(), gleich = KB_FELDER.every(k => KB_HAKEN.includes(k) || KB_TEXTF.includes(k) ? w[k] === KB_VORGABE[k] : zahl(w[k]) === zahl(KB_VORGABE[k]));
     segment($('kb_art'), KB_ARTEN, kbArt, a => { kbArt = a; try { localStorage.setItem('vd-kb-art', a); } catch (e) {} kbNeu(); });
     $('kb_art_text').textContent = KB_TEXT[kbArt];
-    const f = {art: kbArt, chance: w.kb_chance, regel: w.kb_regel, steuer: w.kb_steuer};
+    const f = {art: kbArt, chance: w.kb_chance, regel: w.kb_regel, steuer: w.kb_steuer, neg: w.kb_neg};
     $('kb_strat_titel').textContent = gleich ? 'Qualifikation' : 'Eigene Qualifikation';
     $('kb_strat_text').textContent = [KB_NAME[f.regel], f.regel === 'gold' ? 'Value-Faktor ≥ 1,10' : 'Value-Faktor ≥ 1,05',
-      f.chance === 'schatten' ? 'Schatten' : null,
+      f.neg ? 'auch Value < 0' : 'Value ≥ 0', f.chance === 'schatten' ? 'Schatten' : null,
       f.steuer ? '5 % Steuer' : 'ohne Steuer', '1 € je Kombination'].filter(Boolean).join(' · ');
     const S = kombiSim(pool, KW, f, 1000);
     kbVergleich(f);

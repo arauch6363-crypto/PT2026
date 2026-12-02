@@ -645,7 +645,9 @@ def test_kombi_dashboard_js(tmp_path):
     sim = t[t.index("// SIM-START"):t.index("// SIM-END")]
     pj = {"spalten": list(pool.columns), "zeilen": json.loads(pool.to_json(orient="values"))}
     regeln = ("voll", "gold", "st_vf", "st_f1", "st_fw")
-    filter_ = [{"art": a, "chance": "karte", "regel": rg, "steuer": True} for a in kombi.DASH_ARTEN for rg in regeln]
+    filter_ = [{"art": a, "chance": "karte", "regel": rg, "steuer": True, "neg": ng}
+               for a in kombi.DASH_ARTEN for rg in regeln for ng in (False, True)]
+    assert any(R["c"]["karte"]["neg"] for R in kw["rennen"].values() if "karte" in R["c"])   # Rahmen mit Value < 0
     assert any(R["c"]["karte"].get("f1") not in R["c"]["karte"]["no"] for R in kw["rennen"].values()
                if "karte" in R["c"])                    # Steller faire Quote Nr. 1 auch ohne Rahmen in den Chancen
     js = (sim + f"\nconst pool = zeilen({json.dumps(pj)}), KW = {json.dumps(kw)};\n"
@@ -662,7 +664,8 @@ def test_kombi_dashboard_js(tmp_path):
                 continue
             C = R["c"]["karte"]
             schwelle = kombi.VF_GOLD if f["regel"] == "gold" else kombi.VF_SILBER
-            q = g[g["no"].isin(C["no"]) & (pd.to_numeric(g["vf"]) >= schwelle - 1e-9)]
+            q = g[g["no"].isin(C["no"]) & (pd.to_numeric(g["vf"]) >= schwelle - 1e-9)
+                  & (f["neg"] | ~g["no"].isin(C["neg"]))]
             q = q.sort_values(["vf", "no"], ascending=[False, True])
             stl = {"st_vf": int(q["no"].iloc[0]) if len(q) else None, "st_f1": C.get("f1"),
                    "st_fw": C.get("fw")}.get(f["regel"])
@@ -683,9 +686,10 @@ def test_kombi_dashboard_js(tmp_path):
         assert k["auszahlung"] == pytest.approx(aus, abs=0.01)
         assert k["gewinn"] == pytest.approx(aus - 1.05 * tickets, abs=0.02)
     assert any(k["tickets"] for k in erg)
-    t_ = {(f["art"], f["regel"]): k["tickets"] for f, k in zip(filter_, erg)}
-    assert t_[("zwilling", "gold")] < t_[("zwilling", "voll")]           # nur Gold: weniger Kombinationen
-    assert t_[("zwilling", "st_vf")] < t_[("zwilling", "voll")]          # Steller: weniger Kombinationen
+    t_ = {(f["art"], f["regel"], f["neg"]): k["tickets"] for f, k in zip(filter_, erg)}
+    assert t_[("zwilling", "gold", False)] < t_[("zwilling", "voll", False)]   # nur Gold: weniger Kombinationen
+    assert t_[("zwilling", "st_vf", False)] < t_[("zwilling", "voll", False)]  # Steller: weniger Kombinationen
+    assert t_[("zwilling", "voll", True)] > t_[("zwilling", "voll", False)]    # mit Value < 0: mehr Kombinationen
 
 
 def test_kombi_liste_js(tmp_path):
