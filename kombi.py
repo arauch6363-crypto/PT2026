@@ -22,6 +22,8 @@ from __future__ import annotations
 
 import json
 import re
+import warnings
+import zlib
 from pathlib import Path
 
 import numpy as np
@@ -74,12 +76,21 @@ def _parquets(ordner: Path, tage: set[str]) -> pd.DataFrame:
 def daten_laden(base: Path, ab: str | None = START_DATUM, bis: str | None = None) -> dict:
     """Feld (Modellchance), Toto-Endquote und Dividenden (NATIONAL, ohne NP/Rückzahlung) aller Karten im Zeitraum."""
     base = Path(base)
-    karten = {}
-    for p in sorted((base / "racecards").rglob("racecard_*_daten.json*")):   # .json.gz zuletzt: gewinnt
+    quellen: dict[str, list[Path]] = {}
+    for p in sorted((base / "racecards").rglob("racecard_*_daten.json*")):   # .json.gz zuletzt: zuerst versucht
         m = re.fullmatch(r"racecard_(\d{8})_daten\.json(\.gz)?", p.name)
         if m and (ab is None or m.group(1) >= ab) and (bis is None or m.group(1) <= bis):
-            karten[m.group(1)] = p
-    feld = pd.concat([_karte_feld(p) for p in karten.values()], ignore_index=True) if karten else pd.DataFrame()
+            quellen.setdefault(m.group(1), []).insert(0, p)
+    karten, teile = {}, []
+    for tag, liste in quellen.items():
+        for p in liste:
+            try:
+                teile.append(_karte_feld(p))
+                karten[tag] = p
+                break
+            except (OSError, EOFError, ValueError, zlib.error) as e:   # z. B. beschädigte .gz: Tag auslassen, nicht alles
+                warnings.warn(f"{tag}: Karte {p.name} nicht lesbar ({type(e).__name__}: {e})", stacklevel=2)
+    feld = pd.concat(teile, ignore_index=True) if teile else pd.DataFrame()
     tage = set(karten)
     ru = _parquets(base / "parquet" / "pmu_runners", tage)
     if len(ru):

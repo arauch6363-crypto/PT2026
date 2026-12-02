@@ -62,3 +62,19 @@ def test_dashboard_ueberspringt_beschaedigte_karte(tmp_path):
     texte = [str(x.message) for x in w]
     assert any("20261201: Karte racecard_20261201_daten.json.gz nicht lesbar" in t for t in texte)
     assert any("20261201: keine lesbare Karte" in t for t in texte)
+
+
+def test_kombi_ueberspringt_beschaedigte_karte(tmp_path):
+    import warnings
+    import kombi as kb
+    karten = tmp_path / "racecards"
+    renner = [{"no": i, "horse": f"P{i}", "power": {"sieg": 0.25, "wert": 1.1}} for i in range(1, 5)]
+    for tag in ("20261130", "20261201"):
+        rc.daten_schreiben(rc.daten_pfad(karten / f"racecard_{tag}.html"),
+                           {"date": tag, "races": {"R1": {"race_id": f"{tag}R1", "runners": renner}}})
+    _beschaedigen(rc.daten_gz(rc.daten_pfad(karten / "racecard_20261201.html")))
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        d = kb.daten_laden(tmp_path, ab=None)                            # darf nicht abbrechen (BadGzipFile)
+    assert set(d["feld"]["date"]) == {"20261130"}
+    assert any("20261201: Karte racecard_20261201_daten.json.gz nicht lesbar" in str(x.message) for x in w)
