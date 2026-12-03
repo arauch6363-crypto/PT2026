@@ -24,7 +24,7 @@ wo die Daten Lücken haben.
 | Angabe | Feld | Hinweis |
 |---|---|---|
 | Modell-Siegchance | `power.sieg` | `sieg_blind` = ohne Schichten; derzeit meist gleich |
-| Modell-Rang | aus `power.p` | 1 + Zahl der Starter mit höherer Power-Zahl (wie die Karte) |
+| Modell-Rang | aus `power.sieg` | 1 + Zahl der Starter mit höherer Siegchance = Rang der fairen Quote (wie die Karte) |
 | Festkurs | `fk.sieg` | Value = `fk.sieg × power.sieg − 1` |
 | Value-Faktor | `power.wert`, `gold`, `warn` | nicht im Blatt (im Urteil ohne Belang) |
 | Toto | `fk.toto` | nur als Warnung im Blatt, wenn mindestens doppelt so hoch wie der Festkurs; fällt bis zum Start oft stark |

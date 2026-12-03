@@ -140,3 +140,14 @@ def test_grenzen_je_ausloesung_kuerzen_nur_modell():
     assert sum(x["kennzeichen"] == "NAP" for x in behalten) == 10
     assert sum(x["kennzeichen"] == "MODELL" for x in behalten) == 10                     # 150 € bzw. 20 Tipps
     assert len(weg) == 5 and all("Grenze" in w for w in weg)
+
+
+def test_modell_rang_nach_siegchance_nicht_power():
+    # 03.12. R3C4: gleiche Power-Zahl, die Siegchance entscheidet; Nr. 3 hat die höchste Power-Zahl, aber Rang 3
+    r = {"runners": [_l(5, "ASALET", 115, 0.218, 5.5), _l(11, "AUSTRALIAN ROMANCE", 115, 0.229, 4.5),
+                     _l(3, "STARK", 130, 0.10, 12.0)]}
+    for x in r["runners"]:
+        x["power"]["wert"] = 1.2
+    assert [m["no"] for m in au.modell_tipps(r)] == [5, 11]
+    r["runners"][0]["power"]["sieg"] = 0.09                   # Nr. 5 jetzt Rang 3 trotz Power 115
+    assert [m["no"] for m in au.modell_tipps(r)] == [11, 3]

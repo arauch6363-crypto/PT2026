@@ -11,9 +11,10 @@ Ablauf (Zeiten französisch):
    (PMU, boden_manuell.json, France Galop).
 4. Hatte eine Gras-Bahn dabei nur die Annahme, aber France Galop meldet inzwischen einen Boden: Karte einmal neu
    bauen, bevor die Festkurs-Schleife beginnt.
-5. Je Veranstaltung (Reunion) ab FK_VORLAUF_MIN vor ihrem ersten Rennen alle FK_TAKT_MIN Wettstar abfragen
-   (racecard.festkurse_aktualisieren, nur fehlende Rennen), bis alle ihre Rennen Festkurse haben oder ihr erstes
-   Rennen gestartet ist.
+5. Je Veranstaltung (Reunion) ab FK_VORLAUF_MIN vor ihrem ersten Rennen Wettstar abfragen
+   (racecard.festkurse_aktualisieren, nur fehlende Rennen): bis zum ersten Start alle FK_TAKT_MIN, danach alle
+   FK_TAKT_NACH_START_MIN (jede Abfrage mit neuen Festkursen stößt einen Durchgang an), bis alle ihre Rennen
+   Festkurse haben oder jedes Rennen ohne Festkurs gestartet ist (Festkurse in Etappen).
 6. Die Claude-Tipps startet racecard.festkurse_aktualisieren selbst: Rennen mit neuen Festkursen, die noch nicht
    gestartet sind, gehen per API-Trigger an die Aufgabe „Racecard-Durchgang“ (durchgang_nach_festkursen) – auch wenn
    die Festkurse von Hand geholt werden.
@@ -39,7 +40,8 @@ import pmu
 
 KARTE_VORLAUF_MIN = 90      # Rennkarte so viele Minuten vor dem ersten Rennen des Tages bauen
 FK_VORLAUF_MIN = 50         # Festkurse je Veranstaltung ab so vielen Minuten vor ihrem ersten Rennen abfragen
-FK_TAKT_MIN = 5             # … alle so viele Minuten
+FK_TAKT_MIN = 10            # … alle so viele Minuten, bis ihr erstes Rennen startet
+FK_TAKT_NACH_START_MIN = 30 # danach (fehlen noch Festkurse späterer Rennen) nur noch alle so viele Minuten
 FK_LEER_VERSUCHE = 2        # Veranstaltung ganz ohne Festkurse nach so vielen erfolgreichen Abfragen aufgeben (reine
                             # Toto-Veranstaltung); hat sie schon einige, wird weiter gefragt (Festkurse in Etappen)
 PAUSE_AB_MIN = 60           # mit pause=…: Leerlauf ab so vielen Minuten -> Maschine aus, statt zu warten
@@ -78,18 +80,29 @@ def veranstaltungen(daten: dict) -> dict[str, dict]:
         if durchgang.ist_araber(r) or _hm(r.get("time")) is None:
             continue
         v = out.setdefault(f"R{r.get('reunion')}", {"bahn": r.get("course"), "erstes": r.get("time"), "rennen": [],
-                                                    "ohne_fk": []})
+                                                    "ohne_fk": [], "zeiten": {}})
         if _hm(r["time"]) < _hm(v["erstes"]):
             v["erstes"] = r["time"]
         v["rennen"].append(rid)
+        v["zeiten"][rid] = r["time"]
         if rid not in mit_fk:
             v["ohne_fk"].append(rid)
     return out
 
 
+def offen_ohne_fk(v: dict, jetzt: str) -> list[str]:
+    """Rennen einer Veranstaltung ohne Festkurs, die noch nicht gestartet sind."""
+    return [rid for rid in v["ohne_fk"] if _hm(v["zeiten"][rid]) > _hm(jetzt)]
+
+
 def offene_veranstaltungen(daten: dict, jetzt: str) -> dict[str, dict]:
-    """Veranstaltungen, für die noch Festkurse fehlen und deren erstes Rennen noch nicht gestartet ist."""
-    return {k: v for k, v in veranstaltungen(daten).items() if v["ohne_fk"] and _hm(v["erstes"]) > _hm(jetzt)}
+    """Veranstaltungen mit mindestens einem noch nicht gestarteten Rennen ohne Festkurs."""
+    return {k: v for k, v in veranstaltungen(daten).items() if offen_ohne_fk(v, jetzt)}
+
+
+def fk_takt(v: dict, jetzt: str) -> int:
+    """Minuten bis zur nächsten Festkurs-Abfrage: FK_TAKT_MIN vor dem ersten Rennen, danach FK_TAKT_NACH_START_MIN."""
+    return FK_TAKT_MIN if _hm(jetzt) < _hm(v["erstes"]) else FK_TAKT_NACH_START_MIN
 
 
 def boden_annahme(daten: dict) -> list[str]:
@@ -400,7 +413,8 @@ def morgen(base, tag: date | None = None, *, dashboard: bool = True, karte: bool
     if not _racecard.daten_vorhanden(sp):
         log(f"Keine Kartendaten {sp.name} – Festkurse übersprungen.")
         return erg
-    log(f"— Festkurse je Veranstaltung ab {FK_VORLAUF_MIN} min vor dem ersten Rennen, alle {FK_TAKT_MIN} min —")
+    log(f"— Festkurse je Veranstaltung ab {FK_VORLAUF_MIN} min vor dem ersten Rennen, alle {FK_TAKT_MIN} min, "
+        f"nach dem ersten Start alle {FK_TAKT_NACH_START_MIN} min —")
     ag_pfad = base / "racecards" / f".fk_aufgegeben_{tag:%Y%m%d}.json"      # übersteht Pausen der VM
     try:
         aufgegeben = set(json.loads(ag_pfad.read_text(encoding="utf-8"))) if ag_pfad.exists() else set()
@@ -408,6 +422,7 @@ def morgen(base, tag: date | None = None, *, dashboard: bool = True, karte: bool
         aufgegeben = set()
     leer: dict[str, int] = {}
     begonnen: set[str] = set()                           # Start-Meldung je Veranstaltung nur einmal
+    naechste: dict[str, int] = {}                        # je Veranstaltung: frühestens wieder um (Minuten des Tages)
     while True:
         daten = _racecard.daten_lesen(sp)
         hhmm = jetzt().strftime("%H:%M")
@@ -417,15 +432,19 @@ def morgen(base, tag: date | None = None, *, dashboard: bool = True, karte: bool
                 erg["festkurse"][k] = "da"
             elif k in aufgegeben and len(v["ohne_fk"]) == len(v["rennen"]):
                 erg["festkurse"][k] = f"keine Festkurse nach {FK_LEER_VERSUCHE} Abfragen (nur Toto?)"
-            elif _hm(v["erstes"]) <= _hm(hhmm):
-                erg["festkurse"].setdefault(k, "erstes Rennen gelaufen, ohne Festkurse")
+            elif not offen_ohne_fk(v, hhmm):
+                erg["festkurse"][k] = (f"{len(v['ohne_fk'])} von {len(v['rennen'])} Rennen ohne Festkurse gestartet"
+                                       if len(v["ohne_fk"]) < len(v["rennen"]) else "erstes Rennen gelaufen, ohne Festkurse")
         offen = {k: v for k, v in offene_veranstaltungen(daten, hhmm).items()
                  if not (k in aufgegeben and len(v["ohne_fk"]) == len(v["rennen"]))}
         if not offen:
             break
-        faellig = {k: v for k, v in offen.items() if _hm(v["erstes"]) - FK_VORLAUF_MIN <= _hm(hhmm)}
+        ab = {k: max(_hm(v["erstes"]) - FK_VORLAUF_MIN, naechste.get(k, 0)) for k, v in offen.items()}
+        faellig = {k: v for k, v in offen.items() if ab[k] <= _hm(hhmm)}
         if faellig:
-            namen = ", ".join(f"{k} {v['bahn']} ({len(v['ohne_fk'])} Rennen)" for k, v in faellig.items())
+            namen = ", ".join(f"{k} {v['bahn']} ({len(offen_ohne_fk(v, hhmm))} Rennen)" for k, v in faellig.items())
+            for k, v in faellig.items():
+                naechste[k] = _hm(hhmm) + fk_takt(v, hhmm)
             for k, v in faellig.items():
                 if k not in begonnen:
                     begonnen.add(k)
@@ -436,10 +455,9 @@ def morgen(base, tag: date | None = None, *, dashboard: bool = True, karte: bool
             except Exception as e:                       # Wettstar/Netz: beim nächsten Takt erneut
                 log(f"  Festkurse nicht geholt: {type(e).__name__}: {e}")
             daten = _racecard.daten_lesen(sp)
-            nach = offene_veranstaltungen(daten, jetzt().strftime("%H:%M"))
             jetzt_v = veranstaltungen(daten)
             for k in faellig:
-                if k not in nach:
+                if not jetzt_v[k]["ohne_fk"]:
                     log(f"  {k} {faellig[k]['bahn']}: Festkurse da.")
                 elif not daten.get("festkurse_fehler") and len(jetzt_v[k]["ohne_fk"]) == len(jetzt_v[k]["rennen"]):
                     leer[k] = leer.get(k, 0) + 1          # Abfrage lief, aber noch kein einziger Festkurs
@@ -452,17 +470,17 @@ def morgen(base, tag: date | None = None, *, dashboard: bool = True, karte: bool
                             ag_pfad.write_text(json.dumps(sorted(aufgegeben)), encoding="utf-8")
                         except OSError:
                             pass
-            nach = {k: v for k, v in nach.items() if k not in aufgegeben or len(v["ohne_fk"]) < len(v["rennen"])}
-            if not nach:
-                continue
-            schlafen(FK_TAKT_MIN * 60)
         else:
-            naechste = um(_uhr(min(_hm(v["erstes"]) - FK_VORLAUF_MIN for v in offen.values())))
-            weck = _pausieren(naechste, jetzt, pause, log, "Festkurse")
+            k0 = min(ab, key=ab.get)
+            ziel = um(_uhr(ab[k0]))
+            if k0 in naechste:                           # nächster Takt einer laufenden Abfrage: still warten
+                schlafen(max(1.0, (ziel - jetzt()).total_seconds()))
+                continue
+            weck = _pausieren(ziel, jetzt, pause, log, "Festkurse")
             if weck:
                 erg["pause"] = weck.isoformat()
                 return erg
-            _warten_bis(naechste, jetzt, schlafen, log, "Festkurse")
+            _warten_bis(ziel, jetzt, schlafen, log, "Festkurse")
     for k, s in erg["festkurse"].items():
         log(f"{k} {alle.get(k, {}).get('bahn', '')}: {s}")
     log("Tagesablauf fertig.")

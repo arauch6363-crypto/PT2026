@@ -6,7 +6,7 @@ Aufruf am Ende der Aufgabe „Racecard-Durchgang“ (Schritt 8 in claude_projekt
 - Tipps = Kandidaten mit Urteil „wette“ (NAP, 10 €) oder „klein“ (BET, 5 €) aus DURCHGANG.json – nur die Datei
   dieses Durchgangs übergeben, damit kein Tipp zweimal gespielt wird. Bahn, Zeit und RxCy kommen aus der Karte.
 - Dazu MODELL-Tipps (Mindesteinsatz 5 €, sonst 1/8 Kelly der Startbank wie BET): in jedem Rennen dieses Durchgangs
-  jedes Pferd mit Modell-Rang ≤ MODELL_RANG_MAX (nach power.p, Gleichstand zählt) und Value-Faktor (power.wert)
+  jedes Pferd mit Modell-Rang ≤ MODELL_RANG_MAX (nach der Siegchance power.sieg, Gleichstand zählt) und Value-Faktor (power.wert)
   ≥ MODELL_FAKTOR_MIN und Value (Festkurs × power.sieg − 1) ≥ 0, mit Festkurs, das nicht schon NAP/BET ist. Gespielt wird zum Festkurs der Karte oder gar nicht.
 - Keine Rennen für Araber/Anglo-Araber/AQPS (vollblut.karte_nicht_vollblut, derselbe Filter wie im Value-Dashboard).
 - Rennen, die in weniger als VORLAUF_MIN Minuten starten (Paris), werden weggelassen.
@@ -73,11 +73,11 @@ def _zahl(x):
 
 
 def modell_tipps(r: dict) -> list[dict]:
-    """Starter mit Modell-Rang ≤ MODELL_RANG_MAX (1 + Zahl der Starter mit höherer Power-Zahl power.p) und
+    """Starter mit Modell-Rang ≤ MODELL_RANG_MAX (1 + Zahl der Starter mit höherer Siegchance power.sieg) und
     Value-Faktor power.wert ≥ MODELL_FAKTOR_MIN und Value Festkurs × power.sieg − 1 ≥ 0, mit Sieg-Festkurs:
     no, horse, fk, p (power.sieg)."""
     st = [x for x in r.get("runners") or [] if not x.get("nr")]
-    ps = [_zahl((x.get("power") or {}).get("p")) for x in st]
+    ps = [_zahl((x.get("power") or {}).get("sieg")) for x in st]
     out = []
     for x, px in zip(st, ps):
         pw, fk = x.get("power") or {}, _zahl((x.get("fk") or {}).get("sieg"))

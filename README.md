@@ -673,9 +673,10 @@ Holen der Ergebnisse (Abschnitt 2) bis zum Ende des Tages – Colab muss offen b
 2. Rennkarte `KARTE_VORLAUF_MIN` (90) Minuten vor dem ersten Rennen des Tages, ohne Festkurse und Übersetzung; Boden
    aus PMU, `boden_manuell.json` oder France Galop. Hatte eine Gras-Bahn nur die Annahme und France Galop meldet bis
    kurz vor den Festkursen einen Boden, wird die Karte einmal neu gebaut.
-3. Je Reunion ab `FK_VORLAUF_MIN` (50) Minuten vor ihrem ersten Rennen alle `FK_TAKT_MIN` (5) Minuten
-   `racecard.festkurse_aktualisieren` (nur fehlende Rennen), bis alle Rennen der Reunion Festkurse haben oder ihr
-   erstes Rennen gestartet ist. Araber zählen nicht. Die Claude-Tipps plant danach die Aufgabe „Racecard-Durchgang“.
+3. Je Reunion ab `FK_VORLAUF_MIN` (50) Minuten vor ihrem ersten Rennen `racecard.festkurse_aktualisieren` (nur
+   fehlende Rennen): bis zum ersten Start alle `FK_TAKT_MIN` (10) Minuten, danach alle `FK_TAKT_NACH_START_MIN` (30) –
+   jede Abfrage mit neuen Festkursen stößt einen Durchgang an. Gefragt wird, bis alle Rennen der Reunion Festkurse
+   haben oder jedes Rennen ohne Festkurs gestartet ist (Wettstar gibt Festkurse teils in Etappen frei). Araber zählen nicht. Die Claude-Tipps plant danach die Aufgabe „Racecard-Durchgang“.
 
 **Rückfall:** `MODUS = 'manuell'` – dann baut Abschnitt 3 die Karte wie bisher, Festkurse von Hand mit
 `racecard.festkurse_aktualisieren(BASE)`.
