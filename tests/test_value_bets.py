@@ -23,10 +23,10 @@ TAGE = ("20261018", "20261019", "20261020")
 
 # ------------------------------------------------------------ synthetisch
 
-def _runner(no, sieg, fk=None, platz=None, gold=None, wert=None, cote=None, nr=False, blind=None, **power):
+def _runner(no, sieg, fk=None, platz=None, gold=None, wert=None, cote=None, nr=False, blind=None, toto=None, **power):
     return {"no": no, "horse": f"H{no}", "nr": nr,
             "power": None if sieg is None else {"sieg": sieg, "gold": gold, "wert": wert, "sieg_blind": blind, **power},
-            "fk": None if fk is None else {"sieg": fk, "platz": platz},
+            "fk": None if fk is None else {"sieg": fk, "platz": platz, "toto": toto},
             "prono": {"sel": {"cote_dec": cote}}}
 
 
@@ -203,6 +203,7 @@ def _zufallspool(tmp_path, tage=4, seed=7):
                                platz=rnd.choice([None, 1.1, 1.6, 2.4, 3.5, 6.0]),
                                gold=rnd.choice([True, False, None]), wert=round(rnd.uniform(0.6, 1.6), 2),
                                cote=rnd.choice([None, 4.0, 9.0, 15.0]),
+                               toto=rnd.choice([None, round(rnd.uniform(1.5, 60), 1), round(rnd.uniform(1.5, 60), 1)]),
                                blind=round(s * rnd.uniform(0.5, 1.8), 3),
                                sieg_schatten=round(s * rnd.uniform(0.6, 1.6), 4) if t % 2 else None)
                        for i, s in enumerate(sieg)]
@@ -267,7 +268,9 @@ def test_html_simulation_gleich_python(tmp_path):
                (vb.FilterConfig(minw=0.0, mode="none", fk_rang_min=0.2, fk_rang_max=0.6), "level10", "ew"),
                (vb.FilterConfig(minw=0.0, mode="none", fk_max=10, fk_rang_max=0.5, eins_je_rennen=True), "kelly4", "sieg"),
                (vb.FilterConfig(minw=0.0, mode="none", mr_rang_min=0.1, mr_rang_max=0.6), "level10", "ew"),
-               (vb.FilterConfig(minw=0.0, mode="none", mr_rang_max=0.3, fk_rang_min=0.2), "kelly8", "sieg")]
+               (vb.FilterConfig(minw=0.0, mode="none", mr_rang_max=0.3, fk_rang_min=0.2), "kelly8", "sieg"),
+               (vb.FilterConfig(minw=0.0, mode="none", fkt_klassen=(False, True, True, True, False)), "level10", "ew"),
+               (vb.FilterConfig(minw=0.0, mode="none", fkt_klassen=(True, False, False, False, True)), "kelly8", "sieg")]
     faelle = [(x[0], x[1], x[2] if len(x) > 2 else "ew") for x in faelle]
     js = _node_sim(pool, [[vars(f), v, w] for f, v, w in faelle])
     for (f, v, w), j in zip(faelle, js):
@@ -650,6 +653,9 @@ def test_kombi_dashboard_js(tmp_path):
     filter_ += [{"art": a, "chance": "karte", "regel": rg, "steuer": True, "neg": True, "mr_min": lo, "mr_max": hi, "mr_bis": mb}
                 for a in ("zwilling", "dreier") for rg in ("voll", "st_vf", "st_f1")
                 for lo, hi, mb in ((0, 1, 2), (0.1, 0.6, 0), (0, 0.5, 3))]
+    filter_ += [{"art": a, "chance": "karte", "regel": "voll", "steuer": True, "neg": True, "mr_min": 0, "mr_max": 1,
+                 "mr_bis": 0, "fkt": kl} for a in ("zwilling", "drilling")
+                for kl in ([False, True, True, True, False], [True, True, False, True, True])]
     assert any(R["c"]["karte"]["neg"] for R in kw["rennen"].values() if "karte" in R["c"])   # Rahmen mit Value < 0
     assert any(R["c"]["karte"].get("f1") not in R["c"]["karte"]["no"] for R in kw["rennen"].values()
                if "karte" in R["c"])                    # Steller faire Quote Nr. 1 auch ohne Rahmen in den Chancen
@@ -672,6 +678,9 @@ def test_kombi_dashboard_js(tmp_path):
             if f["mr_min"] > 0 or f["mr_max"] < 1:
                 mk = q["no"].map(lambda n: C["mrk"][str(n)])
                 q = q[(mk >= f["mr_min"] - 1e-9) & (mk <= f["mr_max"] + 1e-9)]
+            if "fkt" in f and not all(f["fkt"]):
+                kl = q["no"].map(lambda n: vb.fkt_klasse(C["fz"][str(n)]))
+                q = q[kl.map(lambda k: k is not None and not pd.isna(k) and f["fkt"][int(k)])]
             if f["mr_bis"]:
                 q = q.assign(_mr=q["no"].map(lambda n: C["mr"][str(n)])).sort_values(["_mr", "no"]).head(f["mr_bis"])
             q = q.sort_values(["vf", "no"], ascending=[False, True])
@@ -695,11 +704,13 @@ def test_kombi_dashboard_js(tmp_path):
         assert k["gewinn"] == pytest.approx(aus - 1.05 * tickets, abs=0.02)
     assert any(k["tickets"] for k in erg)
     t_ = {(f["art"], f["regel"], f["neg"]): k["tickets"] for f, k in zip(filter_, erg)
-          if not f["mr_bis"] and f["mr_min"] == 0 and f["mr_max"] == 1}
+          if not f["mr_bis"] and f["mr_min"] == 0 and f["mr_max"] == 1 and "fkt" not in f}
+    f_ = [k["tickets"] for f, k in zip(filter_, erg) if "fkt" in f]
+    assert f_[0] <= t_[("zwilling", "voll", True)] and 0 < f_[1] < t_[("zwilling", "voll", True)]   # FK↔Toto-Klassen
     assert t_[("zwilling", "gold", False)] < t_[("zwilling", "voll", False)]   # nur Gold: weniger Kombinationen
     assert t_[("zwilling", "st_vf", False)] < t_[("zwilling", "voll", False)]  # Steller: weniger Kombinationen
     assert t_[("zwilling", "voll", True)] > t_[("zwilling", "voll", False)]    # mit Value < 0: mehr Kombinationen
-    m_ = {(f["art"], f["regel"], f["mr_min"], f["mr_max"], f["mr_bis"]): k["tickets"] for f, k in zip(filter_, erg) if f["neg"]}
+    m_ = {(f["art"], f["regel"], f["mr_min"], f["mr_max"], f["mr_bis"]): k["tickets"] for f, k in zip(filter_, erg) if f["neg"] and "fkt" not in f}
     assert m_[("zwilling", "voll", 0, 1, 2)] < m_[("zwilling", "voll", 0, 1, 0)]   # höchstens 2 Rahmen-Pferde
     assert m_[("dreier", "voll", 0, 1, 2)] == 0                                    # Dreier braucht 3 Pferde
     R0 = next(R["c"]["karte"] for R in kw["rennen"].values() if "karte" in R["c"] and R["c"]["karte"]["no"])
@@ -957,16 +968,30 @@ def test_festkurs_rang():
     assert vb.festkurs_rang([5.0, None]) == [None, None]
 
 
-def test_modell_rang_nach_power_wie_karte():
+def test_modell_rang_nach_siegchance_wie_karte():
     rn = {"race_id": "20261201R1C1", "reunion": 1, "race_no": 1, "course": "X", "runners": [
         _runner(1, 0.30, fk=4.0, p=120), _runner(2, 0.40, fk=3.0, p=110), _runner(3, 0.20, fk=6.0, p=120),
         _runner(4, 0.10, fk=12.0, p=100)]}
     z = {r["no"]: r for r in vb._pferde_rennen(rn, "20261201")}
-    assert [z[i]["mrang"] for i in (1, 2, 3, 4)] == [1, 3, 1, 4]          # Rang nach power.p, nicht nach Siegchance
-    assert z[2]["rank_fq"] == 1                                             # faire Quote sähe Nr. 2 vorne
-    assert [z[i]["mrang_rk"] for i in (1, 2, 3, 4)] == [0.0, 0.6667, 0.0, 1.0]   # (Rang − 1) ÷ (Starter − 1)
+    assert [z[i]["mrang"] for i in (1, 2, 3, 4)] == [2, 1, 3, 4]          # Rang nach Siegchance, nicht nach power.p
+    assert all(z[i]["mrang"] == z[i]["rank_fq"] for i in (1, 2, 3, 4))     # = Rang der fairen Quote
+    assert [z[i]["mrang_rk"] for i in (1, 2, 3, 4)] == [0.3333, 0.0, 0.6667, 1.0]   # (Rang − 1) ÷ (Starter − 1)
     pool = pd.DataFrame(list(z.values())).assign(nr=False)
     sel = vb.auswahl(pool.assign(wert=0.1), vb.FilterConfig(minw=0.0, mode="none", max_rang=2))
-    assert sorted(sel["no"]) == [1, 3]
+    assert sorted(sel["no"]) == [1, 2]
     sel = vb.auswahl(pool.assign(wert=0.1), vb.FilterConfig(minw=0.0, mode="none", mr_rang_min=0.5, mr_rang_max=1.0))
-    assert sorted(sel["no"]) == [2, 4]
+    assert sorted(sel["no"]) == [3, 4]
+
+
+def test_fkt_klassen_python_gleich_js(tmp_path):
+    import shutil
+    import subprocess
+    if not shutil.which("node"):
+        pytest.skip("node fehlt")
+    zs = [None, -3.0, -2.0, -1.5, -1.0, -0.2, 0.0, 1.0, 1.5, 2.0, 2.0001, 4.0]
+    t = vb.TEMPLATE.read_text(encoding="utf-8")
+    sim = t[t.index("// SIM-START"):t.index("// SIM-END")]
+    (tmp_path / "f.js").write_text(sim + f"\nconsole.log(JSON.stringify({json.dumps(zs)}.map(fktKlasse)));", encoding="utf-8")
+    js = json.loads(subprocess.run(["node", str(tmp_path / "f.js")], capture_output=True, text=True, check=True).stdout)
+    assert js == [vb.fkt_klasse(z) for z in zs] == [None, 0, 1, 1, 2, 2, 2, 2, 3, 3, 4, 4]
+    assert vb.fkt_z(5.0, None) is None and vb.fkt_z(5.0, 5.0) == round(-vb.FKT_MITTEL / vb.FKT_SD, 4)

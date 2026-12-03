@@ -15,7 +15,7 @@ Die Siegchance eines Pferdes nach dem Power-Modell, wie sie die Karte ausweist.
 _Avoid_: Power-Chance, Modellchance, Siegchance ohne Zusatz
 
 **Modell-Rang**:
-Der Platz eines Starters im Feld nach der Power-Zahl des Modells (1 = stärkster). Gelesen wird er relativ zur Feldgröße: Rang 3 von 16 wiegt anders als Rang 3 von 7.
+Der Platz eines Starters im Feld nach der Modell-Siegchance, also der Rang der fairen Quote (1 = niedrigste faire Quote); gleiche Siegchance, gleicher Rang. Gelesen wird er relativ zur Feldgröße: Rang 3 von 16 wiegt anders als Rang 3 von 7.
 _Avoid_: Rang ohne Zusatz, Power-Rang
 
 **Gegenargument**:

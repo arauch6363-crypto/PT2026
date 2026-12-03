@@ -166,15 +166,15 @@ def starter(r: dict) -> list[dict]:
 
 
 def kennzahlen(r: dict) -> list[dict]:
-    """Je Starter: Power, Modell-Rang (nach power.p), Festkurs, Value."""
+    """Je Starter: Power, Modell-Rang (nach der Siegchance power.sieg = Rang der fairen Quote), Festkurs, Value."""
     st = starter(r)
-    ps = [((x.get("power") or {}).get("p") or 0) for x in st]
+    ps = [((x.get("power") or {}).get("sieg") or 0) for x in st]
     out = []
     for x in st:
         pw = x.get("power") or {}
         fk = (x.get("fk") or {}).get("sieg")
         p = pw.get("sieg")
-        rang = 1 + sum(1 for q in ps if q > (pw.get("p") or 0))
+        rang = 1 + sum(1 for q in ps if q > (pw.get("sieg") or 0))
         out.append({"x": x, "fk": fk, "p": p, "rang": rang, "n": len(st),
                     "value": fk * p - 1 if fk and p else None})
     return out

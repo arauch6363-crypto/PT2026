@@ -51,8 +51,11 @@ Datum, höchstens zwei je Einsicht) dienen nur dem Wiedererkennen der Lage; das 
   trotz Gewichtsvorteil eher im Nachteil, ab Sommer und im Herbst eher im Vorteil.
 - **[gewichtig]** `P-RENNERFAHRUNG` In Maiden-Rennen mit Debütanten und gelaufenen Pferden ist ein bereits gelaufenes
   Pferd durch die Rennerfahrung in der Regel klar im Vorteil. *Dingson 01.12.*
-- **[gewichtig · vorläufig]** `G-MODELL-UNSICHER` Sehr hoher Value (über etwa +100 %) auf Formen, die das Modell schlecht einschätzen kann
-  (Ausland, extern, wenig Daten) → eher Modell unsicher als Markt falsch; eher keine Wette. *Arkansas 11.11.*
+- **[gewichtig]** `G-MODELL-UNSICHER` **Deckel** Stammen die jüngsten Formen aus Rennen, die das Modell schlecht
+  einschätzen kann (Ausland, externe Läufe ohne ARR, wenig Daten), ist hoher Value eher Modellunsicherheit als ein
+  Fehler des Marktes: höchstens kleine Wette, ab etwa +100 % eher keine. Das gilt nicht für Formen aus Großbritannien,
+  deutsche Starter auf Provinzbahnen im Osten (Strasbourg, Nancy) und spanische im Südwesten (Toulouse, Pau).
+  *Arkansas 11.11.; Welcome Charly 23.11.*
 
 ## 2. Referenzlauf und Leitfrage
 
@@ -78,8 +81,9 @@ Datum, höchstens zwei je Einsicht) dienen nur dem Wiedererkennen der Lage; das 
   vorletzten zum letzten Lauf → weitere Steigerung ist zu erwarten und kann einen ARR-Rückstand ausgleichen.
   *Dingson 01.12. (ARR 34,0 → 36,5).*
 - **[gewichtig]** `P-MASSSTAB-SCHWACH` Der ARR eines Maßstabs mit gewichtigen Minuspunkten oder mehreren Fragezeichen
-  (abgewertetes Rennen, schwacher Platz, lange Pause, Trainerwechsel, erstmals Wallach) ist nur eine weiche Elle.
-  *Dingson 01.12. (Olympic Bere 6/7 abgewertet, Laetibey 111 Tage Pause).*
+  (abgewertetes Rennen, schwacher Platz, lange Pause, Trainerwechsel, erstmals Wallach) ist nur eine weiche Elle. Sind
+  beide Maßstäbe offen und hat der Kandidat den besten ARR im Feld, ist die Leitfrage mit ja beantwortet; die
+  Kursspanne bleibt dann nahe am fairen Modellkurs. *Dingson 01.12.; Not Like Us 23.11.*
 
 ## 3. Läufe seit dem Referenzlauf
 

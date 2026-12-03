@@ -673,9 +673,10 @@ Holen der Ergebnisse (Abschnitt 2) bis zum Ende des Tages – Colab muss offen b
 2. Rennkarte `KARTE_VORLAUF_MIN` (90) Minuten vor dem ersten Rennen des Tages, ohne Festkurse und Übersetzung; Boden
    aus PMU, `boden_manuell.json` oder France Galop. Hatte eine Gras-Bahn nur die Annahme und France Galop meldet bis
    kurz vor den Festkursen einen Boden, wird die Karte einmal neu gebaut.
-3. Je Reunion ab `FK_VORLAUF_MIN` (50) Minuten vor ihrem ersten Rennen alle `FK_TAKT_MIN` (5) Minuten
-   `racecard.festkurse_aktualisieren` (nur fehlende Rennen), bis alle Rennen der Reunion Festkurse haben oder ihr
-   erstes Rennen gestartet ist. Araber zählen nicht. Die Claude-Tipps plant danach die Aufgabe „Racecard-Durchgang“.
+3. Je Reunion ab `FK_VORLAUF_MIN` (50) Minuten vor ihrem ersten Rennen `racecard.festkurse_aktualisieren` (nur
+   fehlende Rennen): bis zum ersten Start alle `FK_TAKT_MIN` (10) Minuten, danach alle `FK_TAKT_NACH_START_MIN` (30) –
+   jede Abfrage mit neuen Festkursen stößt einen Durchgang an. Gefragt wird, bis alle Rennen der Reunion Festkurse
+   haben oder jedes Rennen ohne Festkurs gestartet ist (Wettstar gibt Festkurse teils in Etappen frei). Araber zählen nicht. Die Claude-Tipps plant danach die Aufgabe „Racecard-Durchgang“.
 
 **Rückfall:** `MODUS = 'manuell'` – dann baut Abschnitt 3 die Karte wie bisher, Festkurse von Hand mit
 `racecard.festkurse_aktualisieren(BASE)`.
@@ -768,8 +769,12 @@ vergleicht beide Rechnungen über Node.
 - **Filter:** Einsatz, Wettart, faire Quote (Karte / Schatten), Mindest-Wert, Mindest-Kelly-Anteil, Höchstzahl je
   Veranstaltung (0 = alle), höchstens 1 je Rennen; **Festkurs**, **FK-Rang relativ** und **Modell-Rang relativ**
   (`mr_rang_min/max`, `mrang_rk`: 0 = Modell-Favorit … 1 = letzter) je als Schieberegler mit zwei Griffen (von/bis;
-  Festkurs 1–50 in 0,5er-Schritten, Enden = ohne Grenze; die beiden Ränge 0–1 in 0,1er-Schritten). Der Toto-Abzug
-  ist fest 18 %. Vorgabe ist die Tipp-Strategie: ⅛ Kelly, nur Sieg,
+  Festkurs 1–50 in 0,5er-Schritten, Enden = ohne Grenze; die beiden Ränge 0–1 in 0,1er-Schritten). **Festkurs ↔ Toto**
+  (`fkt_klassen`, fünf Knöpfe, mehrere wählbar, Vorgabe alle): Abweichung des Festkurses vom Toto-Stand zur Zeit der
+  FK-Abfrage (`fk.toto` der Karte) als z = (ln(FK/Toto) − μ) / σ, Klassen < −2σ, −2σ … −1σ, ±1σ, +1σ … +2σ, > +2σ;
+  μ = −0,047, σ = 0,377 aus 10 Karten 23.11.–02.12.2026 (1 377 Starter; Anteile 1,9 / 13,0 / 71,0 / 11,5 / 2,6 %,
+  Grenzen FK/Toto 0,45 · 0,65 · 1,39 · 2,03; `vb.FKT_MITTEL`, `vb.FKT_SD`). Ohne Toto-Stand fällt das Pferd heraus,
+  sobald nicht alle Klassen gewählt sind. Der Toto-Abzug ist fest 18 %. Vorgabe ist die Tipp-Strategie: ⅛ Kelly, nur Sieg,
   Wert ≥ 0,2, Kelly-Anteil ≥ 5 %, höchstens 7 je Veranstaltung und 1 je Rennen; „Auf Vorgabe zurück“ stellt sie
   wieder her. Modus (`max`/`rank`/`rel`) und Top-Wert gibt es nur noch in Python (`vb.FilterConfig`).
 - **Zum Toto ausgezahlt** (Kachel in „Bank & Ergebnis“): dieselben Picks und Einsätze, aber das Sieg-Bein zur
@@ -847,7 +852,8 @@ vergleicht beide Rechnungen über Node.
   Modell“), **auch Value < 0** (Vorgabe aus: nur Pferde mit Rahmen und Value ≥ 0; an: auch Rahmen-Pferde mit Value < 0,
   in der Rennliste „(Value < 0)“), **Modell-Rang relativ** (Schieberegler von/bis, Modell-Rang im ganzen Feld, 0 =
   Modell-Favorit … 1 = letzter), **Modell-Rang bis (unter Rahmen)** (Vorgabe 2: höchstens so viele Rahmen-Pferde, die vom
-  Modell am besten eingeschätzten unter ihnen; 0 = alle – mit 2 gibt es Dreier/Drilling nur mit Steller), 5 % Steuer.
+  Modell am besten eingeschätzten unter ihnen; 0 = alle – mit 2 gibt es Dreier/Drilling nur mit Steller),
+  **Festkurs ↔ Toto** (dieselben fünf Knöpfe wie bei den Sieg-Wetten, `C.fz`), 5 % Steuer.
   Beide Rang-Filter gelten für die Rahmen-Pferde, Steller kommen zusätzlich dazu. Regeln (seit 12/2026; die früheren Regeln nach Wert und fairer Quote sind entfernt):
   **Vollkombi Silber + Gold**, **Vollkombi nur Gold**, **Steller höchster Value-Faktor** (alle anderen mit Rahmen
   dazu), **Steller faire Quote Nr. 1** und **Steller beste faire Quote mit Value** (höchste faire Chance unter den
