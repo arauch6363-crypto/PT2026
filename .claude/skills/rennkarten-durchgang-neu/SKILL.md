@@ -138,7 +138,7 @@ Reihenfolge wie der Nutzer sie geht. Jeder Punkt kann Pro-Argument, Gegenargumen
 
 ### Fragezeichen (unbewiesen, offene Liste)
 
-- `F-DISTANZ-NEU` erstmals diese Distanzgruppe (auch Distanzwechsel nach unten, gemildert, wenn das Pferd vorne mitläuft)
+- `F-DISTANZ-NEU` erstmals diese Distanzgruppe – ein leichtes Fragezeichen, solange Abstammung und Laufstil nicht klar gegen die neue Distanz sprechen (Distanzwechsel nach unten gemildert, wenn das Pferd vorne mitläuft). *Derni Chop, Not Like Us 23.11.*
 - `F-BODEN-NEU` erstmals dieser Boden ab Très souple
 - `F-BELAG-NEU` erstmals dieser Belag
 - `F-KLASSE-HOCH` Bewährung nur aus tieferer Klasse (z. B. Claimer) oder erstmals deutlich höhere Klasse
