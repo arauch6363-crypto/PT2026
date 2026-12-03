@@ -323,7 +323,7 @@ def test_veto_und_deckel_maschinenlesbar():
         "G-GEWICHT-KLASSE-BODEN", "U-VALUE-DUENN"}
     assert {k for k, x in v.items() if x == "Deckel"} == {
         "G-ARR-UNTER", "G-UEBER-SIEGMARKE", "P-ERSTER-ANSATZ", "G-GESPANN-OHNE-SIEG", "G-MASSSTAB-BESSER",
-        "U-SIEGER-FRAGEN"}
+        "U-SIEGER-FRAGEN", "G-MODELL-UNSICHER"}
     assert set(v) <= dg.kennungen()
     # jede [ausschlaggebend]-Einsicht trägt genau ein Veto, Vetos nur dort
     text = (dg.SKILL_ORDNER / "EINSICHTEN.md").read_text(encoding="utf-8")

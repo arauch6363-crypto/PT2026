@@ -103,7 +103,7 @@ def test_ablauf_zwei_veranstaltungen(tmp_path):
     assert d.n == 1
     assert k.runs == ["11:30"]                                  # 90 min vor 13:00
     assert k.fk_aufrufe[0] == "12:10"                           # R1 ab 50 min vorher
-    assert k.fk_aufrufe == ["12:10", "12:15", "15:10", "15:15"]  # je 2. Abfrage bringt sie; R2 ab 15:10 (Araber zählt nicht)
+    assert k.fk_aufrufe == ["12:10", "12:20", "15:10", "15:20"]  # je 2. Abfrage bringt sie; R2 ab 15:10 (Araber zählt nicht)
     assert erg["festkurse"] == {"R1": "da", "R2": "da"}
 
 
@@ -113,7 +113,7 @@ def test_festkurse_kommen_nicht_rechtzeitig(tmp_path):
     erg = ta.morgen(tmp_path, TAG, dashboard=False, jetzt=uhr.jetzt, schlafen=uhr.schlafen, log=lambda *a: None,
                     _racecard=k, _boden_fg=FG({}))
     assert k.runs == ["12:00"]                                  # zu spät gestartet: sofort bauen
-    assert k.fk_aufrufe == ["12:10", "12:15"]                     # zweimal nichts: nur Toto, nicht weiter fragen
+    assert k.fk_aufrufe == ["12:10", "12:20"]                     # zweimal nichts: nur Toto, nicht weiter fragen
     assert erg["festkurse"]["R1"].startswith("keine Festkurse nach 2 Abfragen")
     assert json.loads((tmp_path / "racecards" / ".fk_aufgegeben_20261115.json").read_text()) == ["R1"]
 
@@ -415,5 +415,40 @@ def test_festkurs_start_nur_einmal(tmp_path):
     zeilen = []
     ta.morgen(tmp_path, TAG, dashboard=False, jetzt=uhr.jetzt, schlafen=uhr.schlafen,
               log=lambda *a: zeilen.append(" ".join(map(str, a))), _racecard=k, _boden_fg=FG({}))
-    assert sum("Festkurs-Abfrage beginnt: R1" in z for z in zeilen) == 1 and k.fk_aufrufe == ["12:10", "12:15"]
+    assert sum("Festkurs-Abfrage beginnt: R1" in z for z in zeilen) == 1 and k.fk_aufrufe == ["12:10", "12:20"]
     assert any(z.startswith("Rennkarte wird gebaut") for z in zeilen)
+
+
+def _etappen(tmp_path, c3_ab):
+    """R1: C1 13:00 (Festkurse ab 12:10), C2 14:00 (nie), C3 15:00 (ab c3_ab)."""
+    uhr = Uhr("12:00")
+    rennen = [_r("20261115R1C1", 1, "13:00"), _r("20261115R1C2", 1, "14:00"), _r("20261115R1C3", 1, "15:00")]
+    k = Karte(tmp_path, uhr, rennen, {})
+    ab = {"20261115R1C1": "12:10", "20261115R1C3": c3_ab}
+
+    def fk(base, tag):
+        jetzt = uhr.jetzt().strftime("%H:%M")
+        k.fk_aufrufe.append(jetzt)
+        d = json.loads(k._pfad().read_text())
+        for rid, r in d["races"].items():
+            if rid in ab and jetzt >= ab[rid]:
+                for x in r["runners"]:
+                    x["fk"] = {"sieg": 5.0}
+        k._pfad().write_text(json.dumps(d))
+    k.festkurse_aktualisieren = fk
+    erg = ta.morgen(tmp_path, TAG, dashboard=False, jetzt=uhr.jetzt, schlafen=uhr.schlafen, log=lambda *a: None,
+                    _racecard=k, _boden_fg=FG({}))
+    return k, erg
+
+
+def test_festkurse_nach_erstem_start_alle_30_min(tmp_path):
+    k, erg = _etappen(tmp_path, "14:20")
+    # vor dem ersten Start (13:00) alle 10 min, danach alle 30 min; C2 ab 14:00 gestartet, C3 kommt 14:20 -> 14:30
+    assert k.fk_aufrufe == ["12:10", "12:20", "12:30", "12:40", "12:50", "13:00", "13:30", "14:00", "14:30"]
+    assert erg["festkurse"]["R1"] == "1 von 3 Rennen ohne Festkurse gestartet"
+
+
+def test_festkurse_bis_zum_letzten_start(tmp_path):
+    k, erg = _etappen(tmp_path, "99:99")
+    assert k.fk_aufrufe[-1] == "14:30"                           # C3 startet 15:00: danach nicht mehr fragen
+    assert erg["festkurse"]["R1"] == "2 von 3 Rennen ohne Festkurse gestartet"
