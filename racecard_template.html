@@ -956,14 +956,14 @@ function starten(K){
 // ---------------------------------------------------------------------------------------------------------------
 // Daten der Karte (DATA aus racecard.baue_daten) in die Form, die die Logik des Designs liest
 const SORTS = ["fair", "value", "kelly", "prono", "no"];
-// Modell-Tipps (wie der Wett-Agent, agent_wettstar/ausloesen.modell_tipps): Modell-Rang ≤ 2 (nach power.p,
-// Gleichstand zählt), Value-Faktor ≥ 1,05, Value = Festkurs × Siegchance − 1 ≥ 0; Pferde mit NAP/BET nicht doppelt
+// Modell-Tipps (wie der Wett-Agent, agent_wettstar/ausloesen.modell_tipps): Modell-Rang ≤ 2 (nach der Siegchance
+// power.sieg = Rang der fairen Quote, Gleichstand zählt), Value-Faktor ≥ 1,05, Value = Festkurs × Siegchance − 1 ≥ 0; Pferde mit NAP/BET nicht doppelt
 const TIPP_RANG_MAX = 2, TIPP_VF_MIN = 1.05, TIPP_EINSATZ_MIN = 5, TIPP_KELLY = 0.125;
 function modellTipps(r){
-  const st = (r.runners || []).filter(x => !x.nr && x.power && x.power.p != null);
+  const st = (r.runners || []).filter(x => !x.nr && x.power && x.power.sieg != null);
   const claude = new Set((r.runners || []).filter(x => x.claude && (x.claude.urteil === 'wette' || x.claude.urteil === 'klein')).map(x => x.no));
   return st.map(x => { const pw = x.power, fk = x.fk?.sieg, p = pw.sieg, vf = pw.wert;
-      const mrang = 1 + st.filter(y => y.power.p > pw.p).length;
+      const mrang = 1 + st.filter(y => y.power.sieg > pw.sieg).length;
       if (!(fk > 1) || p == null || vf == null || claude.has(x.no)) return null;
       const wert = fk * p - 1, kelly = Math.max(0, wert / (fk - 1));
       return mrang <= TIPP_RANG_MAX && vf >= TIPP_VF_MIN - 1e-9 && wert >= -1e-9
@@ -1350,7 +1350,7 @@ class Component extends DCLogic {
     const field = rd.runners.filter(x => !x.nr);
     const cotes = field.map(x => x.prono?.sel?.cote_dec).filter(c => c > 1);
     const marge = cotes.reduce((a, c) => a + 1 / c, 0);
-    const pws = field.filter(x => x.power).map(x => x.power.p);
+    const pws = field.filter(x => x.power && x.power.sieg != null).map(x => x.power.sieg);   // Modell-Rang nach Siegchance
     const eprs = field.map(x => x.career?.all?.epr).filter(v => v != null).sort((a, b) => a - b);
     const medEpr = eprs.length ? eprs[Math.floor(eprs.length / 2)] : null;
     const e365 = field.map(x => x.career?.d365?.epr).filter(v => v != null).sort((a, b) => a - b), medEpr365 = e365.length ? e365[Math.floor(e365.length / 2)] : null;
@@ -1373,7 +1373,7 @@ class Component extends DCLogic {
       const mkt = F.sieg != null ? { odds: F.sieg, lab: 'FK' } : F.toto != null ? { odds: F.toto, lab: 'Toto' } : pf ? { odds: pf, lab: 'Prognose' } : null;
       const coteFair = mkt ? mkt.odds : null;
       const ratio = fair && coteFair ? coteFair / fair : null;
-      return { x, pw, win, fair, cote, coteFair, mkt, ratio, rank: pw ? 1 + pws.filter(p => p > pw.p).length : null };
+      return { x, pw, win, fair, cote, coteFair, mkt, ratio, rank: pw && pw.sieg != null ? 1 + pws.filter(p => p > pw.sieg).length : null };
     });
     const kel = r => r.win && r.x.fk?.sieg > 1 ? (r.win * r.x.fk.sieg - 1) / (r.x.fk.sieg - 1) : -9;
     const sorters = { kelly: (a, b) => kel(b) - kel(a), fair: (a, b) => (a.fair ?? 1e9) - (b.fair ?? 1e9), power: (a, b) => (b.pw?.p ?? -999) - (a.pw?.p ?? -999), value: (a, b) => (b.ratio ?? -1) - (a.ratio ?? -1),

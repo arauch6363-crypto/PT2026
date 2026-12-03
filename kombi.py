@@ -62,7 +62,7 @@ def _karte_feld(pfad: Path) -> pd.DataFrame:
             zeilen.append({"date": tag, "race_id": str(r.get("race_id")), "no": int(x["no"]), "horse": x.get("horse"),
                            "p": float(pi), "p_sh": float(si),
                            "vf": (x.get("power") or {}).get("wert"),        # Value-Faktor der Karte
-                           "pz": (x.get("power") or {}).get("p"),           # Power-Zahl (Modell-Rang wie Karte)
+                           "pz": (x.get("power") or {}).get("sieg"),        # Siegchance (Modell-Rang wie Karte)
                            "fk_karte": (x.get("fk") or {}).get("sieg"),     # Festkurs Sieg der Karte
                            "toto_karte": (x.get("fk") or {}).get("toto")})   # Toto-Stand beim Holen der Festkurse
     return pd.DataFrame(zeilen)
@@ -491,8 +491,8 @@ def dashboard_daten(base: Path, pool: pd.DataFrame, ab: str | None = START_DATUM
         vf_feld = pd.to_numeric(g["vf"], errors="coerce").to_numpy(float) if "vf" in g else np.full(len(g), np.nan)
         vf = np.where(np.isfinite(vf_feld), vf_feld, np.array(vf_pool, float))
         fk_k = pd.to_numeric(g["fk_karte"], errors="coerce").to_numpy(float) if "fk_karte" in g else np.full(len(g), np.nan)
-        # Modell-Rang im ganzen Feld wie Karte und Wett-Agent: 1 + Starter mit höherer Power-Zahl (sonst höherer
-        # Siegchance); relativ: (Rang − 1) ÷ (Starter − 1), 0 = Modell-Favorit … 1 = letzter
+        # Modell-Rang im ganzen Feld wie Karte und Wett-Agent: 1 + Starter mit höherer Siegchance power.sieg (fehlt sie,
+        # die Chance des Pools); relativ: (Rang − 1) ÷ (Starter − 1), 0 = Modell-Favorit … 1 = letzter
         pz = pd.to_numeric(g["pz"], errors="coerce").to_numpy(float) if "pz" in g else np.full(len(g), np.nan)
         basis = pz if np.all(np.isfinite(pz)) else g["p"].to_numpy(float)
         mrang = np.array([1 + int(np.sum(basis > b)) for b in basis])

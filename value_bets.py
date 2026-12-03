@@ -150,8 +150,8 @@ def _pferde_rennen(rennen: dict, datum: str, lam=None) -> list[dict]:
         fks.append(f_ if f_ is not None and f_ > 1 else None)
     werte = _chance_werte(p, fks, n, plaetze, lam)
     fk_rk = festkurs_rang(fks)
-    # Modell-Rang wie in der Karte und beim Wett-Agenten: 1 + Zahl der Starter mit höherer Power-Zahl (power.p)
-    pz = [_zahl(pw.get("p")) for _, pw, _ in starter]
+    # Modell-Rang wie in der Karte und beim Wett-Agenten: 1 + Zahl der Starter mit höherer Siegchance (power.sieg)
+    pz = [_zahl(pw.get("sieg")) for _, pw, _ in starter]
     mrang = [None if q is None else 1 + sum(1 for o in pz if o is not None and o > q) for q in pz]
     # Schattenversion (faire Quote mit Prognose-Schicht, power.sieg_schatten) – nur wenn alle Starter sie haben
     ss = [_zahl(pw.get("sieg_schatten")) for _, pw, _ in starter]
@@ -182,7 +182,7 @@ def _pferde_rennen(rennen: dict, datum: str, lam=None) -> list[dict]:
             "fk_rk": rk_,
             "fkt_z": fkt_z(fk_sieg, _zahl(fk.get("toto"))),   # Festkurs ↔ Toto beim FK-Abruf (σ)
             "mrang_rk": _modell_rang_rel(mr_ if mr_ is not None else g_.get("rank_fq"), n),
-            "mrang": mr_,                        # Modell-Rang nach power.p (Karte, Wett-Agent); fehlt: Rang der fairen Quote                        # Festkurs-Rang relativ im Feld: 0 = Favorit … 1 = längster Kurs         # Value-Faktor der Karte (eigenes Modell, nicht in der fairen Quote)
+            "mrang": mr_,                        # Modell-Rang nach Siegchance power.sieg (Karte, Wett-Agent); fehlt: Rang der fairen Quote                        # Festkurs-Rang relativ im Feld: 0 = Favorit … 1 = längster Kurs         # Value-Faktor der Karte (eigenes Modell, nicht in der fairen Quote)
             "ohne_morgenquote": bool(morgen),
             "p_fk": 1 / fk_sieg if fk_sieg is not None else None,
             "p_blind": float(pbl),
