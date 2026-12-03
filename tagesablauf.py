@@ -345,14 +345,24 @@ def _versuchen(was: str, fn, log, schlafen, versuche: int = KARTE_VERSUCHE, paus
             schlafen(pause_min * 60)
 
 
+def _toto_rennen(daten: dict, aufgegeben: set[str] = frozenset()) -> dict[str, tuple[int, int, str]]:
+    """Rennen für die Toto-Erfassung: Rennen der Karte ohne Araber, ohne Veranstaltungen ganz ohne Festkurse."""
+    races = daten.get("races") or {}
+    return {rid: (races[rid].get("reunion"), races[rid].get("race_no"), races[rid]["time"])
+            for k, v in veranstaltungen(daten).items()
+            if not (k in aufgegeben and len(v["ohne_fk"]) == len(v["rennen"])) for rid in v["rennen"]}
+
+
 def morgen(base, tag: date | None = None, *, dashboard: bool = True, karte: bool = True, festkurse: bool = True,
-           pause: Callable[[datetime], bool] | None = None,
+           pause: Callable[[datetime], bool] | None = None, toto: bool = False,
            jetzt: Callable[[], datetime] = _jetzt, schlafen: Callable[[float], None] = time.sleep,
-           log=print, _racecard=None, _value_bets=None, _boden_fg=None) -> dict:
+           log=print, _racecard=None, _value_bets=None, _boden_fg=None, _toto_quelle=None) -> dict:
     """Tagesablauf (siehe Modulbeschreibung). Rückgabe: Zusammenfassung {karte, boden_neu, festkurse: {Rx: Status},
     pause: Weckzeit ISO oder None}. Die Claude-Tipps startet racecard.festkurse_aktualisieren selbst
     (durchgang_nach_festkursen). pause: siehe Modulbeschreibung (VM).
-    jetzt/schlafen/_racecard/_value_bets/_boden_fg sind nur für Tests austauschbar."""
+    toto=True: zusätzlich Toto-Quotenverlauf erfassen (toto.Erfassung) – in den Wartezeiten, der Festkurs-Schritt hat
+    Vorrang; der Tag läuft dann bis zum letzten Rennen + toto.NACHLAUF_MIN, Pausen nur bei Lücken > PAUSE_AB_MIN.
+    jetzt/schlafen/_racecard/_value_bets/_boden_fg/_toto_quelle sind nur für Tests austauschbar."""
     if _racecard is None:
         import racecard as _racecard
     if _value_bets is None and dashboard:
@@ -364,6 +374,46 @@ def morgen(base, tag: date | None = None, *, dashboard: bool = True, karte: bool
     erg: dict = {"tag": str(tag), "karte": None, "boden_neu": False, "festkurse": {}, "pause": None}
     tz = jetzt().tzinfo or PARIS
     um = lambda hhmm: datetime.combine(tag, datetime.min.time(), tz) + timedelta(minutes=_hm(hhmm))
+    erf = None                                           # Toto-Erfassung (nur mit toto=True, sobald Kartendaten da)
+
+    def toto_start(daten, aufgegeben=frozenset()):
+        nonlocal erf
+        if not toto:
+            return
+        try:
+            if erf is None:
+                import toto as _toto
+                erf = _toto.Erfassung(base, tag, quelle=_toto_quelle, log=log)
+                log("— Toto-Erfassung an —")
+            erf.rennen_setzen(_toto_rennen(daten, aufgegeben), tz)
+        except Exception as e:                           # Toto darf den Tag nie aufhalten
+            log(f"Toto: Erfassung nicht gestartet ({type(e).__name__}: {e}).")
+
+    def toto_naechste():
+        try:
+            return erf.naechste(jetzt()) if erf is not None else None
+        except Exception as e:
+            log(f"Toto: Zeitplan nicht berechnet ({type(e).__name__}: {e}).")
+            return None
+
+    def toto_eins(t):
+        """Bis t schlafen, dann die fälligen Toto-Abfragen."""
+        s = (t - jetzt()).total_seconds()
+        if s > 0:
+            schlafen(s)
+        try:
+            erf.schritt(jetzt())
+        except Exception as e:
+            log(f"Toto: Abfrage nicht gelaufen ({type(e).__name__}: {e}).")
+
+    def toto_bis(ziel):
+        """Fällige Toto-Abfragen vor ziel erledigen (ziel selbst gehört dem bisherigen Ablauf: der hat Vorrang)."""
+        while (t := toto_naechste()) is not None and t < ziel:
+            toto_eins(t)
+
+    def warten(ziel, was):
+        toto_bis(ziel)
+        _warten_bis(ziel, jetzt, schlafen, log, was)
 
     if dashboard:
         log("— Value-Dashboard —")
@@ -397,7 +447,8 @@ def morgen(base, tag: date | None = None, *, dashboard: bool = True, karte: bool
             log(f"Boden nur angenommen: {', '.join(ohne)} – prüfe France Galop vor den Festkursen erneut.")
             vor_fk = min((um(v["erstes"]) for v in veranstaltungen(daten).values()), default=None)
             if vor_fk is not None:
-                _warten_bis(vor_fk - timedelta(minutes=FK_VORLAUF_MIN + 5), jetzt, schlafen, log, "Boden-Prüfung")
+                toto_start(daten)
+                warten(vor_fk - timedelta(minutes=FK_VORLAUF_MIN + 5), "Boden-Prüfung")
             fg = _boden_fg.tag(tag)
             neu = [b for b in ohne if _racecard._bahn_schluessel(b, fg) is not None]
             if neu:
@@ -425,6 +476,7 @@ def morgen(base, tag: date | None = None, *, dashboard: bool = True, karte: bool
     naechste: dict[str, int] = {}                        # je Veranstaltung: frühestens wieder um (Minuten des Tages)
     while True:
         daten = _racecard.daten_lesen(sp)
+        toto_start(daten, aufgegeben)
         hhmm = jetzt().strftime("%H:%M")
         alle = veranstaltungen(daten)
         for k, v in alle.items():
@@ -473,6 +525,14 @@ def morgen(base, tag: date | None = None, *, dashboard: bool = True, karte: bool
         else:
             k0 = min(ab, key=ab.get)
             ziel = um(_uhr(ab[k0]))
+            t = toto_naechste()
+            if t is not None and t < ziel:               # erst eine Toto-Abfrage, danach neu entscheiden
+                weck = _pausieren(t, jetzt, pause, log, "Toto-Abfrage")
+                if weck:
+                    erg["pause"] = weck.isoformat()
+                    return erg
+                toto_eins(t)
+                continue
             if k0 in naechste:                           # nächster Takt einer laufenden Abfrage: still warten
                 schlafen(max(1.0, (ziel - jetzt()).total_seconds()))
                 continue
@@ -483,5 +543,19 @@ def morgen(base, tag: date | None = None, *, dashboard: bool = True, karte: bool
             _warten_bis(ziel, jetzt, schlafen, log, "Festkurse")
     for k, s in erg["festkurse"].items():
         log(f"{k} {alle.get(k, {}).get('bahn', '')}: {s}")
+    if erf is not None:                                  # Festkurse fertig: restliche Toto-Abfragen bis Tagesende
+        while True:
+            t = toto_naechste()
+            if t is None:
+                ende = erf.ende()
+                if ende is None or jetzt() >= ende:
+                    break
+                t = ende
+            weck = _pausieren(t, jetzt, pause, log, "Toto-Abfrage")
+            if weck:
+                erg["pause"] = weck.isoformat()
+                return erg
+            toto_eins(t)
+        log("Toto-Erfassung fertig.")
     log("Tagesablauf fertig.")
     return erg
