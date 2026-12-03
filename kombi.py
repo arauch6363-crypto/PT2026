@@ -453,9 +453,11 @@ def dashboard_daten(base: Path, pool: pd.DataFrame, ab: str | None = START_DATUM
     """Je Rennen mit Karte: Dividenden der fünf Wettarten (NATIONAL, ohne NP/Rückzahlung; fehlt die Wettart, wurde
     sie nicht angeboten oder ist noch nicht abgerechnet) und je faire Quote ("karte", "schatten"): die Pferde mit
     Rahmen ("no": Value-Faktor ≥ VF_SILBER laut Karte, auch mit Value < 0; diese zusätzlich in "neg", dazu je
-    Pferd mit Rahmen Value-Faktor "vf", Name "nm", Modell-Rang im Feld "mr" und relativ "mrk"), die möglichen Steller faire Quote Nr. 1
+    Pferd mit Rahmen Value-Faktor "vf", Name "nm", Modell-Rang im Feld "mr" und relativ "mrk", Abweichung Festkurs ↔
+    Toto beim FK-Abruf in Standardabweichungen "fz"), die möglichen Steller faire Quote Nr. 1
     ("f1") und beste faire Quote mit Wert ≥ 0 ("fw") und die Chancen ihrer Kombinationen nach Modell ("m") sowie nach
     Festkurs ("f", nur wenn alle Starter einen Festkurs haben)."""
+    import value_bets as vb                                  # erst hier: value_bets importiert kombi
     lam = einlauf.laden(base)
     daten = daten_laden(base, ab)
     feld, dv = daten["feld"], daten["dividenden"]
@@ -495,6 +497,9 @@ def dashboard_daten(base: Path, pool: pd.DataFrame, ab: str | None = START_DATUM
         basis = pz if np.all(np.isfinite(pz)) else g["p"].to_numpy(float)
         mrang = np.array([1 + int(np.sum(basis > b)) for b in basis])
         mrang_rk = (mrang - 1) / (len(g) - 1)
+        toto_k = pd.to_numeric(g["toto_karte"], errors="coerce").to_numpy(float) if "toto_karte" in g else np.full(len(g), np.nan)
+        fz = [vb.fkt_z(None if not np.isfinite(a) else float(a), None if not np.isfinite(b) else float(b))
+              for a, b in zip(fk_k, toto_k)]
         nr_ = g["nr"].fillna(False).astype(bool).to_numpy() if "nr" in g else np.zeros(len(g), bool)
         rahmen = np.where(np.isfinite(vf) & (vf >= VF_SILBER - 1e-9) & ~nr_)[0]
         rahmen = rahmen[np.lexsort((nos[rahmen], -vf[rahmen]))][:DASH_MAX_KANDIDATEN]
@@ -525,6 +530,7 @@ def dashboard_daten(base: Path, pool: pd.DataFrame, ab: str | None = START_DATUM
                                   "nm": {str(int(nos[i])): g["horse"].iloc[i] for i in rahmen},
                                   "mr": {str(int(nos[i])): int(mrang[i]) for i in rahmen},
                                   "mrk": {str(int(nos[i])): round(float(mrang_rk[i]), 4) for i in rahmen},
+                                  "fz": {str(int(nos[i])): fz[i] for i in rahmen},   # FK ↔ Toto (σ)
                                   "f1": None if f1 is None else int(nos[f1]),
                                   "f1n": None if f1 is None else g["horse"].iloc[f1],
                                   "fw": None if fw is None else int(nos[fw]),

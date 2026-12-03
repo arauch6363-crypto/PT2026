@@ -768,8 +768,12 @@ vergleicht beide Rechnungen über Node.
 - **Filter:** Einsatz, Wettart, faire Quote (Karte / Schatten), Mindest-Wert, Mindest-Kelly-Anteil, Höchstzahl je
   Veranstaltung (0 = alle), höchstens 1 je Rennen; **Festkurs**, **FK-Rang relativ** und **Modell-Rang relativ**
   (`mr_rang_min/max`, `mrang_rk`: 0 = Modell-Favorit … 1 = letzter) je als Schieberegler mit zwei Griffen (von/bis;
-  Festkurs 1–50 in 0,5er-Schritten, Enden = ohne Grenze; die beiden Ränge 0–1 in 0,1er-Schritten). Der Toto-Abzug
-  ist fest 18 %. Vorgabe ist die Tipp-Strategie: ⅛ Kelly, nur Sieg,
+  Festkurs 1–50 in 0,5er-Schritten, Enden = ohne Grenze; die beiden Ränge 0–1 in 0,1er-Schritten). **Festkurs ↔ Toto**
+  (`fkt_klassen`, fünf Knöpfe, mehrere wählbar, Vorgabe alle): Abweichung des Festkurses vom Toto-Stand zur Zeit der
+  FK-Abfrage (`fk.toto` der Karte) als z = (ln(FK/Toto) − μ) / σ, Klassen < −2σ, −2σ … −1σ, ±1σ, +1σ … +2σ, > +2σ;
+  μ = −0,047, σ = 0,377 aus 10 Karten 23.11.–02.12.2026 (1 377 Starter; Anteile 1,9 / 13,0 / 71,0 / 11,5 / 2,6 %,
+  Grenzen FK/Toto 0,45 · 0,65 · 1,39 · 2,03; `vb.FKT_MITTEL`, `vb.FKT_SD`). Ohne Toto-Stand fällt das Pferd heraus,
+  sobald nicht alle Klassen gewählt sind. Der Toto-Abzug ist fest 18 %. Vorgabe ist die Tipp-Strategie: ⅛ Kelly, nur Sieg,
   Wert ≥ 0,2, Kelly-Anteil ≥ 5 %, höchstens 7 je Veranstaltung und 1 je Rennen; „Auf Vorgabe zurück“ stellt sie
   wieder her. Modus (`max`/`rank`/`rel`) und Top-Wert gibt es nur noch in Python (`vb.FilterConfig`).
 - **Zum Toto ausgezahlt** (Kachel in „Bank & Ergebnis“): dieselben Picks und Einsätze, aber das Sieg-Bein zur
@@ -847,7 +851,8 @@ vergleicht beide Rechnungen über Node.
   Modell“), **auch Value < 0** (Vorgabe aus: nur Pferde mit Rahmen und Value ≥ 0; an: auch Rahmen-Pferde mit Value < 0,
   in der Rennliste „(Value < 0)“), **Modell-Rang relativ** (Schieberegler von/bis, Modell-Rang im ganzen Feld, 0 =
   Modell-Favorit … 1 = letzter), **Modell-Rang bis (unter Rahmen)** (Vorgabe 2: höchstens so viele Rahmen-Pferde, die vom
-  Modell am besten eingeschätzten unter ihnen; 0 = alle – mit 2 gibt es Dreier/Drilling nur mit Steller), 5 % Steuer.
+  Modell am besten eingeschätzten unter ihnen; 0 = alle – mit 2 gibt es Dreier/Drilling nur mit Steller),
+  **Festkurs ↔ Toto** (dieselben fünf Knöpfe wie bei den Sieg-Wetten, `C.fz`), 5 % Steuer.
   Beide Rang-Filter gelten für die Rahmen-Pferde, Steller kommen zusätzlich dazu. Regeln (seit 12/2026; die früheren Regeln nach Wert und fairer Quote sind entfernt):
   **Vollkombi Silber + Gold**, **Vollkombi nur Gold**, **Steller höchster Value-Faktor** (alle anderen mit Rahmen
   dazu), **Steller faire Quote Nr. 1** und **Steller beste faire Quote mit Value** (höchste faire Chance unter den
