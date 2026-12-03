@@ -344,6 +344,7 @@ def test_taeglich_fortsetzung_nach_pause(tmp_path, monkeypatch):
     import taeglich
     holen, laeufe = [], []
     monkeypatch.setattr(ta, "ergebnisse_holen", lambda base, **kw: holen.append(1) or {"ok": True})
+    monkeypatch.delenv("PT2026_TOTO", raising=False)
 
     def morgen(base, tag, log=print, **kw):
         laeufe.append({k: v for k, v in kw.items() if k != "pause"} | {"pause": "pause" in kw})
@@ -354,8 +355,8 @@ def test_taeglich_fortsetzung_nach_pause(tmp_path, monkeypatch):
     (tmp_path / "racecards" / f"racecard_{taeglich.pmu.heute():%Y%m%d}_daten.json").write_text("{}")
     assert taeglich.main(["--base", str(tmp_path), "--pausen"]) == 0
     assert holen == [1]                                          # Ergebnisse nur im ersten Lauf
-    assert laeufe[0] == {"dashboard": True, "karte": True, "pause": True}
-    assert laeufe[1] == {"dashboard": False, "karte": False, "pause": True}
+    assert laeufe[0] == {"dashboard": True, "karte": True, "toto": True, "pause": True}
+    assert laeufe[1] == {"dashboard": False, "karte": False, "toto": True, "pause": True}
     assert "Pause" in next((tmp_path / "logs").glob("taeglich_*.log")).read_text()
 
 
@@ -417,3 +418,87 @@ def test_festkurs_start_nur_einmal(tmp_path):
               log=lambda *a: zeilen.append(" ".join(map(str, a))), _racecard=k, _boden_fg=FG({}))
     assert sum("Festkurs-Abfrage beginnt: R1" in z for z in zeilen) == 1 and k.fk_aufrufe == ["12:10", "12:15"]
     assert any(z.startswith("Rennkarte wird gebaut") for z in zeilen)
+
+
+class TotoPMU:
+    """Ersatz für die PMU-Quelle der Toto-Erfassung: merkt sich, wann welches Rennen abgefragt wurde."""
+    def __init__(self, uhr, startzeiten=None, fehler=()):
+        self.uhr, self.startzeiten_, self.fehler, self.aufrufe = uhr, startzeiten or {}, set(fehler), []
+
+    def startzeiten(self, tag):
+        return dict(self.startzeiten_)
+
+    def teilnehmer(self, tag, reunion, course):
+        hhmm = self.uhr.jetzt().strftime("%H:%M")
+        self.aufrufe.append((hhmm, f"R{reunion}C{course}"))
+        if (hhmm, f"R{reunion}C{course}") in self.fehler:
+            raise ConnectionError("PMU antwortet nicht")
+        return {"participants": [{"numPmu": 1, "dernierRapportDirect": {"rapport": 3.0}}]}
+
+
+def _zwei_veranstaltungen():
+    return [_r("20261115R1C1", 1, "13:00"), _r("20261115R1C2", 1, "13:30"),
+            _r("20261115R2C1", 2, "16:00", course="LYON"),
+            _r("20261115R2C3", 2, "15:40", course="LYON", name="PRIX DES PUR-SANG ARABES")]
+
+
+def test_toto_abfragen_neben_festkursen(tmp_path):
+    uhr = Uhr("07:00")
+    k, q = Karte(tmp_path, uhr, _zwei_veranstaltungen(), {"R1": "12:15", "R2": "15:15"}), TotoPMU(uhr)
+    erg = ta.morgen(tmp_path, TAG, jetzt=uhr.jetzt, schlafen=uhr.schlafen, log=lambda *a: None, toto=True,
+                    _racecard=k, _value_bets=Dash(), _boden_fg=FG({}), _toto_quelle=q)
+    assert k.runs == ["11:30"]                                       # wie ohne Toto
+    assert k.fk_aufrufe == ["12:10", "12:15", "15:10", "15:15"]
+    assert erg["festkurse"] == {"R1": "da", "R2": "da"}
+    assert q.aufrufe == [("12:00", "R1C1"), ("12:30", "R1C1"), ("12:30", "R1C2"), ("12:45", "R1C1"),
+                         ("12:55", "R1C1"), ("12:58", "R1C1"), ("13:00", "R1C2"), ("13:15", "R1C2"),
+                         ("13:25", "R1C2"), ("13:28", "R1C2"),
+                         ("15:00", "R2C1"), ("15:30", "R2C1"), ("15:45", "R2C1"), ("15:55", "R2C1"),
+                         ("15:58", "R2C1")]                         # Araber (R2C3) nicht
+    assert uhr.jetzt().strftime("%H:%M") == "16:05"                  # bis letztes Rennen + 5 min
+    assert len(pd.read_csv(tmp_path / "toto" / "toto_20261115.csv")) == 15
+
+
+def test_toto_fehler_und_verschobener_start(tmp_path):
+    uhr = Uhr("11:40")
+    k = Karte(tmp_path, uhr, [_r("20261115R1C1", 1, "13:00")], {"R1": "12:15"})
+    q = TotoPMU(uhr, startzeiten={"20261115R1C1": "13:10"}, fehler={("12:10", "R1C1")})
+    erg = ta.morgen(tmp_path, TAG, dashboard=False, jetzt=uhr.jetzt, schlafen=uhr.schlafen, log=lambda *a: None,
+                    toto=True, _racecard=k, _boden_fg=FG({}), _toto_quelle=q)
+    assert k.fk_aufrufe == ["12:10", "12:15"] and erg["festkurse"] == {"R1": "da"}
+    # 60 min laut Karte um 12:00 (PMU kennt da schon 13:10, also erst 12:10 – dort Fehler), dann nach 13:10
+    assert q.aufrufe == [("12:10", "R1C1"), ("12:40", "R1C1"), ("12:55", "R1C1"), ("13:05", "R1C1"),
+                         ("13:08", "R1C1")]
+    assert uhr.jetzt().strftime("%H:%M") == "13:15"
+    assert list(pd.read_csv(tmp_path / "toto" / "toto_20261115.csv")["minuten_soll"]) == [30, 15, 5, 2]
+
+
+def test_toto_pause_nur_bei_langen_luecken(tmp_path):
+    rennen = [_r("20261115R1C1", 1, "13:00"), _r("20261115R2C1", 2, "19:00", course="LYON")]
+    geweckt, uhr = [], Uhr("11:21")
+    k, q = Karte(tmp_path, uhr, rennen, {"R1": "12:15", "R2": "18:15"}), TotoPMU(uhr)
+    lauf = lambda **kw: ta.morgen(tmp_path, TAG, dashboard=False, jetzt=uhr.jetzt, schlafen=uhr.schlafen,
+                                  log=lambda *a: None, pause=lambda z: geweckt.append(z.strftime("%H:%M")) or True,
+                                  toto=True, _racecard=k, _boden_fg=FG({}), _toto_quelle=q, **kw)
+    erg = lauf()
+    assert k.fk_aufrufe == ["12:10", "12:15"] and erg["pause"]
+    assert geweckt == ["17:50"]                                      # R2: 60-min-Abfrage 18:00 vor Festkursen 18:10
+    assert q.aufrufe[-1] == ("12:58", "R1C1")
+    uhr.t = uhr.t.replace(hour=17, minute=51)
+    erg = lauf(karte=False)
+    assert not erg["pause"] and k.fk_aufrufe == ["12:10", "12:15", "18:10", "18:15"]
+    assert [a for a in q.aufrufe if a[1] == "R2C1"] == [("18:00", "R2C1"), ("18:30", "R2C1"), ("18:45", "R2C1"),
+                                                        ("18:55", "R2C1"), ("18:58", "R2C1")]
+    assert len(q.aufrufe) == 10                                       # R1 nach dem Wecken nicht erneut
+
+
+def test_taeglich_toto_schalter(tmp_path, monkeypatch):
+    import taeglich
+    laeufe = []
+    monkeypatch.setattr(ta, "ergebnisse_holen", lambda base, **kw: {"ok": True})
+    monkeypatch.setattr(ta, "morgen", lambda base, tag, log=print, **kw: laeufe.append(kw.get("toto")) or {})
+    monkeypatch.delenv("PT2026_TOTO", raising=False)
+    taeglich.main(["--base", str(tmp_path / "a")])
+    monkeypatch.setenv("PT2026_TOTO", "0")
+    taeglich.main(["--base", str(tmp_path / "b")])
+    assert laeufe == [True, False]                                    # an, außer PT2026_TOTO=0
