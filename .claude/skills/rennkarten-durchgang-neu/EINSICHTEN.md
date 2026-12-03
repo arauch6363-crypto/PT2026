@@ -78,8 +78,9 @@ Datum, höchstens zwei je Einsicht) dienen nur dem Wiedererkennen der Lage; das 
   vorletzten zum letzten Lauf → weitere Steigerung ist zu erwarten und kann einen ARR-Rückstand ausgleichen.
   *Dingson 01.12. (ARR 34,0 → 36,5).*
 - **[gewichtig]** `P-MASSSTAB-SCHWACH` Der ARR eines Maßstabs mit gewichtigen Minuspunkten oder mehreren Fragezeichen
-  (abgewertetes Rennen, schwacher Platz, lange Pause, Trainerwechsel, erstmals Wallach) ist nur eine weiche Elle.
-  *Dingson 01.12. (Olympic Bere 6/7 abgewertet, Laetibey 111 Tage Pause).*
+  (abgewertetes Rennen, schwacher Platz, lange Pause, Trainerwechsel, erstmals Wallach) ist nur eine weiche Elle. Sind
+  beide Maßstäbe offen und hat der Kandidat den besten ARR im Feld, ist die Leitfrage mit ja beantwortet; die
+  Kursspanne bleibt dann nahe am fairen Modellkurs. *Dingson 01.12.; Not Like Us 23.11.*
 
 ## 3. Läufe seit dem Referenzlauf
 
