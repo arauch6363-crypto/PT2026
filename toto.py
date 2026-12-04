@@ -17,7 +17,11 @@ PARIS = pmu.PARIS
 ABFRAGEN = (60, 30, 15, 5, 2)    # Minuten vor dem Start
 TOLERANZ_MIN = 3                 # so lange nach dem Soll-Zeitpunkt gilt eine Abfrage noch als rechtzeitig
 SPALTEN = ["race_id", "saddle_no", "horse", "statut", "abfrage_zeit", "minuten_soll", "minuten_vor_start", "start",
-           "toto_quote", "tendenz", "favorit", "rapport_roh"]
+           "toto_quote", "tendenz", "favorit", "rapport_roh", "quote_stand", "grosse_prise", "referenz_quote",
+           "referenz_roh"]
+# tendenz: nombreIndicateurTendance (%-Änderung zum vorigen PMU-Stand); quote_stand: Zeit, zu der PMU die Quote
+# berechnet hat (dateRapport) – früh am Tag nur jede halbe Stunde; grosse_prise: PMU-Kennzeichen großer Einsatz;
+# referenz_quote: dernierRapportReference (wie odds_morning in pmu.py)
 
 
 @dataclass
@@ -56,6 +60,12 @@ def datei(base, tag: date) -> Path:
     return Path(base) / "toto" / f"toto_{tag:%Y%m%d}.csv"
 
 
+def _stand(ms, jetzt: datetime) -> str | None:
+    if not isinstance(ms, (int, float)):
+        return None
+    return datetime.fromtimestamp(ms / 1000, jetzt.tzinfo or PARIS).isoformat(timespec="seconds")
+
+
 def abfrage(base, tag: date, race_id: str, reunion: int, course: int, minuten: int, start: datetime, jetzt: datetime,
             quelle) -> int:
     """Eine Abfrage der Siegquote (PMU participants) für ein Rennen; hängt je Starter eine Zeile an
@@ -64,20 +74,27 @@ def abfrage(base, tag: date, race_id: str, reunion: int, course: int, minuten: i
     zeilen = []
     for p in (data or {}).get("participants", []) or []:
         r = p.get("dernierRapportDirect") or {}
+        ref = p.get("dernierRapportReference") or {}
         zeilen.append({
             "race_id": race_id, "saddle_no": p.get("numPmu"), "horse": p.get("nom"), "statut": p.get("statut"),
             "abfrage_zeit": jetzt.isoformat(timespec="seconds"), "minuten_soll": minuten,
             "minuten_vor_start": round((start - jetzt).total_seconds() / 60, 1), "start": f"{start:%H:%M}",
-            "toto_quote": r.get("rapport"), "tendenz": r.get("indicateurTendance"), "favorit": r.get("favoris"),
+            "toto_quote": r.get("rapport"), "tendenz": r.get("nombreIndicateurTendance"), "favorit": r.get("favoris"),
             "rapport_roh": json.dumps(r, ensure_ascii=False) if r else "",
+            "quote_stand": _stand(r.get("dateRapport"), jetzt), "grosse_prise": r.get("grossePrise"),
+            "referenz_quote": ref.get("rapport"), "referenz_roh": json.dumps(ref, ensure_ascii=False) if ref else "",
         })
     if not zeilen:
         return 0
     d = datei(base, tag)
     d.parent.mkdir(parents=True, exist_ok=True)
     neu = not d.exists()
+    spalten = SPALTEN
+    if not neu:                                          # Kopf des Tages behalten (Datei vor einer Code-Änderung)
+        with open(d, encoding="utf-8", newline="") as f:
+            spalten = next(csv.reader(f), None) or SPALTEN
     with open(d, "a", encoding="utf-8", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=SPALTEN)
+        w = csv.DictWriter(f, fieldnames=spalten, extrasaction="ignore")
         if neu:
             w.writeheader()
         w.writerows(zeilen)
