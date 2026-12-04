@@ -673,7 +673,8 @@ class FilterConfig:
     top_kelly_rennen / top_wert_rennen: nur der Starter mit dem höchsten Kelly-Anteil bzw. Wert seines Rennens,
     verglichen mit allen Startern des Rennens (Gleichstand: alle);
     je_veranstaltung: danach nur die so vielen Starter je Veranstaltung (Tag + Reunion) mit dem höchsten
-    Kelly-Anteil (0 = alle); eins_je_rennen: davor nur der beste je Rennen;
+    Kelly-Anteil (0 = alle); eins_je_rennen: davor nur der beste je Rennen, gemessen nach je_rennen_nach
+    ("kelly", "wert", "vf" oder "mrang"; Gleichstand: höherer Kelly-Anteil, dann Rennen und Nummer);
     chance: "karte" (faire Quote der Karte), "karte_schatten_tage" (dieselbe, nur Tage mit Schattenversion) oder
     "schatten" (Schattenversion: faire Quote mit Prognose-Schicht).
     Faire Quote = die der Karte (Power-Mischung; Karten mit Morgenquote: Power-Mischung ohne sie, sieg_blind).
@@ -684,6 +685,7 @@ class FilterConfig:
     top: str = "beides"
     je_veranstaltung: int = 0
     eins_je_rennen: bool = False
+    je_rennen_nach: str = "kelly"   # Maß für eins_je_rennen: kelly, wert (Value), vf (Value-Faktor), mrang (Modell-Rang)
     min_kelly: float = 0.0
     chance: str = "karte"
     max_rang: int = 0           # nur Starter mit Modell-Rang (power.p, sonst Rang der fairen Quote) ≤ max_rang; 0 = alle
@@ -780,7 +782,7 @@ def auswahl(pool: pd.DataFrame, f: FilterConfig) -> pd.DataFrame:
         ok &= _bester_im_rennen(pool, kelly_anteil(pool))
     if f.top_wert_rennen:
         ok &= _bester_im_rennen(pool, pool["wert"].astype(float))
-    return beste_je_veranstaltung(pool[ok], f.je_veranstaltung, f.eins_je_rennen)
+    return beste_je_veranstaltung(pool[ok], f.je_veranstaltung, f.eins_je_rennen, f.je_rennen_nach)
 
 
 def _bester_im_rennen(pool: pd.DataFrame, s: pd.Series) -> pd.Series:
@@ -794,16 +796,41 @@ def kelly_anteil(pool: pd.DataFrame) -> pd.Series:
     return pool["wert"].astype(float) / (pool["fk_sieg"].astype(float) - 1)
 
 
-def beste_je_veranstaltung(pool: pd.DataFrame, n: int, eins_je_rennen: bool = False) -> pd.DataFrame:
+def _je_rennen_mass(pool: pd.DataFrame, nach: str) -> pd.Series:
+    """Maß für „höchstens 1 je Rennen“, größer = besser (wie JE_RENNEN_NACH im Dashboard); fehlt der Wert: −∞."""
+    zahl = lambda s: pd.to_numeric(s, errors="coerce").astype(float)
+    if nach == "wert":
+        m = zahl(pool["wert"])
+    elif nach == "vf":
+        m = zahl(pool["vf"]) if "vf" in pool else pd.Series(np.nan, index=pool.index)
+    elif nach == "mrang":
+        rg = zahl(pool["rank_fq"])
+        if "mrang" in pool:
+            rg = zahl(pool["mrang"]).fillna(rg)
+        m = -rg
+    else:
+        m = kelly_anteil(pool)
+    return m.replace([np.inf, -np.inf], np.nan).fillna(-np.inf)
+
+
+def beste_je_veranstaltung(pool: pd.DataFrame, n: int, eins_je_rennen: bool = False,
+                           je_rennen_nach: str = "kelly") -> pd.DataFrame:
     """Je Veranstaltung (Tag + Reunion) die n Starter mit dem höchsten Kelly-Anteil (Gleichstand: Rennen, Nummer);
-    mit eins_je_rennen davor nur der beste je Rennen. n = 0 und ohne eins_je_rennen: unverändert."""
+    mit eins_je_rennen davor nur der beste je Rennen nach je_rennen_nach ("kelly", "wert", "vf", "mrang";
+    Gleichstand: Reihenfolge nach Kelly-Anteil). n = 0 und ohne eins_je_rennen: unverändert."""
     if pool.empty or (not n and not eins_je_rennen):
         return pool.copy()
     p = pool.assign(_k=kelly_anteil(pool), _v=pool["date"].astype(str) + pool["race"].astype(str).str.extract(
         r"^(R\d+)", expand=False).fillna(""))
     p = p.sort_values(["_k", "race_id", "no"], ascending=[False, True, True], kind="stable")
     if eins_je_rennen:
-        p = p.drop_duplicates("race_id", keep="first")
+        m = _je_rennen_mass(p, je_rennen_nach).to_numpy()
+        best: dict = {}
+        for i, rid in enumerate(p["race_id"].to_numpy()):
+            b = best.get(rid)
+            if b is None or m[i] > m[b] + 1e-12:
+                best[rid] = i
+        p = p.iloc[sorted(best.values())]
     if n:
         p = p.groupby("_v", sort=False).head(int(n))
     return p.drop(columns=["_k", "_v"])
