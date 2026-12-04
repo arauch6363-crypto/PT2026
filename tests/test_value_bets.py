@@ -271,6 +271,10 @@ def test_html_simulation_gleich_python(tmp_path):
                (vb.FilterConfig(minw=0.0, mode="none", mr_rang_max=0.3, fk_rang_min=0.2), "kelly8", "sieg"),
                (vb.FilterConfig(minw=0.0, mode="none", fkt_klassen=(False, True, True, True, False)), "level10", "ew"),
                (vb.FilterConfig(minw=0.0, mode="none", fkt_klassen=(True, False, False, False, True)), "kelly8", "sieg")]
+    for nach in ("kelly", "wert", "vf", "mrang"):          # „höchstens 1 je Rennen“ nach jedem Maß
+        faelle += [(vb.FilterConfig(minw=0.0, mode="none", eins_je_rennen=True, je_rennen_nach=nach), "kelly8", "sieg"),
+                   (vb.FilterConfig(minw=0.1, mode="none", max_rang=3, je_veranstaltung=3, eins_je_rennen=True,
+                                    je_rennen_nach=nach), "level10", "ew")]
     faelle = [(x[0], x[1], x[2] if len(x) > 2 else "ew") for x in faelle]
     js = _node_sim(pool, [[vars(f), v, w] for f, v, w in faelle])
     for (f, v, w), j in zip(faelle, js):
@@ -995,3 +999,19 @@ def test_fkt_klassen_python_gleich_js(tmp_path):
     js = json.loads(subprocess.run(["node", str(tmp_path / "f.js")], capture_output=True, text=True, check=True).stdout)
     assert js == [vb.fkt_klasse(z) for z in zs] == [None, 0, 1, 1, 2, 2, 2, 2, 3, 3, 4, 4]
     assert vb.fkt_z(5.0, None) is None and vb.fkt_z(5.0, 5.0) == round(-vb.FKT_MITTEL / vb.FKT_SD, 4)
+
+
+def test_eins_je_rennen_nach_mass():
+    import pandas as pd
+    # ein Rennen, drei Pferde: Kelly, Value, Value-Faktor und Modell-Rang zeigen jeweils auf ein anderes
+    pool = pd.DataFrame({"date": "20261204", "race": "R1C1", "race_id": "20261204R1C1", "no": [1, 2, 3],
+                         "wert": [0.20, 0.60, 0.10], "fk_sieg": [2.0, 11.0, 6.0],   # Kelly 0,20 · 0,06 · 0,02
+                         "vf": [1.06, 1.10, 1.40], "mrang": [2, 3, 1], "rank_fq": [2, 3, 1]})
+    beste = {n: list(vb.beste_je_veranstaltung(pool, 0, True, n)["no"]) for n in ("kelly", "wert", "vf", "mrang")}
+    assert beste == {"kelly": [1], "wert": [2], "vf": [3], "mrang": [3]}
+    # Gleichstand im Maß: der höhere Kelly-Anteil; fehlender Modell-Rang zählt wie der Rang der fairen Quote
+    pool["vf"] = 1.2
+    pool["mrang"] = [None, None, None]
+    pool["rank_fq"] = [1, 1, 2]
+    assert list(vb.beste_je_veranstaltung(pool, 0, True, "vf")["no"]) == [1]
+    assert list(vb.beste_je_veranstaltung(pool, 0, True, "mrang")["no"]) == [1]
