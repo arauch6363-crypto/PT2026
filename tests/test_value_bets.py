@@ -271,6 +271,10 @@ def test_html_simulation_gleich_python(tmp_path):
                (vb.FilterConfig(minw=0.0, mode="none", mr_rang_max=0.3, fk_rang_min=0.2), "kelly8", "sieg"),
                (vb.FilterConfig(minw=0.0, mode="none", fkt_klassen=(False, True, True, True, False)), "level10", "ew"),
                (vb.FilterConfig(minw=0.0, mode="none", fkt_klassen=(True, False, False, False, True)), "kelly8", "sieg")]
+    faelle += [(vb.FilterConfig(minw=0.0, mode="none", max_rang=3, min_faktor=1.05, grenzrang_kelly=True), "kelly8", "sieg"),
+               (vb.FilterConfig(minw=0.1, mode="none", max_rang=2, grenzrang_kelly=True, je_veranstaltung=3), "level10", "ew"),
+               (vb.FilterConfig(minw=0.0, mode="none", max_rang=3, grenzrang_kelly=True, eins_je_rennen=True,
+                                je_rennen_nach="mrang"), "kelly4", "sieg")]
     for nach in ("kelly", "wert", "vf", "mrang"):          # „höchstens 1 je Rennen“ nach jedem Maß
         faelle += [(vb.FilterConfig(minw=0.0, mode="none", eins_je_rennen=True, je_rennen_nach=nach), "kelly8", "sieg"),
                    (vb.FilterConfig(minw=0.1, mode="none", max_rang=3, je_veranstaltung=3, eins_je_rennen=True,
@@ -1015,3 +1019,19 @@ def test_eins_je_rennen_nach_mass():
     pool["rank_fq"] = [1, 1, 2]
     assert list(vb.beste_je_veranstaltung(pool, 0, True, "vf")["no"]) == [1]
     assert list(vb.beste_je_veranstaltung(pool, 0, True, "mrang")["no"]) == [1]
+
+
+def test_grenzrang_kelly_wie_wett_agent():
+    import pandas as pd
+    # Rang 1–2 immer, Rang 3 nur mit dem höchsten Kelly-Anteil der gefilterten im Rennen (Wett-Agent: modell_tipps)
+    def pool(fk7):
+        return pd.DataFrame({"date": "20261204", "race": "R1C1", "race_id": "20261204R1C1", "no": [1, 4, 7, 9],
+                             "wert": [0.2, 0.05, 0.3 * fk7 - 1, 0.2 * 40 - 1], "fk_sieg": [3.0, 3.0, fk7, 40.0],
+                             "mrang": [1, 2, 3, 4], "rank_fq": [1, 2, 3, 4]})
+    nos = lambda p: sorted(vb._grenzrang_kelly(p[p["mrang"] <= 3], 3)["no"])
+    assert nos(pool(8.0)) == [1, 4, 7]           # Nr. 7: 1,4 ÷ 7 = 0,20 > Nr. 1 0,10
+    assert nos(pool(4.0)) == [1, 4]              # Nr. 7: 0,2 ÷ 3 = 0,067 < 0,10
+    f = vb.FilterConfig(minw=0.0, mode="none", max_rang=3, grenzrang_kelly=True)
+    assert sorted(vb.auswahl(pool(8.0), f)["no"]) == [1, 4, 7]
+    assert sorted(vb.auswahl(pool(8.0), vb.FilterConfig(minw=0.0, mode="none", max_rang=3))["no"]) == [1, 4, 7]
+    assert sorted(vb.auswahl(pool(4.0), vb.FilterConfig(minw=0.0, mode="none", max_rang=3))["no"]) == [1, 4, 7]

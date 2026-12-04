@@ -956,11 +956,11 @@ function starten(K){
 // ---------------------------------------------------------------------------------------------------------------
 // Daten der Karte (DATA aus racecard.baue_daten) in die Form, die die Logik des Designs liest
 const SORTS = ["fair", "value", "kelly", "prono", "no"];
-// Modell-Tipps (wie der Wett-Agent, agent_wettstar/ausloesen.modell_tipps): unter den Pferden mit Modell-Rang ≤ 3 (nach
-// der Siegchance power.sieg = Rang der fairen Quote, Gleichstand zählt), Value-Faktor ≥ 1,05 und Value = Festkurs ×
-// Siegchance − 1 ≥ 0 höchstens eines je Rennen: das mit dem höchsten Kelly-Anteil (Gleichstand: kleinere Nummer);
-// ist es schon NAP/BET, kein Modell-Tipp dazu
-const TIPP_RANG_MAX = 3, TIPP_VF_MIN = 1.05, TIPP_EINSATZ_MIN = 5, TIPP_KELLY = 0.125;
+// Modell-Tipps (wie der Wett-Agent, agent_wettstar/ausloesen.modell_tipps): passend sind Pferde mit Modell-Rang ≤ 3
+// (nach der Siegchance power.sieg = Rang der fairen Quote, Gleichstand zählt), Value-Faktor ≥ 1,05 und Value =
+// Festkurs × Siegchance − 1 ≥ 0. Davon jedes mit Rang ≤ 2, Rang 3 nur mit dem höchsten Kelly-Anteil aller passenden
+// (Gleichstand: kleinere Nummer); Pferde mit NAP/BET nicht doppelt
+const TIPP_RANG_IMMER = 2, TIPP_RANG_MAX = 3, TIPP_VF_MIN = 1.05, TIPP_EINSATZ_MIN = 5, TIPP_KELLY = 0.125;
 function modellTipps(r){
   const st = (r.runners || []).filter(x => !x.nr && x.power && x.power.sieg != null);
   const claude = new Set((r.runners || []).filter(x => x.claude && (x.claude.urteil === 'wette' || x.claude.urteil === 'klein')).map(x => x.no));
@@ -970,8 +970,8 @@ function modellTipps(r){
       const wert = fk * p - 1, kelly = Math.max(0, wert / (fk - 1));
       return mrang <= TIPP_RANG_MAX && vf >= TIPP_VF_MIN - 1e-9 && wert >= -1e-9
         ? { no: x.no, horse: x.horse, mrang, fk, wert, vf, kelly } : null; }).filter(Boolean)
-    .sort((a, b) => (b.wert / (b.fk - 1)) - (a.wert / (a.fk - 1)) || a.no - b.no).slice(0, 1)
-    .filter(t => !claude.has(t.no));
+    .sort((a, b) => b.kelly - a.kelly || a.no - b.no)
+    .filter((t, i) => (t.mrang <= TIPP_RANG_IMMER || i === 0) && !claude.has(t.no));
 }
 const tippEinsatz = (bank, t) => Math.max(TIPP_EINSATZ_MIN, Math.round(bank * TIPP_KELLY * t.kelly));
 function tippN(TR){ const n = parseInt(store.get("rc-tipp-n") || "", 10); return n > 0 ? n : (TR && TR.je_veranstaltung) || 7; }
@@ -1052,7 +1052,7 @@ const LEGEND = [
   ['Quoten-Leiter', 'Logarithmische Achse 1,5 – 100. Hohler Ring = faire Quote des Modells, gefüllter Punkt = Marktkurs: Wettstar-Festkurs, wenn vorhanden, sonst Toto, sonst PMU-Prognose (Marge herausgerechnet). Punkt rechts vom Ring = Markt zahlt mehr als fair (grün).'],
   ['Value-Lücke', 'Festkurs × Modell-Siegchance − 1, also der Erwartungswert je 1 € Einsatz. Ab der Schwelle (Standard +20 %) grün, spiegelbildlich rot; nur bis Kurs 30.'],
   ['Rahmen um die faire Quote', 'Value-Faktor der Karte (eigenes Modell: wo das Modell dem Markt am ehesten voraus ist; 1 = neutral): silberner Rahmen ab 1,05, goldener Rahmen ab 1,10. Die Zahl steht im Tooltip der fairen Quote. Der Faktor fließt nicht in die faire Quote selbst ein.'],
-  ['Tipps', 'Modell-Regel wie beim Wett-Agenten: je Rennen höchstens ein Pferd – unter denen mit Modell-Rang ≤ 3 (M1–M3), Value-Faktor ≥ 1,05 und Value (Festkurs × Siegchance − 1) ≥ 0 das mit dem höchsten Kelly-Anteil. Nur Sieg zum Festkurs; Einsatz ⅛ Kelly der Bank (Feld „Bank“), mindestens 5 €. Ist dieses Pferd schon NAP oder BET aus dem Claude-Durchgang, steht es nicht zusätzlich in der Liste.'],
+  ['Tipps', 'Modell-Regel wie beim Wett-Agenten: passend sind Pferde mit Modell-Rang ≤ 3 (M1–M3), Value-Faktor ≥ 1,05 und Value (Festkurs × Siegchance − 1) ≥ 0. Davon jedes mit M1 oder M2, ein M3 nur, wenn es unter allen passenden den höchsten Kelly-Anteil hat. Nur Sieg zum Festkurs; Einsatz ⅛ Kelly der Bank (Feld „Bank“), mindestens 5 €. Pferde, die schon NAP oder BET aus dem Claude-Durchgang sind, stehen nicht zusätzlich in der Liste.'],
   ['Valeur', 'Handicap-Rating. Groß: bereinigt aufs heutige Gewicht (Valeur − Gewicht + 55), klein: roh. S/P = letzte Sieg- bzw. Platzmarke im Handicap, in Klammern die Differenz zu heute.'],
   ['RTR / ARR / TR', 'RTR: Rating-Leistung, aufs heutige Gewicht bereinigt (klein: roh). ARR: Leistung gemessen am vorderen Drittel des Einlaufs (kg), Ø der letzten Läufe, gewichtsbereinigt. TR: Zeit-Rating (lb) plus Upgrade aus dem Finishing Speed, aufs heutige Gewicht umgerechnet. #x/n = Rang im Feld. In „Letzte Läufe“ ARR/TR antippen öffnet den Feldvergleich.'],
   ['ΔL600 / ΔB200', 'Tracking: Tempo der letzten 600 m bzw. schnellstes 200-m-Segment der letzten 800 m gegen die Erwartung (km/h), gleiche Bahn/Tag/Boden, korrigiert um Distanz, Tempo, Klasse. + = schneller.'],
@@ -1314,7 +1314,7 @@ class Component extends DCLogic {
       rows: tipList.map(t => ({ rang: 'M' + t.mrang, c: t.r.no, time: t.r.time, no: t.no, horse: t.horse, fk: fx(t.fk, 1), wert: '+' + Math.round(t.wert * 100) + ' %',
         kelly: 'VF ' + fx(t.vf, 2), einsatz: tippEinsatz(bank, t) + ' €',
         bg: t.r.id === s.raceId ? 'var(--tip-sel)' : 'transparent', rad: '6px', pick: () => this.pickRace(t.r.id) })),
-      rule: 'Modell-Regel wie beim Wett-Agenten: Modell-Rang ≤ ' + TIPP_RANG_MAX + ' (M1–M3), Value-Faktor ≥ ' + fx(TIPP_VF_MIN, 2) + ', Value ≥ 0, je Rennen nur der höchste Kelly-Anteil · nur Sieg zum Festkurs · Einsatz ⅛ Kelly der Bank, mind. ' + TIPP_EINSATZ_MIN + ' € · Pferde mit NAP/BET nicht doppelt' + (idx.festkurse_bahnen?.[mt.course] ? ' · FK Stand ' + idx.festkurse_bahnen[mt.course] : ''),
+      rule: 'Modell-Regel wie beim Wett-Agenten: Modell-Rang ≤ ' + TIPP_RANG_MAX + ' (M3 nur mit dem höchsten Kelly-Anteil), Value-Faktor ≥ ' + fx(TIPP_VF_MIN, 2) + ', Value ≥ 0 · nur Sieg zum Festkurs · Einsatz ⅛ Kelly der Bank, mind. ' + TIPP_EINSATZ_MIN + ' € · Pferde mit NAP/BET nicht doppelt' + (idx.festkurse_bahnen?.[mt.course] ? ' · FK Stand ' + idx.festkurse_bahnen[mt.course] : ''),
     };
     // Claude-Tipps der Veranstaltung (NAP/BET aus den Durchgängen), nach Startzeit
     const ctList = mt.races.flatMap(id => (idx.races[id].claudeTips || []).map(t => ({ ...t, r: idx.races[id] })))

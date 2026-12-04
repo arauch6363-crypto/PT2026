@@ -768,7 +768,9 @@ vergleicht beide Rechnungen über Node.
   als `place_rate` in Python, das nur Wetten mit Platzbein zählt).
 - **Filter:** Einsatz, Wettart, faire Quote (Karte / Schatten), Mindest-Wert, Mindest-Kelly-Anteil, Höchstzahl je
   Veranstaltung (0 = alle), **höchstens 1 je Rennen** (aus / nach Kelly, Value, Value-Faktor oder Modell-Rang;
-  `eins_je_rennen`, `je_rennen_nach`; Gleichstand: höherer Kelly-Anteil); **Festkurs**, **FK-Rang relativ** und **Modell-Rang relativ**
+  `eins_je_rennen`, `je_rennen_nach`; Gleichstand: höherer Kelly-Anteil); **letzter Rang nur mit höchstem Kelly**
+  (`grenzrang_kelly`: Pferde auf dem Rang „Modell-Rang bis“ nur mit dem höchsten Kelly-Anteil der gefilterten im Rennen;
+  Vorgabe mit Rang bis 3 = Modell-Regel des Wett-Agenten); **Festkurs**, **FK-Rang relativ** und **Modell-Rang relativ**
   (`mr_rang_min/max`, `mrang_rk`: 0 = Modell-Favorit … 1 = letzter) je als Schieberegler mit zwei Griffen (von/bis;
   Festkurs 1–50 in 0,5er-Schritten, Enden = ohne Grenze; die beiden Ränge 0–1 in 0,1er-Schritten). **Festkurs ↔ Toto**
   (`fkt_klassen`, fünf Knöpfe, mehrere wählbar, Vorgabe alle): Abweichung des Festkurses vom Toto-Stand zur Zeit der

@@ -686,6 +686,7 @@ class FilterConfig:
     je_veranstaltung: int = 0
     eins_je_rennen: bool = False
     je_rennen_nach: str = "kelly"   # Maß für eins_je_rennen: kelly, wert (Value), vf (Value-Faktor), mrang (Modell-Rang)
+    grenzrang_kelly: bool = False   # mit max_rang: Rang = max_rang nur mit dem höchsten Kelly-Anteil der gefilterten im Rennen
     min_kelly: float = 0.0
     chance: str = "karte"
     max_rang: int = 0           # nur Starter mit Modell-Rang (power.p, sonst Rang der fairen Quote) ≤ max_rang; 0 = alle
@@ -782,7 +783,36 @@ def auswahl(pool: pd.DataFrame, f: FilterConfig) -> pd.DataFrame:
         ok &= _bester_im_rennen(pool, kelly_anteil(pool))
     if f.top_wert_rennen:
         ok &= _bester_im_rennen(pool, pool["wert"].astype(float))
-    return beste_je_veranstaltung(pool[ok], f.je_veranstaltung, f.eins_je_rennen, f.je_rennen_nach)
+    p = pool[ok]
+    if f.grenzrang_kelly and f.max_rang:
+        p = _grenzrang_kelly(p, f.max_rang)
+    return beste_je_veranstaltung(p, f.je_veranstaltung, f.eins_je_rennen, f.je_rennen_nach)
+
+
+def _modell_rang(pool: pd.DataFrame) -> pd.Series:
+    """Modell-Rang (mrang, sonst Rang der fairen Quote)."""
+    rg = pd.to_numeric(pool["rank_fq"], errors="coerce")
+    if "mrang" in pool:
+        rg = pd.to_numeric(pool["mrang"], errors="coerce").fillna(rg)
+    return rg
+
+
+def _grenzrang_kelly(pool: pd.DataFrame, max_rang: int) -> pd.DataFrame:
+    """Starter mit Modell-Rang = max_rang (bzw. darüber) nur, wenn sie unter den Zeilen ihres Rennens den höchsten
+    Kelly-Anteil haben (Gleichstand: kleinere Nummer); bessere Ränge bleiben alle. Wie grenzrangKelly im Dashboard
+    und die MODELL-Tipps des Wett-Agenten (Rang 1–2 immer, Rang 3 nur mit dem höchsten Kelly)."""
+    if pool.empty:
+        return pool
+    k = kelly_anteil(pool).replace([np.inf, -np.inf], np.nan).fillna(-np.inf).to_numpy()
+    nos, rids = pool["no"].to_numpy(), pool["race_id"].to_numpy()
+    best: dict = {}
+    for i, rid in enumerate(rids):
+        b = best.get(rid)
+        if b is None or k[i] > k[b] + 1e-12 or (abs(k[i] - k[b]) <= 1e-12 and nos[i] < nos[b]):
+            best[rid] = i
+    bester = np.zeros(len(pool), dtype=bool)
+    bester[list(best.values())] = True
+    return pool[(_modell_rang(pool) < max_rang).to_numpy() | bester]
 
 
 def _bester_im_rennen(pool: pd.DataFrame, s: pd.Series) -> pd.Series:
