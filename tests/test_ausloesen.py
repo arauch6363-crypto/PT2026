@@ -110,13 +110,27 @@ def test_modell_tipps_rang_und_faktor():
     def l(no, p, sieg, fk, wert, nr=False):
         return {"no": no, "horse": f"H{no}", "nr": nr, "power": {"p": p, "sieg": sieg, "wert": wert}, "fk": {"sieg": fk}}
     r = {"runners": [l(1, 130, 0.30, 3.5, 1.10), l(2, 120, 0.20, 9.0, 1.05), l(3, 120, 0.20, 12.0, 1.20),
-                     l(4, 110, 0.15, 6.0, 1.30), l(5, 140, 0.40, 2.0, 1.50, nr=True), l(6, 100, 0.10, None, 1.40)]}
-    # Rang: 1 → 1, 2 und 3 gleich → 2, 4 → 4; Nichtstarter zählt nicht; ohne Festkurs kein Tipp
-    assert [(m["no"], m["fk"], m["p"]) for m in au.modell_tipps(r)] == [(1, 3.5, 0.30), (2, 9.0, 0.20), (3, 12.0, 0.20)]
-    r["runners"][1]["power"]["wert"] = 1.04                                     # Faktor unter 1,05
-    assert [m["no"] for m in au.modell_tipps(r)] == [1, 3]
-    r["runners"][0]["fk"]["sieg"] = 3.2                                         # 3,2 × 0,30 − 1 < 0: kein Value
-    assert [m["no"] for m in au.modell_tipps(r)] == [3]
+                     l(4, 110, 0.15, 60.0, 1.30), l(5, 140, 0.40, 2.0, 1.50, nr=True), l(6, 100, 0.10, None, 1.40)]}
+    # Rang: 1 → 1, 2 und 3 gleich → 2, 4 → 4 (höchster Kelly-Anteil, aber zu weit hinten); Nichtstarter zählt nicht;
+    # ohne Festkurs kein Tipp. Kelly-Anteil: Nr. 1 0,02 · Nr. 2 0,10 · Nr. 3 0,127 → nur Nr. 3
+    assert [(m["no"], m["fk"], m["p"]) for m in au.modell_tipps(r)] == [(3, 12.0, 0.20)]
+    r["runners"][2]["power"]["wert"] = 1.04                                     # Faktor unter 1,05 → Nr. 2
+    assert [m["no"] for m in au.modell_tipps(r)] == [2]
+    r["runners"][1]["fk"]["sieg"] = 4.0                                         # 4 × 0,20 − 1 < 0: kein Value → Nr. 1
+    assert [m["no"] for m in au.modell_tipps(r)] == [1]
+    r["runners"][0]["fk"]["sieg"] = 3.2                                         # 3,2 × 0,30 − 1 < 0: keiner
+    assert au.modell_tipps(r) == []
+
+
+def test_modell_tipps_rang_drei_und_gleichstand():
+    def l(no, sieg, fk):
+        return {"no": no, "horse": f"H{no}", "power": {"p": 100, "sieg": sieg, "wert": 1.2}, "fk": {"sieg": fk}}
+    # Rang 3 mit dem höchsten Kelly-Anteil wird gespielt: Nr. 7 0,3 × 8 − 1 = 1,4 → 1,4 ÷ 7 = 0,2
+    r = {"runners": [l(1, 0.40, 3.0), l(4, 0.35, 3.0), l(7, 0.30, 8.0), l(9, 0.20, 40.0)]}
+    assert [m["no"] for m in au.modell_tipps(r)] == [7]                         # Nr. 9 (Rang 4) zählt nicht
+    # gleicher Kelly-Anteil: die kleinere Nummer
+    r = {"runners": [l(8, 0.40, 3.0), l(2, 0.40, 3.0)]}
+    assert [m["no"] for m in au.modell_tipps(r)] == [2]
 
 
 def test_modell_tipps_im_payload_ohne_doppelte_nap_bet():
@@ -131,6 +145,7 @@ def test_modell_tipps_im_payload_ohne_doppelte_nap_bet():
     assert kz["SUPERCLASS"] == ("MODELL", 6.5)                                 # 6,5 × 0,217 − 1 > 0
     assert "CHERRY PIE" not in kz                                               # 6,0 × 0,15 − 1 < 0: kein Value
     assert sum(t["name"] == "STARAC" for t in ts) == 1
+    assert sum(t["kennzeichen"] == "MODELL" for t in ts) == 1                   # STARAC hat den höchsten Kelly: schon NAP
 
 
 def test_grenzen_je_ausloesung_kuerzen_nur_modell():
@@ -142,12 +157,13 @@ def test_grenzen_je_ausloesung_kuerzen_nur_modell():
     assert len(weg) == 5 and all("Grenze" in w for w in weg)
 
 
-def test_modell_rang_nach_siegchance_nicht_power():
+def test_modell_rang_nach_siegchance_nicht_power(monkeypatch):
     # 03.12. R3C4: gleiche Power-Zahl, die Siegchance entscheidet; Nr. 3 hat die höchste Power-Zahl, aber Rang 3
+    monkeypatch.setattr(au, "MODELL_RANG_MAX", 2)
     r = {"runners": [_l(5, "ASALET", 115, 0.218, 5.5), _l(11, "AUSTRALIAN ROMANCE", 115, 0.229, 4.5),
-                     _l(3, "STARK", 130, 0.10, 12.0)]}
+                     _l(3, "STARK", 130, 0.10, 30.0)]}
     for x in r["runners"]:
         x["power"]["wert"] = 1.2
-    assert [m["no"] for m in au.modell_tipps(r)] == [5, 11]
-    r["runners"][0]["power"]["sieg"] = 0.09                   # Nr. 5 jetzt Rang 3 trotz Power 115
-    assert [m["no"] for m in au.modell_tipps(r)] == [11, 3]
+    assert [m["no"] for m in au.modell_tipps(r)] == [5]       # Nr. 3 hätte den höchsten Kelly, ist aber Rang 3
+    r["runners"][0]["power"]["sieg"] = 0.09                   # Nr. 5 jetzt Rang 3 trotz Power 115, Nr. 3 Rang 2
+    assert [m["no"] for m in au.modell_tipps(r)] == [3]

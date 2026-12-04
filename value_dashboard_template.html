@@ -925,8 +925,8 @@ if (typeof module !== 'undefined') module.exports = {fktKlasse, simulieren, clau
   const wocheName = k => 'KW ' + Number(k.split('-W')[1]);
 
   // ---- Strategie (Vorgabe = Tipp-Strategie der Karte)
-  // Vorgabe = Modell-Regel der Karte und des Wett-Agenten: Modell-Rang ≤ 2, Value-Faktor ≥ 1,05, Value ≥ 0, alle je Rennen
-  const VORGABE = {st: 'kelly8', wa: 'sieg', chance: 'karte', minw: '0', mk: '0', jv: '0', ejr: false, mr: '2', fkv: '1', fkb: '50', fkrv: '0', fkrb: '1', mrrv: '0', mrrb: '1', fkt: '11111', vf: '1.05', tk: false, tw: false};
+  // Vorgabe = Modell-Regel der Karte und des Wett-Agenten: Modell-Rang ≤ 3, Value-Faktor ≥ 1,05, Value ≥ 0, je Rennen nur der höchste Kelly-Anteil
+  const VORGABE = {st: 'kelly8', wa: 'sieg', chance: 'karte', minw: '0', mk: '0', jv: '0', ejr: true, mr: '3', fkv: '1', fkb: '50', fkrv: '0', fkrb: '1', mrrv: '0', mrrb: '1', fkt: '11111', vf: '1.05', tk: false, tw: false};
   const FELDER = Object.keys(VORGABE), ZAHLEN = ['minw', 'mk', 'jv', 'mr', 'fkv', 'fkb', 'fkrv', 'fkrb', 'mrrv', 'mrrb', 'vf'];
   const EINSATZ = {kelly8: '⅛ Kelly', kelly4: '¼ Kelly', kelly2: '½ Kelly', kelly1: '1/1 Kelly', level10: '10 € fest', level50: '50 € fest', level1p: '1 % der Bank'};
   // Claude-Tipps: eigene Einsatz-Variante und Wettart (im Browser gemerkt)
