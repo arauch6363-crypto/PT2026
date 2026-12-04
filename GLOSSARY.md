@@ -100,6 +100,44 @@ _Avoid_: Wert, Value-Lücke, EV, Edge
 Die geeichte Kennzahl des Value-Modells (oberstes Zehntel „gold“, unterstes Fünftel „Warnung“). Hat mit Value nichts zu tun.
 _Avoid_: Value (ohne „-Faktor“), Wert
 
+### Toto
+
+**Toto-Quote**:
+Die laufende PMU-Siegquote eines Starters vor dem Start, als Dezimalquote einschließlich Einsatz.
+_Avoid_: Kurs, Quote ohne Zusatz, Festkurs (das ist die Quote des Buchmachers)
+
+**Endquote**:
+Die Toto-Quote beim Start (`odds_final`), zu der eine Toto-Wette abgerechnet wird.
+_Avoid_: Schlussquote, SP
+
+**Quotenverlauf**:
+Die Toto-Quoten eines Starters zu den festen Abfragezeitpunkten 60, 30, 15, 5 und 2 min vor dem Start.
+_Avoid_: Kursverlauf, Festkurs-Verlauf (den gibt es nicht)
+
+**Markt-Siegchance**:
+Die Siegchance eines Starters nach Modell 1, das Modell-Siegchance, Festkurs und Quotenverlauf verbindet.
+_Avoid_: faire Quote mit Markt (faire Quote ist 1 ÷ Modell-Siegchance), Marktchance (die Chance nach der Endquote)
+
+**Endquote-Prognose**:
+Die von Modell 2 aus der Toto-Quote 5 min vor dem Start und dem Quotenverlauf vorhergesagte Endquote.
+_Avoid_: erwartete Quote, prognostizierte Quote
+
+**Toto-Value**:
+Markt-Siegchance × Endquote-Prognose − 1, der erwartete Gewinn je 1 € Einsatz auf Sieg im PMU-Toto.
+_Avoid_: Value ohne Zusatz (das ist der Festkurs-Value)
+
+**Toto-Kandidat**:
+Ein Starter mit Toto-Value von mindestens +10 %.
+_Avoid_: Kandidat ohne Zusatz (das ist der Festkurs-Kandidat), Toto-Tipp
+
+**Schattenmodus**:
+Der Betrieb, in dem Toto-Value und Toto-Kandidaten 5 min vor dem Start nur protokolliert, aber nicht gewettet werden.
+_Avoid_: Testbetrieb, Trockenlauf, Papierwette
+
+**Platzhalter**:
+Die Vergleichsbasis für die Toto-Modelle, solange keins trainiert ist: Markt-Siegchance = Modell-Siegchance, Endquote-Prognose = Toto-Quote 5 min.
+_Avoid_: Baseline, Dummy-Modell
+
 ### Auswahl
 
 **Kandidat**:
@@ -248,9 +286,12 @@ _Avoid_: Trefferquote (das ist die Übereinstimmung mit dem Nutzer im Testsatz),
 - Eine Abweichung vom Urteil des Nutzers ist eine **Fehlwette** oder ein **verpasster Kandidat**; Wette gegen Kleine Wette zählt halb.
 - Die **Ergebnisanalyse** ordnet jeden Sieger einer **Siegergruppe** zu und untersucht **verpasste Sieger** und **verlorene Claude-Tipps**; ihre **Vorschläge** gehen erst nach Zustimmung des Nutzers und bestandenem **Testsatz** in den Skill.
 - Gemessen wird der Skill am **Testsatz** (Urteil des Nutzers), nicht am Ertrag; Ertrag und verpasste Sieger der **Claude-Tipps** und **abgelehnten Kandidaten** prüfen die Regeln des Nutzers selbst.
+- **Toto-Value** entsteht aus **Markt-Siegchance** und **Endquote-Prognose**; ein **Toto-Kandidat** ist kein **Kandidat** und durchläuft keinen **Durchgang**.
+- Im **Schattenmodus** wird jeder Starter protokolliert, nicht nur **Toto-Kandidaten**; die **Platzhalter** laufen mit und bleiben die Vergleichsbasis der trainierten Modelle.
 
 ## Flagged ambiguities
 
 - „Value“ wurde für drei Dinge benutzt: Festkurs × Chance − 1, den Value-Faktor und den Abstand der eigenen Chance zur Prognose. Geklärt: **Value** ist nur Ersteres; der Faktor heißt **Value-Faktor**.
 - „Kurs“ meint im Code teils die Quote, teils die Bahnkonfiguration. Für die Quote gilt **Festkurs**.
 - „Übereinstimmung“ ist in der Fallsammlung eine Art von Fall (Claude urteilte wie der Nutzer). Als Maß für den Skill heißt es **Trefferquote**.
+- „Quote“ steht im Code für Festkurs, Toto-Quote und Endquote. Für die Buchmacherquote gilt **Festkurs**, für die laufende PMU-Quote **Toto-Quote**, für die Quote beim Start **Endquote**.

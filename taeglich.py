@@ -17,6 +17,9 @@ späteren Veranstaltung mehr als eine Stunde Leerlauf, stellt taeglich.py den Cl
 (Vorgabe pt2026-wecken, Region PT2026_REGION, Vorgabe europe-west3) auf die Weckzeit und endet; vm/lauf.sh fährt die
 Maschine dann herunter, der Job startet sie wieder. Der nächste Lauf erkennt am Stand <BASE>/logs/.tag_JJJJMMTT.json,
 dass Ergebnisse und Dashboard schon erledigt sind, und an den Kartendaten, dass die Karte schon gebaut ist.
+
+Toto-Erfassung (Quotenverlauf der PMU-Siegquote, toto.py): an, außer PT2026_TOTO=0 (Umgebung bzw. ~/.pt2026.env). Der Tag
+läuft dann bis zum letzten Rennen + 5 min; Pausen nur noch bei Lücken von mehr als einer Stunde.
 """
 from __future__ import annotations
 
@@ -131,7 +134,8 @@ def main(argv: list[str] | None = None) -> int:
             if stand.get("morgen") or karte_da:
                 log("Fortsetzung: " + ("Karte ist schon gebaut – nur noch Festkurse." if karte_da
                                        else "Ergebnisse und Dashboard schon erledigt."))
-            weiter = dict(dashboard=not stand.get("morgen"), karte=not karte_da)
+            weiter = dict(dashboard=not stand.get("morgen"), karte=not karte_da,
+                          toto=os.getenv("PT2026_TOTO", "").strip() != "0")      # Toto-Erfassung: aus mit PT2026_TOTO=0
             if pausen:
                 weiter["pause"] = lambda zeit: wecken_planen(zeit, log=log)
             try:
