@@ -205,6 +205,7 @@ button.wz { min-height: 44px; cursor: pointer; }
     <label class="feld" title="je Rennen nur das beste Pferd nach diesem Maß (unter den Pferden, die alle übrigen Filter erfüllen); Gleichstand: höherer Kelly-Anteil, dann kleinere Nummer">höchstens 1 je Rennen
       <select id="ejr"><option value="">aus</option><option value="kelly">nach Kelly</option><option value="wert">nach Value</option><option value="vf">nach Value-Faktor</option><option value="mrang">nach Modell-Rang</option></select></label>
     <label class="feld" title="nur Pferde, die das Modell im Rennen höchstens auf diesem Rang sieht (Rang der fairen Quote); 0 = alle">Modell-Rang bis <input type="number" id="mr" min="0" max="10" step="1" inputmode="numeric"></label>
+    <label class="feld" title="Pferde auf dem letzten erlaubten Modell-Rang (bei „Modell-Rang bis 3“: Rang 3) nur, wenn sie unter den gefilterten Pferden ihres Rennens den höchsten Kelly-Anteil haben; die besseren Ränge immer. Ohne Modell-Rang-Grenze ohne Wirkung">letzter Rang nur mit höchstem Kelly <input type="checkbox" id="rk"></label>
     <div class="bereich" title="Sieg-Festkurs von … bis; ganz links = ohne Untergrenze, ganz rechts (50) = ohne Obergrenze">
       <div class="kopf_b"><span>Festkurs</span><span class="num" id="fkv_txt"></span></div>
       <div class="regler" data-von="fkv" data-bis="fkb" data-offen="1"><div class="spur"></div><div class="fuell"></div>
@@ -438,12 +439,20 @@ function fktKlasse(z) {
   return z < -2 ? 0 : z < -1 ? 1 : z <= 1 ? 2 : z <= 2 ? 3 : 4;
 }
 const fktPasst = (kl, z) => { if (!kl || kl.every(Boolean)) return true; const k = fktKlasse(z); return k !== null && !!kl[k]; };
+// „letzter Rang nur mit höchstem Kelly“ (wie value_bets._grenzrang_kelly): Starter mit Modell-Rang = max_rang bleiben
+// nur, wenn sie unter den gefilterten ihres Rennens den höchsten Kelly-Anteil haben (Gleichstand: kleinere Nummer)
+function grenzrangKelly(rows, maxRang) {
+  const k = r => { const x = r.wert / (r.fk_sieg - 1); return Number.isFinite(x) ? x : -Infinity; }, best = {};
+  for (const r of rows) { const b = best[r.race_id];
+    if (b === undefined || k(r) > k(b) + 1e-12 || (Math.abs(k(r) - k(b)) <= 1e-12 && r.no < b.no)) best[r.race_id] = r; }
+  return rows.filter(r => (r.mrang ?? r.rank_fq) < maxRang || best[r.race_id] === r);
+}
 function auswahl(pool, f) {
   if (f.claude) return pool.filter(r => CLAUDE_TIPPS.includes(r.claude));
   const x = f.mode_value;
   const topK = f.top_kelly_rennen ? besteImRennen(pool, r => r.wert / (r.fk_sieg - 1)) : null;
   const topW = f.top_wert_rennen ? besteImRennen(pool, r => r.wert) : null;
-  return besteJeVeranstaltung(pool.filter(r => {
+  let gefiltert = pool.filter(r => {
     const w = r.wert;
     if (!(w > TOL && w >= f.minw - TOL)) return false;
     if (f.mode === 'max' && !(r.fair < x - TOL)) return false;
@@ -464,7 +473,9 @@ function auswahl(pool, f) {
     if (topK && !topK(r)) return false;                              // höchster Kelly-Anteil im Rennen
     if (topW && !topW(r)) return false;                              // höchster Wert im Rennen
     return true;
-  }), f.je_veranstaltung || 0, !!f.eins_je_rennen, f.je_rennen_nach || 'kelly');
+  });
+  if (f.grenzrang_kelly && f.max_rang) gefiltert = grenzrangKelly(gefiltert, f.max_rang);
+  return besteJeVeranstaltung(gefiltert, f.je_veranstaltung || 0, !!f.eins_je_rennen, f.je_rennen_nach || 'kelly');
 }
 
 function einsatz(bank, p, fk, v, faktor = 1) {   // faktor: Anteil der vollen Wette (BET = ½), vor dem Runden
@@ -940,8 +951,9 @@ if (typeof module !== 'undefined') module.exports = {fktKlasse, simulieren, clau
   const wocheName = k => 'KW ' + Number(k.split('-W')[1]);
 
   // ---- Strategie (Vorgabe = Tipp-Strategie der Karte)
-  // Vorgabe = Modell-Regel der Karte und des Wett-Agenten: Modell-Rang ≤ 3, Value-Faktor ≥ 1,05, Value ≥ 0, je Rennen nur der höchste Kelly-Anteil
-  const VORGABE = {st: 'kelly8', wa: 'sieg', chance: 'karte', minw: '0', mk: '0', jv: '0', ejr: 'kelly', mr: '3', fkv: '1', fkb: '50', fkrv: '0', fkrb: '1', mrrv: '0', mrrb: '1', fkt: '11111', vf: '1.05', tk: false, tw: false};
+  // Vorgabe = Modell-Regel der Karte und des Wett-Agenten: Modell-Rang ≤ 3, Value-Faktor ≥ 1,05, Value ≥ 0;
+  // Rang 1–2 alle, Rang 3 nur mit dem höchsten Kelly-Anteil der gefilterten im Rennen
+  const VORGABE = {st: 'kelly8', wa: 'sieg', chance: 'karte', minw: '0', mk: '0', jv: '0', ejr: '', mr: '3', rk: true, fkv: '1', fkb: '50', fkrv: '0', fkrb: '1', mrrv: '0', mrrb: '1', fkt: '11111', vf: '1.05', tk: false, tw: false};
   const FELDER = Object.keys(VORGABE), ZAHLEN = ['minw', 'mk', 'jv', 'mr', 'fkv', 'fkb', 'fkrv', 'fkrb', 'mrrv', 'mrrb', 'vf'];
   const EINSATZ = {kelly8: '⅛ Kelly', kelly4: '¼ Kelly', kelly2: '½ Kelly', kelly1: '1/1 Kelly', level10: '10 € fest', level50: '50 € fest', level1p: '1 % der Bank'};
   // Claude-Tipps: eigene Einsatz-Variante und Wettart (im Browser gemerkt)
@@ -951,7 +963,7 @@ if (typeof module !== 'undefined') module.exports = {fktKlasse, simulieren, clau
     $(k).value = w;
     $(k).addEventListener('change', () => { try { localStorage.setItem('vd-' + k, $(k).value); } catch (e) { /* ohne Speicher */ } neu(); });
   }
-  const HAKEN = ['tk', 'tw'];
+  const HAKEN = ['rk', 'tk', 'tw'];
   const JE_RENNEN_TEXT = {kelly: 'Kelly', wert: 'Value', vf: 'Value-Faktor', mrang: 'Modell-Rang'};
   const setzeFelder = w => { for (const k of FELDER) $(k)[HAKEN.includes(k) ? 'checked' : 'value'] = w[k]; };
   const leseFelder = () => Object.fromEntries(FELDER.map(k => [k, HAKEN.includes(k) ? $(k).checked : $(k).value]));
@@ -979,7 +991,7 @@ if (typeof module !== 'undefined') module.exports = {fktKlasse, simulieren, clau
     $('strat_titel').textContent = gleich ? 'Tipp-Strategie' : 'Eigene Auswahl';
     $('strat_text').textContent = [EINSATZ[w.st], w.wa === 'ew' ? 'Each-Way' : 'nur Sieg', `Wert ≥ ${kurz(zahl(w.minw))}`,
       `Kelly ≥ ${kurz(zahl(w.mk))} %`, jv ? `≤ ${jv} je Veranst.` : 'alle je Veranst.', w.ejr ? `1 je Rennen (${JE_RENNEN_TEXT[w.ejr] || w.ejr})` : null,
-      Math.floor(zahl(w.mr)) > 0 ? `Modell-Rang ≤ ${Math.floor(zahl(w.mr))}` : null,
+      Math.floor(zahl(w.mr)) > 0 ? `Modell-Rang ≤ ${Math.floor(zahl(w.mr))}${w.rk ? ` (Rang ${Math.floor(zahl(w.mr))} nur mit höchstem Kelly)` : ''}` : null,
       fkVon(w) || fkBis(w) ? `FK ${fkVon(w) ? kurz(fkVon(w)) : '1'}–${fkBis(w) ? kurz(fkBis(w)) : '∞'}` : null,
       zahl(w.fkrv) > 0 || zahl(w.fkrb) < 1 ? `FK-Rang ${nf(zahl(w.fkrv), 1)}–${nf(Math.min(1, zahl(w.fkrb)), 1)}` : null,
       zahl(w.mrrv) > 0 || zahl(w.mrrb) < 1 ? `Modell-Rang rel. ${nf(zahl(w.mrrv), 1)}–${nf(Math.min(1, zahl(w.mrrb)), 1)}` : null,
@@ -1270,7 +1282,7 @@ if (typeof module !== 'undefined') module.exports = {fktKlasse, simulieren, clau
     const abzug = TOTO_ABZUG;
     const F = {chance: cl ? 'karte' : w.chance, toto_abzug: abzug, minw: zahl(w.minw), mode: 'none', mode_value: 0, top: 'beides',
                min_kelly: Math.max(0, zahl(w.mk)) / 100, je_veranstaltung: Math.max(0, Math.floor(zahl(w.jv))),
-               eins_je_rennen: !!w.ejr, je_rennen_nach: w.ejr || 'kelly', max_rang: Math.max(0, Math.floor(zahl(w.mr))),
+               eins_je_rennen: !!w.ejr, je_rennen_nach: w.ejr || 'kelly', max_rang: Math.max(0, Math.floor(zahl(w.mr))), grenzrang_kelly: !!w.rk,
                fk_min: fkVon(w), fk_max: fkBis(w),
                fk_rang_min: Math.min(1, Math.max(0, zahl(w.fkrv))), fk_rang_max: Math.min(1, Math.max(0, zahl(w.fkrb))),
                mr_rang_min: Math.min(1, Math.max(0, zahl(w.mrrv))), mr_rang_max: Math.min(1, Math.max(0, zahl(w.mrrb))),
