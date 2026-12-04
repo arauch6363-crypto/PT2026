@@ -6,10 +6,11 @@ Aufruf am Ende der Aufgabe „Racecard-Durchgang“ (Schritt 8 in claude_projekt
 - Tipps = Kandidaten mit Urteil „wette“ (NAP, 10 €) oder „klein“ (BET, 5 €) aus DURCHGANG.json – nur die Datei
   dieses Durchgangs übergeben, damit kein Tipp zweimal gespielt wird. Bahn, Zeit und RxCy kommen aus der Karte.
 - Dazu MODELL-Tipps (Mindesteinsatz 5 €, sonst 1/8 Kelly der Startbank wie BET): in jedem Rennen dieses Durchgangs
-  unter den Pferden mit Modell-Rang ≤ MODELL_RANG_MAX (nach der Siegchance power.sieg, Gleichstand zählt), Value-Faktor
-  (power.wert) ≥ MODELL_FAKTOR_MIN, Value (Festkurs × power.sieg − 1) ≥ 0 und Festkurs höchstens eines: das mit dem
-  höchsten Kelly-Anteil (Gleichstand: kleinere Nummer). Ist es schon NAP/BET, gibt es keinen MODELL-Tipp dazu.
-  Gespielt wird zum Festkurs der Karte oder gar nicht.
+  passend sind Pferde mit Modell-Rang ≤ MODELL_RANG_MAX (nach der Siegchance power.sieg, Gleichstand zählt),
+  Value-Faktor (power.wert) ≥ MODELL_FAKTOR_MIN, Value (Festkurs × power.sieg − 1) ≥ 0 und Festkurs. Gewettet wird
+  jedes passende mit Modell-Rang ≤ MODELL_RANG_IMMER, ein passendes mit höherem Rang (Rang 3) nur, wenn es unter allen
+  passenden den höchsten Kelly-Anteil hat (Gleichstand: kleinere Nummer). Pferde, die schon NAP/BET sind, bekommen
+  keinen MODELL-Tipp dazu. Gespielt wird zum Festkurs der Karte oder gar nicht.
 - Keine Rennen für Araber/Anglo-Araber/AQPS (vollblut.karte_nicht_vollblut, derselbe Filter wie im Value-Dashboard).
 - Rennen, die in weniger als VORLAUF_MIN Minuten starten (Paris), werden weggelassen.
 - Keine Tipps: keine Session, Ausgabe {"gestartet": false, ...}.
@@ -43,7 +44,8 @@ API = "https://api.anthropic.com/v1/sessions"
 KEY_VAR = "WETT_AGENT_API_KEY"
 BUDGET_CENT = "500"                               # Kostengrenze je Session: 5 $
 VORLAUF_MIN = 3                                   # Start mindestens so viele Minuten entfernt
-MODELL_RANG_MAX = 3                               # MODELL-Tipps: Modell-Rang höchstens …
+MODELL_RANG_IMMER = 2                             # MODELL-Tipps: bis zu diesem Modell-Rang immer, …
+MODELL_RANG_MAX = 3                               # … bis hier nur mit dem höchsten Kelly-Anteil …
 MODELL_FAKTOR_MIN = 1.05                          # … und Value-Faktor mindestens …
 MINDEST = {"NAP": 10.0, "BET": 5.0, "MODELL": 5.0}  # Mindesteinsatz je Kennzeichen (wie im Systemprompt)
 MAX_TIPPS, MAX_MINDEST = 20, 150.0                # Grenzen je Auslösung (Systemprompt, Regel 3): darüber wettet der
@@ -75,10 +77,11 @@ def _zahl(x):
 
 
 def modell_tipps(r: dict) -> list[dict]:
-    """Höchstens ein MODELL-Tipp je Rennen: unter den Startern mit Modell-Rang ≤ MODELL_RANG_MAX (1 + Zahl der Starter
-    mit höherer Siegchance power.sieg), Value-Faktor power.wert ≥ MODELL_FAKTOR_MIN, Value Festkurs × power.sieg − 1 ≥ 0
-    und Sieg-Festkurs der mit dem höchsten Kelly-Anteil (Value ÷ (Festkurs − 1); Gleichstand: kleinere Nummer).
-    Rückgabe: leere Liste oder [{no, horse, fk, p (power.sieg)}]."""
+    """MODELL-Tipps eines Rennens. Passend: Modell-Rang ≤ MODELL_RANG_MAX (1 + Zahl der Starter mit höherer
+    Siegchance power.sieg), Value-Faktor power.wert ≥ MODELL_FAKTOR_MIN, Value Festkurs × power.sieg − 1 ≥ 0 und
+    Sieg-Festkurs. Davon jedes mit Modell-Rang ≤ MODELL_RANG_IMMER, dazu ein schlechter platziertes nur, wenn es den
+    höchsten Kelly-Anteil (Value ÷ (Festkurs − 1)) aller passenden hat (Gleichstand: kleinere Nummer).
+    Rückgabe nach Nummer: [{no, horse, fk, p (power.sieg)}]."""
     st = [x for x in r.get("runners") or [] if not x.get("nr")]
     ps = [_zahl((x.get("power") or {}).get("sieg")) for x in st]
     passend = []
@@ -89,14 +92,17 @@ def modell_tipps(r: dict) -> list[dict]:
             continue
         rang = 1 + sum(1 for q in ps if q is not None and q > px)
         if rang <= MODELL_RANG_MAX and vf >= MODELL_FAKTOR_MIN - 1e-9:
-            passend.append(((fk * p - 1) / (fk - 1), {"no": int(x["no"]), "horse": x.get("horse"), "fk": fk, "p": p}))
+            passend.append({"no": int(x["no"]), "horse": x.get("horse"), "fk": fk, "p": p, "_rang": rang,
+                            "_kelly": (fk * p - 1) / (fk - 1)})
     if not passend:
         return []
-    return [min(passend, key=lambda kt: (-kt[0], kt[1]["no"]))[1]]
+    bester = min(passend, key=lambda t: (-t["_kelly"], t["no"]))
+    out = [t for t in passend if t["_rang"] <= MODELL_RANG_IMMER or t is bester]
+    return [{k: v for k, v in t.items() if not k.startswith("_")} for t in sorted(out, key=lambda t: t["no"])]
 
 
 def tipps(karte: dict, dg: dict, jetzt: str) -> tuple[list[dict], list[str]]:
-    """NAP/BET des Durchgangs plus MODELL-Tipps (modell_tipps; ist der MODELL-Tipp schon NAP/BET, fällt er weg), mit Bahn und
+    """NAP/BET des Durchgangs plus MODELL-Tipps (modell_tipps; Pferde, die schon NAP/BET sind, fallen dort weg), mit Bahn und
     Zeit aus der Karte. Rückgabe: (tipps, weggelassen)."""
     info = {p["race_id"]: p for p in durchgang.plan(karte, set(), "00:00")}
     rennen = {str(r.get("race_id")): r for r in durchgang.rennen_liste(karte)}
