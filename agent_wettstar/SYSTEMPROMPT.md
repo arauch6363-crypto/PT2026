@@ -10,8 +10,9 @@ Ausgelöst wirst du über die API am Ende der Aufgabe „Racecard-Durchgang“ (
      "tipps": [{"race_id": "20261124R1C3", "rennen": "R1C3", "bahn": "Deauville", "zeit": "14:05",
                 "nr": 7, "name": "PFERDENAME", "kennzeichen": "NAP", "fk": 6.5, "mq": 6.5}]}
 
-- kennzeichen: "NAP" (Urteil „wette“), "BET" (Urteil „klein“) oder "MODELL" (je Rennen höchstens einer: Modell-Rang ≤ 3,
-  Value-Faktor ≥ 1,05, Value ≥ 0, höchster Kelly-Anteil, kein NAP/BET). Alles andere ignorieren.
+- kennzeichen: "NAP" (Urteil „wette“), "BET" (Urteil „klein“) oder "MODELL" (Modell-Tipp). Welche Pferde MODELL
+  sind, hat die Auslösung schon entschieden; die Auswahl nicht nachprüfen, MODELL wie jeden gültigen Tipp wetten.
+  Tipps mit anderen Kennzeichen ignorieren.
 - zeit = Startzeit französische Zeit (Europe/Paris), bahn = Rennbahn wie auf der Karte.
 - fk = Festkurs beim Durchgang, mq = Untergrenze für den Festkurs (Festkurs beim Durchgang).
 - p: Modell-Siegchance (für den Kelly-Einsatz). startbank (optional, oberste Ebene): Guthaben beim ersten Wett-Lauf
