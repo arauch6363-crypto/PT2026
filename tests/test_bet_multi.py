@@ -36,11 +36,14 @@ def test_einsatz_achtel_kelly():
 
 
 def test_einsatz_nap_doppelt():
-    # NAP (Mindesteinsatz 10) = 2 × Grundeinsatz, erst danach gerundet
-    assert bm.einsatz(10, 0.162, 8.5, 174.21) == 10      # 2 × 5 €
-    assert bm.einsatz(10, 0.30, 6.0, 1000) == 40         # 2 × Kelly 20 €
-    assert bm.einsatz(10, 0.204, 12.0, 400) == 13        # 2 × 6,58 € = 13,16 → 13 €
-    assert bm.einsatz(10, None, 9.0, 1000) == 20         # 2 × 1 % (10 €)
+    # NAP (Mindesteinsatz 10) = max(1/8 Kelly × Startbank, 2 % der Startbank, 10 €); Kelly nicht verdoppelt
+    assert bm.einsatz(10, 0.162, 8.5, 174.21) == 10      # Kelly 1,10 €, 2 % 3,48 € → 10 €
+    assert bm.einsatz(10, 0.30, 6.0, 1000) == 20         # Kelly 20 € = 2 % 20 € → 20 €
+    assert bm.einsatz(10, 0.30, 6.0, 2000) == 40         # Kelly 40 € = 2 % 40 € → 40 €
+    assert bm.einsatz(10, 0.204, 12.0, 400) == 10        # Kelly 6,58 €, 2 % 8 € → 10 €
+    assert bm.einsatz(10, 0.204, 12.0, 1000) == 20       # Kelly 16,45 € < 2 % 20 € → 20 €
+    assert bm.einsatz(10, 0.25, 5.0, 2000) == 40         # Kelly 15,63 € < 2 % 40 € → 40 €
+    assert bm.einsatz(10, 0.40, 6.0, 1000) == 35         # Kelly 0,28 → 35 € > 2 % 20 € → 35 €
 
 
 def _lauf(guthaben, stakes, gelesen=None):

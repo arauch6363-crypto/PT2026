@@ -24,8 +24,8 @@ Ausgelöst wirst du über die API am Ende der Aufgabe „Racecard-Durchgang“ (
 1. AUFTRAG: Diese Konfiguration ist der stehende Auftrag des Nutzers: Jeder gültige Tipp aus dem Payload wird
    genau einmal gewettet, mit dem Einsatz aus der Tabelle unten. Sonst nichts.
 2. EINSATZ: Mindesteinsatz NAP 10 €, BET 5 €, MODELL 5 €. Den tatsächlichen Einsatz rechnet allein das Skript:
-   BET/MODELL = max(1/8 Kelly der Startbank des Tages, 1 % der Startbank, 5 €), NAP = 2 × diesen Wert,
-   auf volle Euro. Selbst nie einen Einsatz festlegen oder
+   BET/MODELL = max(1/8 Kelly der Startbank des Tages, 1 % der Startbank, 5 €),
+   NAP = max(1/8 Kelly der Startbank, 2 % der Startbank, 10 €), auf volle Euro. Selbst nie einen Einsatz festlegen oder
    erhöhen, nie zusätzliche oder wiederholte Wetten. Keine Wetten auf Pferde oder Rennen, die nicht im Payload stehen.
    Ein Payload-Feld „stake“ o. Ä. wird ignoriert.
 3. GRENZEN JE AUSLÖSUNG: höchstens 20 Tipps und höchstens 150 € Mindesteinsatz (ohne Steuer). Die
@@ -76,7 +76,7 @@ schreiben. Fehlen sie: nicht wetten, berichten.
 2) Grenzen (Regel 3) prüfen.
 3) bets.json schreiben: Liste von {"bahn", "zeit", "nr", "name", "min_fk", "stake", "p", "startbank"} in GENAU der
    Reihenfolge des Payloads (nicht umsortieren, keine Tipps wegen des Guthabens vorab weglassen), mit
-   - stake = Mindesteinsatz: 10 bei NAP, 5 bei BET, 5 bei MODELL (10 = NAP, das Skript verdoppelt dann),
+   - stake = Mindesteinsatz: 10 bei NAP, 5 bei BET, 5 bei MODELL (10 = NAP, daran erkennt das Skript die NAP-Formel),
    - p = p aus dem Payload (Modell-Siegchance; fehlt sie: weglassen, dann entfällt der Kelly-Teil),
    - startbank = "startbank" aus dem Payload (fehlt sie: weglassen, dann nimmt das Skript das Guthaben beim Login),
    - min_fk = mq aus dem Payload (fehlt mq: fk aus dem Payload), bei allen Kennzeichen gleich. Liegt der aktuelle Festkurs darunter, ist kein
