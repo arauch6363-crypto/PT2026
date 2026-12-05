@@ -42,6 +42,7 @@ im **Schattenmodus**: Es wird protokolliert, nicht gewettet. Später kann der We
 | Q7 | Bedingtes Logit auf Sieg ja/nein je Rennen, mit `log p_power` als festem Ausgangswert (wie `_clogit_offset`). Ausgabe: **Markt-Siegchance**, daraus die faire Quote mit Markt = 1 ÷ Markt-Siegchance. |
 | Q11 | Nur eine Fassung, mit Festkurs. Das Konto bleibt lesbar, auch wenn keine Festkurswetten mehr möglich sind. |
 | Q23 | Merkmale: Value-Faktor, `log Festkurs` (letzter bekannter aus der Karte), `log Toto-Quote 5 min`, Toto-Verlauf 60→30→15→5 min. Kein Festkurs-Verlauf. |
+| Q25 | Zusätzlich das Kennzeichen **`grosse_prise`** (siehe Modell 2). |
 | Q9 | Kein Anlernen mit Altdaten (`odds_final` als Ersatz). Trainiert wird nur auf echten Abfragen. |
 
 ### Modell 2: Endquote-Prognose
@@ -50,6 +51,7 @@ im **Schattenmodus**: Es wird protokolliert, nicht gewettet. Später kann der We
 |---|---|
 | Q8 | Ziel ist `log(Endquote ÷ Toto-Quote 5 min)`, die prognostizierte Endquote also Quote 5 min × exp(Prognose). Zuerst ein lineares Modell (Ridge), Boosting erst bei viel Daten. |
 | Q8 | Merkmale (Vorschlag): Log-Bewegungen 60→30, 30→15, 15→5 min; Marktanteil (1/Quote, je Rennen normiert) und Favoritenrang; Feldgröße, Pool-Umsatz; Uhrzeit, Bahnkategorie; Abstand Festkurs zu Toto zum Zeitpunkt 5 min; PMU-Tendenzfeld; Kennzeichen für fehlende Abfragen (Q24). |
+| Q25 | Merkmal **`grosse_prise`** (entschieden am 05.12.2026): 1, wenn PMU bei einer Abfrage bis einschließlich 5 min vor dem Start `grossePrise` für den Starter gemeldet hat, sonst 0. Quelle ist die Spalte `grosse_prise` der Toto-Datei (erfasst ab PR #296, vorher aus `rapport_roh`). Befund vom 04.12. (Pau, 8 Rennen): Bei allen 6 Pferden mit `grossePrise` lief die Quote danach wieder hoch, keines gewann. Eine Verkürzung durch einen einzelnen großen Einsatz ist eher Rauschen als spätes Geld. |
 
 ### Value und Schattenmodus
 
