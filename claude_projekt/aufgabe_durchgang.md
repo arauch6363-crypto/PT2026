@@ -151,8 +151,8 @@ Ablage in Drive fehlgeschlagen“ nennen.
 
 - `python3 -I /home/claude/pt2026/agent_wettstar/ausloesen.py KARTE /home/claude/rd/durchgang_JJJJMMTT_HHMM.json`
   (nur die Datei **dieses** Durchgangs, nie ältere – sonst würden Tipps doppelt gespielt).
-- Das Skript nimmt die NAP/BET dieses Durchgangs und startet den Wett-Agenten (Managed Agent, NAP 10 €, BET 5 €
-  Sieg FK). Ohne Tipps startet es nichts. Den API-Key liest es selbst aus `WETT_AGENT_API_KEY`: den Key nie
+- Das Skript nimmt die NAP/BET dieses Durchgangs samt MODELL-Tipps und startet den Wett-Agenten (Managed Agent,
+  Sieg FK; Einsatz BET/MODELL max(1/8 Kelly, 1 % der Startbank, 5 €), NAP max(1/8 Kelly, 2 % der Startbank, 10 €)). Ohne Tipps startet es nichts. Den API-Key liest es selbst aus `WETT_AGENT_API_KEY`: den Key nie
   ausgeben, nie in Dateien oder Ergebnisse schreiben, keine anderen Aufrufe damit machen.
 - Nur einmal aufrufen, auch bei einem Fehler nicht wiederholen (sonst könnten zwei Agenten dieselben Tipps spielen).
   Die Ausgabe (gestartet, session_id oder Fehler, weggelassene Tipps) ins Ergebnis übernehmen.
