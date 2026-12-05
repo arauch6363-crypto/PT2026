@@ -27,13 +27,23 @@ def test_name_karte_gegen_wettstar():
 
 
 def test_einsatz_achtel_kelly():
-    # Kelly = (p·fk − 1)/(fk − 1); 1/8 davon × Bank, auf volle Euro, nie unter dem Mindesteinsatz
-    assert bm.einsatz(5, 0.162, 8.5, 174.21) == 5        # Kelly 0,050 → 1,10 € < 5
-    assert bm.einsatz(10, 0.30, 6.0, 1000) == 20         # Kelly 0,16 → 20,0 €
-    assert bm.einsatz(5, 0.204, 12.0, 400) == 7          # Kelly 0,1316 → 6,58 → 7 €
-    assert bm.einsatz(5, 0.25, 5.0, 900) == 7            # Kelly 0,0625 → 7,03 → 7 €
-    assert bm.einsatz(5, 0.20, 5.5, 1000) == 5           # Kelly (1,1 − 1)/4,5 = 0,022 → 2,78 € < 5
-    assert bm.einsatz(5, None, 9.0, 1000) == 5           # ohne p nur Mindesteinsatz
+    # Grund = max(1/8 Kelly × Startbank, 1 % der Startbank, 5 €); Kelly = (p·fk − 1)/(fk − 1); auf volle Euro
+    assert bm.einsatz(5, 0.162, 8.5, 174.21) == 5        # Kelly 1,10 €, 1 % 1,74 € → 5 €
+    assert bm.einsatz(5, 0.204, 12.0, 400) == 7          # Kelly 6,58 € > 1 % 4 € → 7 €
+    assert bm.einsatz(5, 0.25, 5.0, 900) == 9            # Kelly 7,03 € < 1 % 9 € → 9 €
+    assert bm.einsatz(5, 0.20, 5.5, 1000) == 10          # Kelly 2,78 € < 1 % 10 € → 10 €
+    assert bm.einsatz(5, None, 9.0, 300) == 5            # ohne p: max(1 % = 3 €, 5 €)
+
+
+def test_einsatz_nap_doppelt():
+    # NAP (Mindesteinsatz 10) = max(1/8 Kelly × Startbank, 2 % der Startbank, 10 €); Kelly nicht verdoppelt
+    assert bm.einsatz(10, 0.162, 8.5, 174.21) == 10      # Kelly 1,10 €, 2 % 3,48 € → 10 €
+    assert bm.einsatz(10, 0.30, 6.0, 1000) == 20         # Kelly 20 € = 2 % 20 € → 20 €
+    assert bm.einsatz(10, 0.30, 6.0, 2000) == 40         # Kelly 40 € = 2 % 40 € → 40 €
+    assert bm.einsatz(10, 0.204, 12.0, 400) == 10        # Kelly 6,58 €, 2 % 8 € → 10 €
+    assert bm.einsatz(10, 0.204, 12.0, 1000) == 20       # Kelly 16,45 € < 2 % 20 € → 20 €
+    assert bm.einsatz(10, 0.25, 5.0, 2000) == 40         # Kelly 15,63 € < 2 % 40 € → 40 €
+    assert bm.einsatz(10, 0.40, 6.0, 1000) == 35         # Kelly 0,28 → 35 € > 2 % 20 € → 35 €
 
 
 def _lauf(guthaben, stakes, gelesen=None):

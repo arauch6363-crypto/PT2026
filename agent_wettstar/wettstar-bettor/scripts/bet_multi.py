@@ -11,7 +11,10 @@ from difflib import SequenceMatcher
 
 BASE = "https://www.wettstar-pferdewetten.de"
 OUT = "/tmp/ws"
-KELLY_TEIL = 1 / 8 # Einsatz = max(stake, gerundet(1/8 × Kelly × Startbank)) auf volle Euro
+KELLY_TEIL = 1 / 8 # Einsatz = max(1/8 Kelly × Startbank, 1 % der Startbank, 5 €); NAP max(1/8 Kelly, 2 %, 10 €)
+BANK_TEIL = 0.01   # 1 % der Startbank
+GRUND_MIN = 5      # Mindesteinsatz in €
+NAP_FAKTOR = 2     # NAP (stake 10 in bets.json): Bank-Anteil und Mindesteinsatz doppelt, Kelly-Teil nicht
 KLICK_TIMEOUT_MS = 15000  # hängender Klick (z. B. Overlay) bricht nach 15 s ab, dann zweiter Versuch
 GUTHABEN_LESEN = 3  # Versuche, das Guthaben im Seitenkopf zu lesen (Kopf lädt nach neuem Login manchmal verzögert)
 VERSUCHE = 2       # je Pferd; ein neuer Versuch nur bei Fehlern VOR dem Bestätigen (dann gibt es noch keine Wette)
@@ -49,12 +52,14 @@ def name_passt(nr, name, zeile):
 
 
 def einsatz(basis: float, p, fk: float, bank: float) -> int:
-    """max(Mindesteinsatz, 1/8 Kelly der Startbank), auf volle Euro gerundet (halbe aufwärts)."""
-    basis = int(round(basis))
-    if not p or fk <= 1:
-        return basis
-    kelly = (float(p) * fk - 1) / (fk - 1)
-    return max(basis, int(bank * kelly * KELLY_TEIL + 0.5))
+    """BET/MODELL (basis 5): max(1/8 Kelly × Startbank, 1 % der Startbank, 5 €);
+    NAP (basis 10): max(1/8 Kelly × Startbank, 2 % der Startbank, 10 €). Auf volle Euro gerundet (halbe aufwärts).
+    Ohne p entfällt der Kelly-Teil."""
+    faktor = NAP_FAKTOR if float(basis) >= NAP_FAKTOR * GRUND_MIN else 1
+    teile = [faktor * GRUND_MIN, faktor * bank * BANK_TEIL]
+    if p and fk > 1:
+        teile.append(bank * (float(p) * fk - 1) / (fk - 1) * KELLY_TEIL)
+    return int(max(teile) + 0.5)
 
 
 def kosten(stake): return round(float(stake) * (1 + STEUER), 2)
