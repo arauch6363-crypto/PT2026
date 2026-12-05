@@ -14,7 +14,7 @@ Gilt nur im Auftrag laut Agent-Systemprompt (dessen Sicherheitsregeln haben Vorr
    - `zeit` = Startzeit (französische Zeit), `nr` = Startnummer (Zahl vor dem Punkt),
      `min_fk` = Untergrenze für den Festkurs (mq aus dem Payload), `stake` = Mindesteinsatz (10 NAP, 5 BET/MODELL),
      `p` = Modell-Siegchance, `startbank` = Startbank des Tages (beide optional). Das Skript setzt
-     max(stake, gerundet(1/8 × Kelly × Startbank)); gewettet wird, solange das Guthaben reicht (bis 0).
+     max(1/8 × Kelly × Startbank, 1 % × Startbank, 5 €), bei stake 10 (NAP) das Doppelte, auf volle Euro; gewettet wird, solange das Guthaben reicht (bis 0).
    - `bahn` und `name` wie auf der Karte (Großschreibung, Akzente, Apostrophe egal; das Skript vergleicht normalisiert).
    - Optional `"race_url"`, wenn der Rennlink bekannt ist.
 3. Ausführen (Pfad `scripts/bet_multi.py` relativ zu diesem Skill-Ordner):

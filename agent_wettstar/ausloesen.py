@@ -5,7 +5,7 @@ Aufruf am Ende der Aufgabe „Racecard-Durchgang“ (Schritt 8 in claude_projekt
 
 - Tipps = Kandidaten mit Urteil „wette“ (NAP, 10 €) oder „klein“ (BET, 5 €) aus DURCHGANG.json – nur die Datei
   dieses Durchgangs übergeben, damit kein Tipp zweimal gespielt wird. Bahn, Zeit und RxCy kommen aus der Karte.
-- Dazu MODELL-Tipps (Mindesteinsatz 5 €, sonst 1/8 Kelly der Startbank wie BET): in jedem Rennen dieses Durchgangs
+- Dazu MODELL-Tipps (Einsatz wie BET: max(1/8 Kelly, 1 % der Startbank, 5 €)): in jedem Rennen dieses Durchgangs
   passend sind Pferde mit Modell-Rang ≤ MODELL_RANG_MAX (nach der Siegchance power.sieg, Gleichstand zählt),
   Value-Faktor (power.wert) ≥ MODELL_FAKTOR_MIN, Value (Festkurs × power.sieg − 1) ≥ 0 und Festkurs. Gewettet wird
   jedes passende mit Modell-Rang ≤ MODELL_RANG_IMMER, ein passendes mit höherem Rang (Rang 3) nur, wenn es unter allen
