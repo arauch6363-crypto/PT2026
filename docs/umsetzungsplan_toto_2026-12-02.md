@@ -4,7 +4,7 @@ Ergebnis einer Befragungsrunde (grilling) am 02.12.2026; vom Nutzer Punkt für P
 dokumentiert nur. Umgesetzt wird erst nach Freigabe.
 
 **Stand 06.12.2026:** Arbeitspaket 1 (Erfassung) ist umgesetzt. Ergänzt um das Aufsetzen auf der Wettregel
-(Q26–Q30). Diese Punkte sind Vorschläge und noch vom Nutzer abzustimmen.
+(Q26–Q30), vom Nutzer am 06.12.2026 freigegeben.
 
 ## Ziel
 
@@ -76,13 +76,13 @@ Toto-Endquote gespielt, und auf ihr aufsetzen (siehe „Aufsetzen auf der Wettre
 | Q15 | Aufruf 5 min vor dem Start. Ablage in `<BASE>/toto/schatten/schatten_JJJJMMTT.csv`, eine Zeile je Starter mit allen Inputs, Markt-Siegchance, prognostizierter Endquote, Toto-Value, Kandidat ja/nein und Modellversion. Der Ergebnis-Abruf am nächsten Morgen ergänzt Endquote und Sieg ja/nein. |
 | Q17 | Keine Push-Meldung bei Toto-Kandidaten, solange der Schattenmodus läuft (Empfehlung übernommen, Antwort offen gelassen). |
 
-### Aufsetzen auf der Wettregel (Vorschlag vom 06.12.2026, noch abzustimmen)
+### Aufsetzen auf der Wettregel (entschieden am 06.12.2026)
 
 Grundidee: **Die Regel wählt aus, das Toto-Modell siebt aus.** Die Regel ist dabei austauschbar. Sie wird nicht
 fest in die Schattendatei geschrieben, sondern erst bei der Auswertung angewendet. So lässt sich jede Regel, auch
 eine später geänderte, rückwirkend über alle Schattentage prüfen, ohne neue Daten und ohne neues Training.
 
-| # | Vorschlag |
+| # | Entscheidung |
 |---|---|
 | Q26 | **Regel = Filter des Value-Dashboards.** Als Wettregel gilt eine Filtereinstellung des Value-Dashboards (dieselbe Funktion `auswahl()` wie bei den Value-Wetten: Value-Faktor, Value, Modell-Rang, Festkurs-Spanne, Festkurs ↔ Toto, eins je Rennen …). Eine Regeländerung ist damit nur eine andere Einstellung, kein Code. |
 | Q27 | **Schattendatei ohne festes Regel-Kennzeichen (ergänzt Q15).** Die Schattendatei enthält je Starter `race_id` und Startnummer, sodass jede Zeile mit der Dashboard-Zeile desselben Starters verknüpft werden kann. Darüber stehen alle Karten-Werte zur Verfügung, die eine Regel braucht (`vf`, `wert`, `mrang`, `fk_sieg`, `fkt_z` …). Neue Filter des Dashboards wirken damit automatisch auch im Schattenmodus. |
