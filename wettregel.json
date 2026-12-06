@@ -1,0 +1,34 @@
+{
+  "beschreibung": "Gültige Einstellung (Wettregel + Toto-Schwellen) mit Datum, siehe docs/umsetzungsplan_toto_2026-12-02.md Q33a, Q35-Q37. Neuer Eintrag statt Änderung; ehrlich bewertet wird nur ab 'ab' des jüngsten Eintrags. 'filter' hat dieselben Felder wie VORGABE in value_dashboard_template.html.",
+  "eintraege": [
+    {
+      "ab": "2026-12-07",
+      "grund": "Erste Festlegung: Modell-Regel der Karte und des Wett-Agenten (seit 04.12.2026), Schwellen B und C laut Plan.",
+      "filter": {
+        "st": "kelly8",
+        "wa": "sieg",
+        "chance": "karte",
+        "minw": "0",
+        "mk": "0",
+        "jv": "0",
+        "ejr": "",
+        "mr": "3",
+        "rk": true,
+        "fkv": "1",
+        "fkb": "50",
+        "fkrv": "0",
+        "fkrb": "1",
+        "mrrv": "0",
+        "mrrb": "1",
+        "fkt": "11111",
+        "vf": "1.05",
+        "tk": false,
+        "tw": false
+      },
+      "schwellen": {
+        "toto_value_b": 0.0,
+        "toto_kandidat": 0.10
+      }
+    }
+  ]
+}

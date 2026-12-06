@@ -127,12 +127,16 @@ Markt-Siegchance × Endquote-Prognose − 1, der erwartete Gewinn je 1 € Einsa
 _Avoid_: Value ohne Zusatz (das ist der Festkurs-Value)
 
 **Toto-Kandidat**:
-Ein Starter mit Toto-Value von mindestens +10 %.
+Ein Starter mit Toto-Value von mindestens der Schwelle in `wettregel.json` (anfangs +10 %).
 _Avoid_: Kandidat ohne Zusatz (das ist der Festkurs-Kandidat), Toto-Tipp
 
 **Schattenmodus**:
 Der Betrieb, in dem Toto-Value und Toto-Kandidaten 5 min vor dem Start nur protokolliert, aber nicht gewettet werden.
 _Avoid_: Testbetrieb, Trockenlauf, Papierwette
+
+**Wettregel**:
+Die gültige Filtereinstellung des Value-Dashboards, nach der Value-Wetten gewählt werden. Sie steht zusammen mit den Toto-Schwellen mit Datum in `wettregel.json`; ehrlich bewertet wird nur ab diesem Datum.
+_Avoid_: Strategie ohne Zusatz, Regel des Wett-Agenten (der Agent folgt ihr nur)
 
 **Platzhalter**:
 Die Vergleichsbasis für die Toto-Modelle, solange keins trainiert ist: Markt-Siegchance = Modell-Siegchance, Endquote-Prognose = Toto-Quote 5 min.
