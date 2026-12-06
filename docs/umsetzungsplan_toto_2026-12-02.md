@@ -7,7 +7,8 @@ dokumentiert nur. Umgesetzt wird erst nach Freigabe.
 (Q26–Q30), den Quotenfall außerhalb der Regel (Q31–Q32, Q34) sowie das Erfolgskriterium und die gültige
 Einstellung in `wettregel.json` (Q33a–Q33c, Q35–Q37), alles vom Nutzer am 06.12.2026 entschieden. Arbeitspaket 2
 (Schattenmodus mit Platzhaltern) ist ebenfalls am 06.12.2026 umgesetzt (`toto_schatten.py`), dabei hat der Nutzer
-den Entscheidungszeitpunkt auf 2 min vor dem Start gelegt und das Nachtragen der Ergebnisse gestrichen (Q38–Q39).
+den Entscheidungszeitpunkt auf 2 min vor dem Start gelegt und das Nachtragen der Ergebnisse gestrichen (Q38–Q39);
+danach die Merkmale ergänzt (Q40–Q41).
 Nächster Schritt ist Arbeitspaket 3.
 
 ## Ziel
@@ -66,17 +67,19 @@ Toto-Endquote gespielt, und auf ihr aufsetzen (siehe „Aufsetzen auf der Wettre
 |---|---|
 | Q7 | Bedingtes Logit auf Sieg ja/nein je Rennen, mit `log p_power` als festem Ausgangswert (wie `_clogit_offset`). Ausgabe: **Markt-Siegchance**, daraus die faire Quote mit Markt = 1 ÷ Markt-Siegchance. |
 | Q11 | Nur eine Fassung, mit Festkurs. Das Konto bleibt lesbar, auch wenn keine Festkurswetten mehr möglich sind. |
-| Q23 | Merkmale: Value-Faktor, `log Festkurs` (letzter bekannter aus der Karte), `log Toto-Quote 2 min`, Toto-Verlauf 60→30→15→5→2 min (Q38). Kein Festkurs-Verlauf. |
+| Q23 | Merkmale: Value-Faktor, `log Festkurs` (letzter bekannter aus der Karte), `log Toto-Quote 2 min`, Toto-Verlauf 60→30→15→5→2 min (Q38), dazu PMU-Tendenz (Q40). Kein Festkurs-Verlauf. |
 | Q25 | Zusätzlich das Kennzeichen **`grosse_prise`** (siehe Modell 2). |
 | Q9 | Kein Anlernen mit Altdaten (`odds_final` als Ersatz). Trainiert wird nur auf echten Abfragen. |
+| Q40 | **PMU-Tendenz auch in Modell 1** (entschieden am 06.12.2026, ergänzt Q23): `tendenz_2`, die Änderung der Quote zum vorigen PMU-Stand bei der 2-min-Abfrage. Sie ähnelt der Bewegung 5→2 min, kann aber mehr sagen, falls PMU feiner rechnet als unsere Abfragen; ob sie bleibt, entscheidet die zeitliche Kreuzvalidierung (Q20). Bewusst **nicht** in Modell 1: Feldgröße und Uhrzeit (im bedingten Logit je Rennen für alle Starter gleich, kürzen sich heraus), Marktanteil (innerhalb eines Rennens nur 1 ÷ Toto 2 min mal einer Konstanten, also schon über `log Toto-Quote 2 min` drin) und Favoritenrang (grobe Fassung derselben Reihenfolge). |
 
 ### Modell 2: Endquote-Prognose
 
 | # | Entscheidung |
 |---|---|
 | Q8 | Ziel ist `log(Endquote ÷ Toto-Quote 2 min)`, die prognostizierte Endquote also Quote 2 min × exp(Prognose) (Q38). Zuerst ein lineares Modell (Ridge), Boosting erst bei viel Daten. |
-| Q8 | Merkmale (Vorschlag): Log-Bewegungen 60→30, 30→15, 15→5, 5→2 min (Q38); Marktanteil (1/Quote, je Rennen normiert) und Favoritenrang; Feldgröße, Pool-Umsatz (liefert PMU nicht, entfällt); Uhrzeit (~~Bahnkategorie~~ gestrichen am 06.12.2026, nicht benötigt); Abstand Festkurs zu Toto zum Zeitpunkt 2 min; PMU-Tendenzfeld; Kennzeichen für fehlende Abfragen (Q24). |
+| Q8 | Merkmale (Vorschlag): Log-Bewegungen 60→30, 30→15, 15→5, 5→2 min (Q38); Marktanteil (1/Quote, je Rennen normiert) und Favoritenrang; Feldgröße, Pool-Umsatz (liefert PMU nicht, entfällt); Uhrzeit (~~Bahnkategorie~~ gestrichen am 06.12.2026, nicht benötigt); Abstand Festkurs zu Toto zum Zeitpunkt 2 min; `log Toto-Quote 2 min` (Q41); PMU-Tendenzfeld; Kennzeichen für fehlende Abfragen (Q24). |
 | Q25 | Merkmal **`grosse_prise`** (entschieden am 05.12.2026): 1, wenn PMU bei einer Abfrage bis einschließlich 2 min vor dem Start (Q38) `grossePrise` für den Starter gemeldet hat, sonst 0. Quelle ist die Spalte `grosse_prise` der Toto-Datei (erfasst ab PR #296, vorher aus `rapport_roh`). Befund vom 04.12. (Pau, 8 Rennen): Bei allen 6 Pferden mit `grossePrise` lief die Quote danach wieder hoch, keines gewann. Eine Verkürzung durch einen einzelnen großen Einsatz ist eher Rauschen als spätes Geld. |
+| Q41 | **`log Toto-Quote 2 min` auch in Modell 2** (entschieden am 06.12.2026, ergänzt Q8). Modell 2 ist eine Regression über alle Starter, nicht je Rennen; dort zählt die Höhe der Quote (Favoriten und Außenseiter bewegen sich am Schluss unterschiedlich). Bisher kam sie nur indirekt über Marktanteil und Favoritenrang hinein. Der Festkurs bleibt **kein** eigenes Merkmal: Mit dem Abstand Festkurs zu Toto (log Festkurs − log Toto 2 min) und `log Toto-Quote 2 min` steckt er schon vollständig drin. |
 
 ### Value und Schattenmodus
 
