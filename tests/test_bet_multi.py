@@ -15,6 +15,8 @@ def test_bahn_karte_gegen_wettstar():
     assert bm.bahn_passt("Deauville", "Deauville")
     assert not bm.bahn_passt("MARSEILLE BORELY", "Marseille-Vivaux")
     assert not bm.bahn_passt("CHANTILLY", "Deauville")
+    assert bm.bahn_passt("MARSEILLE PONT DE VIVAUX", "Pont De Vivaux\nFK 16:42")   # Stadt fehlt bei Wettstar
+    assert not bm.bahn_passt("MARSEILLE PONT DE VIVAUX", "Marseille-Borély")
 
 
 def test_name_karte_gegen_wettstar():
