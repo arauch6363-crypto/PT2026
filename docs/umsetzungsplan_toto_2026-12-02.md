@@ -75,7 +75,7 @@ Toto-Endquote gespielt, und auf ihr aufsetzen (siehe „Aufsetzen auf der Wettre
 | # | Entscheidung |
 |---|---|
 | Q8 | Ziel ist `log(Endquote ÷ Toto-Quote 2 min)`, die prognostizierte Endquote also Quote 2 min × exp(Prognose) (Q38). Zuerst ein lineares Modell (Ridge), Boosting erst bei viel Daten. |
-| Q8 | Merkmale (Vorschlag): Log-Bewegungen 60→30, 30→15, 15→5, 5→2 min (Q38); Marktanteil (1/Quote, je Rennen normiert) und Favoritenrang; Feldgröße, Pool-Umsatz (liefert PMU nicht, entfällt); Uhrzeit, Bahnkategorie; Abstand Festkurs zu Toto zum Zeitpunkt 2 min; PMU-Tendenzfeld; Kennzeichen für fehlende Abfragen (Q24). |
+| Q8 | Merkmale (Vorschlag): Log-Bewegungen 60→30, 30→15, 15→5, 5→2 min (Q38); Marktanteil (1/Quote, je Rennen normiert) und Favoritenrang; Feldgröße, Pool-Umsatz (liefert PMU nicht, entfällt); Uhrzeit (~~Bahnkategorie~~ gestrichen am 06.12.2026, nicht benötigt); Abstand Festkurs zu Toto zum Zeitpunkt 2 min; PMU-Tendenzfeld; Kennzeichen für fehlende Abfragen (Q24). |
 | Q25 | Merkmal **`grosse_prise`** (entschieden am 05.12.2026): 1, wenn PMU bei einer Abfrage bis einschließlich 2 min vor dem Start (Q38) `grossePrise` für den Starter gemeldet hat, sonst 0. Quelle ist die Spalte `grosse_prise` der Toto-Datei (erfasst ab PR #296, vorher aus `rapport_roh`). Befund vom 04.12. (Pau, 8 Rennen): Bei allen 6 Pferden mit `grossePrise` lief die Quote danach wieder hoch, keines gewann. Eine Verkürzung durch einen einzelnen großen Einsatz ist eher Rauschen als spätes Geld. |
 
 ### Value und Schattenmodus
