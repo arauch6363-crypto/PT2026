@@ -3,12 +3,18 @@
 Ergebnis einer Befragungsrunde (grilling) am 02.12.2026; vom Nutzer Punkt für Punkt entschieden. Dieser Plan
 dokumentiert nur. Umgesetzt wird erst nach Freigabe.
 
+**Stand 06.12.2026:** Arbeitspaket 1 (Erfassung) ist umgesetzt. Ergänzt um das Aufsetzen auf der Wettregel
+(Q26–Q30). Diese Punkte sind Vorschläge und noch vom Nutzer abzustimmen.
+
 ## Ziel
 
 Ein Modell, das ohne Festkurswetten Value findet. Hintergrund: Der Buchmacher wird wegen zu hoher Gewinne
 irgendwann keine Festkurswetten mehr annehmen. Das Konto bleibt aber lesbar, Festkurse stehen also weiter als
 Information zur Verfügung. Gewettet würde dann im PMU-Toto. Bis sich die Strategie bewährt hat, läuft alles nur
 im **Schattenmodus**: Es wird protokolliert, nicht gewettet. Später kann der Wett-Agent die Value-Wetten platzieren.
+
+Das Toto-Modell soll mindestens so profitabel sein wie die jeweils gültige **Wettregel** des Value-Dashboards, zur
+Toto-Endquote gespielt, und auf ihr aufsetzen (siehe „Aufsetzen auf der Wettregel“). Die Regel kann sich ändern.
 
 ## Befunde, auf denen der Plan beruht
 
@@ -20,6 +26,13 @@ im **Schattenmodus**: Es wird protokolliert, nicht gewettet. Später kann der We
 - **Vorarbeit:** `value_bets.modell_toto` rechnet schon `log(Endquote) ~ log(Festkurs) + log(p_power)`.
 - **Power-Modell:** bedingtes Logit auf Sieg ja/nein (`_clogit_offset` in `power_modell.py`). Modell 1 übernimmt
   diesen Aufbau.
+- **Wettregel zum Toto (Value-Dashboard vom 06.12.2026, Renntage 18.10.–05.12.):** Beispielregel Value-Faktor ≥ 1,05,
+  Value > 0, Modell-Rang ≤ 3, je 1 Einheit: 450 Wetten, 104 Sieger. Rendite zum Festkurs (mit 5 % Steuer) +53 %, zur
+  Toto-Endquote (ohne Steuer) +24 % ± 13 % (t ≈ 1,9). Der Festkurs liegt bei diesen Picks im Schnitt 16,5 % über
+  der Toto-Endquote (bei Toto < 4: 41 %). Toto-Quote 4–8: +40 %, über 15: −23 %. Die Wochen schwanken stark
+  (KW44 −11 %, KW49 +94 %), gut die Hälfte des Toto-Gewinns stammt aus KW43 und KW49. Die Regel wurde an diesen
+  Daten gefunden, die Zahlen sind eher eine Obergrenze. Das Dashboard rechnet die Auswahl schon heute auch zur
+  Toto-Endquote (`totoErgebnis` in `value_dashboard_template.html`).
 
 ## Entscheidungen des Nutzers
 
@@ -63,6 +76,20 @@ im **Schattenmodus**: Es wird protokolliert, nicht gewettet. Später kann der We
 | Q15 | Aufruf 5 min vor dem Start. Ablage in `<BASE>/toto/schatten/schatten_JJJJMMTT.csv`, eine Zeile je Starter mit allen Inputs, Markt-Siegchance, prognostizierter Endquote, Toto-Value, Kandidat ja/nein und Modellversion. Der Ergebnis-Abruf am nächsten Morgen ergänzt Endquote und Sieg ja/nein. |
 | Q17 | Keine Push-Meldung bei Toto-Kandidaten, solange der Schattenmodus läuft (Empfehlung übernommen, Antwort offen gelassen). |
 
+### Aufsetzen auf der Wettregel (Vorschlag vom 06.12.2026, noch abzustimmen)
+
+Grundidee: **Die Regel wählt aus, das Toto-Modell siebt aus.** Die Regel ist dabei austauschbar. Sie wird nicht
+fest in die Schattendatei geschrieben, sondern erst bei der Auswertung angewendet. So lässt sich jede Regel, auch
+eine später geänderte, rückwirkend über alle Schattentage prüfen, ohne neue Daten und ohne neues Training.
+
+| # | Vorschlag |
+|---|---|
+| Q26 | **Regel = Filter des Value-Dashboards.** Als Wettregel gilt eine Filtereinstellung des Value-Dashboards (dieselbe Funktion `auswahl()` wie bei den Value-Wetten: Value-Faktor, Value, Modell-Rang, Festkurs-Spanne, Festkurs ↔ Toto, eins je Rennen …). Eine Regeländerung ist damit nur eine andere Einstellung, kein Code. |
+| Q27 | **Schattendatei ohne festes Regel-Kennzeichen (ergänzt Q15).** Die Schattendatei enthält je Starter `race_id` und Startnummer, sodass jede Zeile mit der Dashboard-Zeile desselben Starters verknüpft werden kann. Darüber stehen alle Karten-Werte zur Verfügung, die eine Regel braucht (`vf`, `wert`, `mrang`, `fk_sieg`, `fkt_z` …). Neue Filter des Dashboards wirken damit automatisch auch im Schattenmodus. |
+| Q28 | **Drei Strategien im Abschnitt Toto-Schattenmodus (ergänzt Q16)**, je 1 Einheit zur echten Endquote, für die im Dashboard eingestellte Regel: **A** Regel allein (Messlatte); **B** Regel-Picks mit Toto-Value ≥ 0 (das Modell siebt aus); **C** alle Toto-Kandidaten (Q12). A geht rückwirkend ab dem 18.10., B und C ab dem ersten Tag mit Toto-Erfassung. Verglichen wird immer über dieselben Tage. Die Schwelle für B ist einstellbar, damit sie wie die Regel selbst angepasst werden kann. |
+| Q29 | **Modelle bleiben regelunabhängig.** Beide Modelle werden auf allen Startern trainiert (Q7, Q8), nicht nur auf Regel-Picks. Eine Regeländerung braucht daher kein neues Training. Das Value-Dashboard kann zusätzlich zeigen, wie gut Modell 2 auf den Picks der eingestellten Regel trifft. |
+| Q30 | **Gültige Regel mit Datum festhalten, Erfolgskriterium.** Die jeweils gültige Regel wird mit Datum protokolliert (wie die Modelländerungen unter „aenderungen“ im Dashboard). Bewertet wird ehrlich nur ab dem Tag, an dem eine Regel festgelegt wurde; eine Regel, die an den Schattendaten selbst gefunden wurde, erscheint rückwirkend zu gut. Das Toto-Modell gilt erst als bewährt, wenn B oder C über denselben Zeitraum nach Festlegung mehr Gewinn bringen als A. Bis dahin wäre A die Strategie, mit der gewettet würde. |
+
 ### Training
 
 | # | Entscheidung |
@@ -90,20 +117,25 @@ Q19 wurde offen gelassen. Die Empfehlung gilt, bis der Nutzer etwas anderes sagt
 - **Endquote-Prognose**: die Ausgabe von Modell 2
 - **Toto-Value**: Markt-Siegchance × Endquote-Prognose − 1. _Avoid_: Value ohne Zusatz
 - **Toto-Kandidat**: ein Starter mit Toto-Value von mindestens +10 %
+- **Wettregel**: die jeweils gültige Filtereinstellung des Value-Dashboards, nach der Value-Wetten gewählt werden.
+  Sie ist austauschbar und wird mit Datum festgehalten. _Avoid_: Strategie ohne Zusatz
 
 ## Arbeitspakete (Reihenfolge)
 
-1. **Erfassung** (Vorrang, weil jeder Tag ohne Erfassung Daten kostet): `toto.py` mit der Abfrage je Rennen
+1. **Erfassung** (**umgesetzt**; Vorrang, weil jeder Tag ohne Erfassung Daten kostet): `toto.py` mit der Abfrage je Rennen
    (PMU `participants`) und dem Anhängen an `toto_JJJJMMTT.csv`. Den Zeitplan berechnet eine reine Funktion aus
    den Startzeiten und der Uhrzeit, damit er testbar bleibt. Einbau in `tagesablauf.morgen` (Schleife bis zum
    letzten Rennen, Pause-Logik angepasst). Tests mit gefälschter Uhr und gefälschter PMU-Antwort.
 2. **Schattenmodus mit Platzhaltern**: Merkmalsbau aus dem Quotenverlauf, Aufruf bei der 5-min-Abfrage,
-   `schatten_JJJJMMTT.csv`. Ergänzung von Endquote und Sieg in `tagesablauf.ergebnisse_holen`.
+   `schatten_JJJJMMTT.csv`. Ergänzung von Endquote und Sieg in `tagesablauf.ergebnisse_holen`. Die Schattenzeilen
+   müssen über `race_id` und Startnummer mit den Dashboard-Zeilen verknüpfbar sein (Q27).
 3. **Training**: `toto_modell.py` (Modell 1 als bedingtes Logit mit Offset, Modell 2 als Ridge, zeitliche
    Kreuzvalidierung für die Strafe, Versionen einfrieren). Montagslauf in `tagesablauf.morgen`, erster Lauf nach
    7 Tagen Daten.
 4. **Dashboard**: Trainingsteil sowie der Abschnitt Toto-Schattenmodus in `value_bets.py` und
-   `value_dashboard_template.html`.
+   `value_dashboard_template.html`. Der Abschnitt nutzt den eingestellten Filter (`auswahl()`) als Wettregel und
+   zeigt die Strategien A, B und C (Q28), dazu die gültige Regel mit Datum (Q30). Strategie A lässt sich vorziehen,
+   weil sie nur vorhandene Daten braucht.
 
 Danach die Begriffe ins Glossar und gegebenenfalls ein ADR zum Schattenmodus.
 
@@ -157,5 +189,8 @@ Arbeitspaket weiter. Bei Problemen wird `PT2026_TOTO=0` gesetzt.
 ## Offene Punkte für später
 
 - Schwelle für den Toto-Kandidaten (+10 %) aus den Schattendaten neu wählen.
+- Schwelle für Strategie B (Toto-Value ≥ 0) aus den Schattendaten wählen (Q28).
+- Wo die gültige Wettregel abgelegt wird (Datei im Repo oder in `<BASE>`), damit Dashboard und später der
+  Wett-Agent dieselbe Regel lesen (Q30).
 - Einfluss des eigenen Einsatzes, falls doch kleine Pools gespielt werden (Q13).
 - Wechsel von Ridge zu Boosting bei Modell 2, sobald genug Daten da sind.
