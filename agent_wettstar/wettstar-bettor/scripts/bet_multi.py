@@ -242,6 +242,7 @@ def main():
                     if "Sieg FK" not in t: errs.append("Wettart != Sieg FK")
                     m = re.search(r"Festkurs:? ?(\d+,\d+)", t)
                     if not m or num(m.group(1)) < min_fk: errs.append("Festkurs im Dialog zu niedrig")
+                    fk_dialog = num(m.group(1)) if m else None
                     m = re.search(r"Grundeinsatz:? ?(\d+,\d{2})", t)
                     if not m or abs(num(m.group(1)) - stake) > 0.001: errs.append("Grundeinsatz falsch")
                     m = re.search(r"Wettanzahl:? ?(\d+)", t)
@@ -251,6 +252,14 @@ def main():
                     pg.screenshot(path=f"{OUT}/{tag}_dialog.png")
                     if not LIVE:
                         kasse.abbuchen(stake); print(f"DRY-RUN: nicht bestätigt (Rest gerechnet {kasse.rest:.2f})"); break
+                    # Kurs kann sich zwischen Klick und Dialog ändern; der Wettschein behält den alten Kurs, Wettstar
+                    # nimmt die Wette dann nicht normal an (Status „Quote geändert“, 06.12.2026). Darum direkt vor dem
+                    # Bestätigen den Kurs der Zeile mit dem Dialog vergleichen; bei Abweichung abbrechen und neu versuchen.
+                    fk_jetzt = num(norm(row.locator(".c-runner-odd--type-fix .c-runner-odd__value").first.inner_text()))
+                    if fk_dialog is not None and abs(fk_jetzt - fk_dialog) > 0.001:
+                        try: dlg.get_by_role("button", name="Abbrechen", exact=True).click(timeout=3000)
+                        except Exception: pass
+                        raise RuntimeError(f"Kurs geändert: Dialog {fk_dialog}, Seite jetzt {fk_jetzt} (nicht bestätigt)")
                     bestaetigt = True
                     dlg.get_by_role("button", name=re.compile("Wettabgabe bestätigen")).click()
                     try: pg.get_by_text("Vielen Dank für Ihre Wette").first.wait_for(timeout=20000)
