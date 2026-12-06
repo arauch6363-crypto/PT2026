@@ -101,7 +101,7 @@ def abfrage(base, tag: date, race_id: str, reunion: int, course: int, minuten: i
     return len(zeilen)
 
 
-SCHATTEN_MIN = 5                 # nach dieser Abfrage läuft der Schattenmodus (Q15)
+SCHATTEN_MIN = 2                 # nach dieser Abfrage läuft der Schattenmodus (Q15, geändert 06.12.2026)
 NACHLAUF_MIN = 5                 # Erfassung bleibt bis so viele Minuten nach dem letzten Start (Startverschiebungen)
 
 
@@ -138,7 +138,7 @@ class PMUQuelle:
 class Erfassung:
     """Toto-Abfragen eines Tages. rennen_setzen() übergibt die zu erfassenden Rennen der Karte, naechste() sagt, wann
     die nächste Abfrage fällig ist, schritt() führt die fälligen aus (Startzeiten vorher neu von PMU). Fehler werden
-    protokolliert und halten nichts auf. karte: liefert die aktuellen Kartendaten; dann folgt auf jede 5-min-Abfrage der
+    protokolliert und halten nichts auf. karte: liefert die aktuellen Kartendaten; dann folgt auf jede 2-min-Abfrage der
     Schattenmodus (toto_schatten.rennen_schatten)."""
     def __init__(self, base, tag: date, quelle=None, log=print, karte=None):
         self.base, self.tag, self.log, self.karte = Path(base), tag, log, karte

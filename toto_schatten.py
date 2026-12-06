@@ -11,8 +11,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-VERLAUF = (60, 30, 15, 5)        # Abfragen, die in die Merkmale eingehen (2 min nur für die Auswertung)
-FALL = (1.25, 1.6)               # Quotenfall-Kennzeichen: Festkurs der Karte ÷ Toto 5 min darüber (Q32)
+VERLAUF = (60, 30, 15, 5, 2)     # Abfragen, die in die Merkmale eingehen; die letzte ist der Entscheidungszeitpunkt
+LETZTE = VERLAUF[-1]             # Schattenmodus nach dieser Abfrage, Bezugsquote der Merkmale (geändert 06.12.2026)
+FALL = (1.25, 1.6)               # Quotenfall-Kennzeichen: Festkurs der Karte ÷ Toto 2 min darüber (Q32)
 
 
 def _zahl(x) -> float | None:
@@ -28,10 +29,10 @@ def merkmale(verlauf: pd.DataFrame, rennen: dict) -> pd.DataFrame:
     rennen: Rennen der Karte (race_id, runners mit no, power, fk)."""
     v = verlauf[verlauf["race_id"].astype(str) == str(rennen["race_id"])]
     quote = {(int(n), int(m)): _zahl(q) for n, m, q in zip(v["saddle_no"], v["minuten_soll"], v["toto_quote"])}
-    bis5 = v[v["minuten_soll"].astype(int) >= min(VERLAUF)]
-    gp = {int(n) for n, g in zip(bis5["saddle_no"], bis5["grosse_prise"]) if str(g).strip().lower() in ("true", "1")}
+    bis = v[v["minuten_soll"].astype(int) >= LETZTE]
+    gp = {int(n) for n, g in zip(bis["saddle_no"], bis["grosse_prise"]) if str(g).strip().lower() in ("true", "1")}
     tendenz = {int(n): _zahl(t) for n, m, t in zip(v["saddle_no"], v["minuten_soll"], v["tendenz"])
-               if int(m) == min(VERLAUF)}
+               if int(m) == LETZTE}
     letzter = v.sort_values("minuten_soll", ascending=False).groupby("saddle_no")["statut"].last()
     abgemeldet = {int(n) for n, st in letzter.items() if str(st) != "PARTANT"}
     starter = [r for r in rennen.get("runners") or [] if not r.get("nr") and int(r["no"]) not in abgemeldet]
@@ -44,19 +45,19 @@ def merkmale(verlauf: pd.DataFrame, rennen: dict) -> pd.DataFrame:
         z = {"race_id": rennen["race_id"], "no": no, "p_power": pr, "vf": _zahl(p.get("wert"))}
         for m in VERLAUF:
             z[f"toto_{m}"] = quote.get((no, m))
-        for m in VERLAUF[:-1]:                           # fehlt eine frühe Abfrage: Kennzeichen, Bewegung 0 (Q24)
+        for m in VERLAUF[:-1]:                           # fehlt eine frühere Abfrage: Kennzeichen, Bewegung 0 (Q24)
             z[f"fehlt_{m}"] = int(z[f"toto_{m}"] is None)
         for a, b in zip(VERLAUF, VERLAUF[1:]):
             qa, qb = z[f"toto_{a}"], z[f"toto_{b}"]
             z[f"bew_{a}_{b}"] = float(np.log(qb / qa)) if qa and qb else 0.0
-        z["grosse_prise"] = int(no in gp)               # PMU-Kennzeichen großer Einsatz bis 5 min (Q25)
-        z["tendenz_5"] = tendenz.get(no)
+        z["grosse_prise"] = int(no in gp)               # PMU-Kennzeichen großer Einsatz bis 2 min (Q25)
+        z[f"tendenz_{LETZTE}"] = tendenz.get(no)
         fk = _zahl((r.get("fk") or {}).get("sieg"))
         z["fk_sieg"] = fk if fk is not None and fk > 1 else None
-        q5 = z["toto_5"]
-        z["fk_toto_5"] = float(np.log(z["fk_sieg"] / q5)) if z["fk_sieg"] and q5 else None
+        ql = z[f"toto_{LETZTE}"]
+        z[f"fk_toto_{LETZTE}"] = float(np.log(z["fk_sieg"] / ql)) if z["fk_sieg"] and ql else None
         for s in FALL:
-            z[f"fall_{round(s * 100)}"] = int(z["fk_toto_5"] is not None and z["fk_sieg"] / q5 > s)
+            z[f"fall_{round(s * 100)}"] = int(z[f"fk_toto_{LETZTE}"] is not None and z["fk_sieg"] / ql > s)
         zeilen.append(z)
     df = pd.DataFrame(zeilen)
     if df.empty:
@@ -66,9 +67,9 @@ def merkmale(verlauf: pd.DataFrame, rennen: dict) -> pd.DataFrame:
     t = str(rennen.get("time") or "")
     df["start_min"] = int(t[:2]) * 60 + int(t[3:5]) if len(t) >= 5 and t[:2].isdigit() else None
     df["p_power"] = df["p_power"] / df["p_power"].sum()
-    anteil = 1 / df["toto_5"].astype(float)
+    anteil = 1 / df[f"toto_{LETZTE}"].astype(float)
     df["marktanteil"] = anteil / anteil.sum()
-    df["fav_rang"] = df["toto_5"].rank(method="min").astype("Int64")
+    df["fav_rang"] = df[f"toto_{LETZTE}"].rank(method="min").astype("Int64")
     return df
 
 
@@ -79,10 +80,10 @@ PLATZHALTER = "platzhalter"      # Modellversion, solange nicht trainiert (Q14)
 
 def bewerten(mk: pd.DataFrame) -> pd.DataFrame:
     """Markt-Siegchance (Modell 1), Endquote-Prognose (Modell 2), Toto-Value und Kandidat je Starter. Vorerst die
-    Platzhalter aus Q14: Markt-Siegchance = Power-Siegchance, Endquote-Prognose = Toto-Quote 5 min."""
+    Platzhalter aus Q14: Markt-Siegchance = Power-Siegchance, Endquote-Prognose = Toto-Quote 2 min."""
     df = mk.copy()
     df["markt_siegchance"] = df["p_power"]
-    df["endquote_prognose"] = df["toto_5"]
+    df["endquote_prognose"] = df[f"toto_{LETZTE}"]
     df["toto_value"] = df["markt_siegchance"] * df["endquote_prognose"] - 1
     df["kandidat"] = (df["toto_value"] >= KANDIDAT_AB - 1e-9).astype(int)
     df["modell_version"] = PLATZHALTER
@@ -109,8 +110,8 @@ def _anhaengen(d: Path, df: pd.DataFrame) -> None:
 
 
 def rennen_schatten(base, tag, race_id: str, daten: dict) -> int:
-    """Schattenzeilen eines Rennens nach seiner 5-min-Abfrage: Quotenverlauf aus toto_JJJJMMTT.csv, Rennen aus den
-    Kartendaten (aktueller Stand mit Festkursen). Ohne 5-min-Quote keine Zeile (Q24). Rückgabe: Zeilen."""
+    """Schattenzeilen eines Rennens nach seiner 2-min-Abfrage: Quotenverlauf aus toto_JJJJMMTT.csv, Rennen aus den
+    Kartendaten (aktueller Stand mit Festkursen). Ohne 2-min-Quote keine Zeile (Q24). Rückgabe: Zeilen."""
     import toto
     rennen = dict((daten.get("races") or {}).get(race_id) or {})
     if not rennen:
@@ -119,27 +120,9 @@ def rennen_schatten(base, tag, race_id: str, daten: dict) -> int:
     mk = merkmale(pd.read_csv(toto.datei(base, tag)), rennen)
     if mk.empty:
         return 0
-    mk = mk[mk["toto_5"].notna()]
+    mk = mk[mk[f"toto_{LETZTE}"].notna()]
     if mk.empty:
         return 0
     _anhaengen(datei(base, tag), bewerten(mk))
     return len(mk)
 
-
-def nachtragen(base, tag) -> int:
-    """Endquote (pmu_runners.odds_final) und Sieg ja/nein (finish_pos = 1) in schatten_JJJJMMTT.csv ergänzen; Rennen
-    ohne Ergebnis bleiben leer. Wiederholbar (überschreibt die beiden Spalten). Rückgabe: Zeilen mit Endquote."""
-    import value_bets
-    d = datei(base, tag)
-    pr = Path(base) / "parquet" / "pmu_runners" / f"{tag:%Y%m%d}.parquet"
-    if not d.exists() or not pr.exists():
-        return 0
-    s = pd.read_csv(d)
-    endq, sieger = value_bets._endquoten(pr), value_bets._sieger(pr)
-    schluessel = list(zip(s["race_id"].astype(str), s["no"].astype(int)))
-    s["endquote"] = [endq.get(k) for k in schluessel]
-    s["sieg"] = pd.array([int(n in sieger[r]) if r in sieger else None for r, n in schluessel], dtype="Int64")
-    tmp = d.with_suffix(".tmp")
-    s.to_csv(tmp, index=False)
-    tmp.replace(d)
-    return int(s["endquote"].notna().sum())
