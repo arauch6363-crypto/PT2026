@@ -37,9 +37,13 @@ def ohne_artikel(s): return re.sub(r"^\s*(?:LES|LE|LA|L)(?:\s+|['’])", "", str
 
 
 def bahn_passt(bahn, text):
-    """Bahn der Karte („MANS“, „SAINT CLOUD“) steckt im Linktext der Veranstaltung („Le Mans“, „Saint-Cloud“)."""
+    """Bahn der Karte („MANS“, „SAINT CLOUD“) steckt im Linktext der Veranstaltung („Le Mans“, „Saint-Cloud“).
+    Wettstar lässt die Stadt vorn teils weg („MARSEILLE PONT DE VIVAUX“ → „Pont De Vivaux“): darum zählen auch
+    die hinteren Wortfolgen der Bahn ab 6 Zeichen. Mehrdeutigkeit fängt resolve() ab (genau ein Meeting)."""
     t = key(text)
-    return any(k and k in t for k in (key(bahn), key(ohne_artikel(bahn))))
+    w = ohne_artikel(bahn).split()
+    hinten = [key(" ".join(w[i:])) for i in range(1, len(w))]
+    return any(k and k in t for k in (key(bahn), key(ohne_artikel(bahn)))) or any(len(k) >= 6 and k in t for k in hinten)
 
 
 def name_passt(nr, name, zeile):
@@ -249,7 +253,13 @@ def main():
                     bestaetigt = True
                     dlg.get_by_role("button", name=re.compile("Wettabgabe bestätigen")).click()
                     try: pg.get_by_text("Vielen Dank für Ihre Wette").first.wait_for(timeout=20000)
-                    except Exception:
+                    except Exception:                    # Stand festhalten, damit die Ursache später lesbar ist
+                        try:
+                            pg.screenshot(path=f"{OUT}/{tag}_keine_bestaetigung.png")
+                            txt = norm(pg.locator("[role=dialog], .modal").first.inner_text(timeout=2000)) \
+                                if pg.locator("[role=dialog], .modal").count() else norm(pg.locator("body").inner_text())[:400]
+                            print("SEITE NACH BESTÄTIGEN:", txt[:400])
+                        except Exception: pass
                         print("WARNUNG: keine Bestätigung gesehen, NICHT erneut ausführen, Tickets prüfen"); sys.exit(3)
                     bt_txt = norm(pg.locator("body").inner_text())
                     mt = re.search(r"Ticket (\d+)", bt_txt)
