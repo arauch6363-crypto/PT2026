@@ -169,6 +169,7 @@ def main():
         # 3) Wetten. Nach einer echten Wette bleibt „Vielen Dank für Ihre Wette“ im Wettschein stehen (auch nach
         # goto), dann fehlt „Wettabgabe“ – deshalb vor der nächsten Wette frischer Kontext mit neuem Login.
         frisch = False
+        unklar = []                                  # bestätigt, aber Ausgang offen: nie erneut, Einsatz gilt als gebucht
         for bt in bets:
             if kasse.zu:
                 print(f"{bt['name']}: ABBRUCH: nicht gewettet, Guthaben aufgebraucht (KEINE Einzahlung)"); continue
@@ -260,7 +261,9 @@ def main():
                                 if pg.locator("[role=dialog], .modal").count() else norm(pg.locator("body").inner_text())[:400]
                             print("SEITE NACH BESTÄTIGEN:", txt[:400])
                         except Exception: pass
-                        print("WARNUNG: keine Bestätigung gesehen, NICHT erneut ausführen, Tickets prüfen"); sys.exit(3)
+                        print(f"WARNUNG: {bt['name']}: keine Bestätigung gesehen, NICHT erneut ausführen, Tickets prüfen. "
+                              "Einsatz gilt als gebucht, weiter mit dem nächsten Tipp.")
+                        unklar.append(bt["name"]); kasse.abbuchen(stake); frisch = True; break
                     bt_txt = norm(pg.locator("body").inner_text())
                     mt = re.search(r"Ticket (\d+)", bt_txt)
                     print(f"PLATZIERT {bt['name']}: Ticket {mt.group(1) if mt else '?'} – Einsatz {stake} € zu FK {fk}")
@@ -275,9 +278,10 @@ def main():
                 except Exception as e:                       # unerwarteter Fehler (z. B. Zeitüberschreitung)
                     try: pg.screenshot(path=f"{OUT}/{tag}_fehler.png")
                     except Exception: pass
-                    if bestaetigt:                           # nach dem Bestätigen: Stand unklar, nichts mehr setzen
+                    if bestaetigt:                           # nach dem Bestätigen: dieses Pferd nie erneut, die übrigen weiter
                         print(f"WARNUNG: {bt['name']}: Fehler nach dem Bestätigen ({type(e).__name__}), "
-                              "NICHT erneut ausführen, Tickets prüfen"); sys.exit(3)
+                              "NICHT erneut ausführen, Tickets prüfen. Einsatz gilt als gebucht, weiter mit dem nächsten Tipp.")
+                        unklar.append(bt["name"]); kasse.abbuchen(stake); frisch = True; break
                     details = [z.strip() for z in str(e).splitlines()[1:] if re.search(r"intercept|waiting for|not visible|disabled|detached", z, re.I)][:3]
                     print(f"{bt['name']}: Fehler bei Schritt „{schritt}“ (Versuch {versuch}/{VERSUCHE}): {type(e).__name__}: "
                           f"{str(e).splitlines()[0][:150]}" + (" | " + " | ".join(d[:160] for d in details) if details else ""))
@@ -296,8 +300,13 @@ def main():
             except Exception:
                 print(f"Guthaben danach: nicht lesbar (gerechnet {kasse.rest:.2f})")
         b.close()
+        if unklar:
+            print(f"UNKLAR (bestätigt, keine Bestätigung gesehen): {', '.join(unklar)}. NICHT erneut ausführen, "
+                  "unter „Offene Wetten“ prüfen.")
         if kasse.zu:
-            print("ENDE: Guthaben reichte nicht für alle Tipps. Übrige NICHT nachholen, KEINE Einzahlung."); sys.exit(2)
+            print("ENDE: Guthaben reichte nicht für alle Tipps. Übrige NICHT nachholen, KEINE Einzahlung.")
+        if unklar: sys.exit(3)
+        if kasse.zu: sys.exit(2)
 
 
 if __name__ == "__main__":

@@ -33,7 +33,9 @@ nach drei Versuchen nicht lesbar, zählt die eigene Rechnung (Startguthaben minu
 - Mehrere Wetten immer in EINEM Aufruf (ein Login).
 - Das Skript nicht neu schreiben und nicht ändern, solange es nicht nachweislich scheitert.
 - Kein separater Dry-Run, wenn das Skript unverändert ist (es validiert den Dialog selbst).
-- Exit-Code 3 oder Meldung „keine Bestätigung gesehen“: NICHT erneut ausführen, erst „Offene Wetten“ prüfen.
+- Exit-Code 3 oder Meldung „keine Bestätigung gesehen“: Das betroffene Pferd ist bestätigt, aber offen (Zeile „UNKLAR: …“);
+  das Skript hat die übrigen Tipps trotzdem versucht und den Einsatz als gebucht gerechnet. NICHT erneut ausführen,
+  „Offene Wetten“ prüfen (nur lesen) und die unklaren Pferde mit deren Status berichten.
 - Zu wenig Guthaben (Exit-Code 2): melden und stoppen. Keine Einzahlung, nicht auf Guthaben warten, Skript nicht
   erneut aufrufen, übrige Tipps nicht nachholen.
 - Keine Screenshots lesen, solange die Textausgabe zur Fehlersuche reicht.

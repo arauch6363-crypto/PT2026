@@ -105,8 +105,9 @@ schreiben. Fehlen sie: nicht wetten, berichten.
   Exit-Code 2 = Guthaben reichte nicht für alle Tipps: Die gedeckten Tipps von oben sind platziert (PLATZIERT-Zeilen),
   ab dem ersten ungedeckten steht "ABBRUCH: zu wenig Guthaben" bzw. "Guthaben aufgebraucht". Melden mit Guthaben
   danach und den nicht gewetteten Tipps, dann stoppen: kein erneuter Aufruf, keine Einzahlung (Regel 4 und 5).
-  Exit-Code 3 / "keine Bestätigung gesehen": NICHT erneut ausführen, "Offene Wetten" prüfen (nur lesen) und
-  berichten.
+  Exit-Code 3 / "keine Bestätigung gesehen": Die übrigen Tipps hat das Skript schon versucht (PLATZIERT/ABBRUCH wie
+  sonst); nur die Pferde aus der Zeile "UNKLAR: ..." sind offen. NICHT erneut ausführen, für diese "Offene Wetten"
+  prüfen (nur lesen) und mit Status berichten. Das ist Pflicht, Regel 9 verbietet nur einen neuen Versuch.
 - Einsatz per Chip, wenn es einen mit genau dem Betrag gibt, sonst über das Einsatz-Menü im Wettschein (Feld „Eigener Betrag“); der Dialog
   muss genau diesen Grundeinsatz zeigen, sonst bestätigt das Skript nicht.
 
