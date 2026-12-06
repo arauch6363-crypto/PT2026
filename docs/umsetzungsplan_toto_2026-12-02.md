@@ -4,7 +4,8 @@ Ergebnis einer Befragungsrunde (grilling) am 02.12.2026; vom Nutzer Punkt für P
 dokumentiert nur. Umgesetzt wird erst nach Freigabe.
 
 **Stand 06.12.2026:** Arbeitspaket 1 (Erfassung) ist umgesetzt. Ergänzt um das Aufsetzen auf der Wettregel
-(Q26–Q30), vom Nutzer am 06.12.2026 freigegeben.
+(Q26–Q30), vom Nutzer am 06.12.2026 freigegeben. Dazu der Quotenfall außerhalb der Regel (Q31–Q32), noch vom
+Nutzer abzustimmen.
 
 ## Ziel
 
@@ -33,6 +34,14 @@ Toto-Endquote gespielt, und auf ihr aufsetzen (siehe „Aufsetzen auf der Wettre
   (KW44 −11 %, KW49 +94 %), gut die Hälfte des Toto-Gewinns stammt aus KW43 und KW49. Die Regel wurde an diesen
   Daten gefunden, die Zahlen sind eher eine Obergrenze. Das Dashboard rechnet die Auswahl schon heute auch zur
   Toto-Endquote (`totoErgebnis` in `value_dashboard_template.html`).
+- **Quotenfall (Value-Dashboard vom 06.12.2026, alle 1.737 Starter seit 18.10.):** Starter, deren Quote vom
+  Festkurs der Karte bis zur Toto-Endquote stark fällt (Festkurs ÷ Toto > 1,6), gewinnen deutlich öfter, als das
+  Modell erwartet: 213 Starter, 50 Sieger statt 32 erwartet (z = +3,5), Rendite zur Toto-Endquote +34 %. Das gilt
+  auch, wenn die faire Quote des Modells **über** der Toto-Endquote liegt, das Modell zum Toto also keinen Value
+  sieht: 168 Starter, 43 Sieger statt 24,5 erwartet, +40 %. Bei Festkurs ÷ Toto 1,25–1,6: 70 statt 60 Sieger, +1 %;
+  stabil oder steigend: weniger Sieger als erwartet, −11 bis −13 %. Einschränkung: Gemessen bis zur Endquote, also
+  einschließlich der letzten 5 min, die beim Wetten noch nicht bekannt sind. Das Signal bis 5 min vor dem Start ist
+  schwächer; wie stark, zeigen erst die Daten aus Arbeitspaket 1.
 
 ## Entscheidungen des Nutzers
 
@@ -90,6 +99,17 @@ eine später geänderte, rückwirkend über alle Schattentage prüfen, ohne neue
 | Q29 | **Modelle bleiben regelunabhängig.** Beide Modelle werden auf allen Startern trainiert (Q7, Q8), nicht nur auf Regel-Picks. Eine Regeländerung braucht daher kein neues Training. Das Value-Dashboard kann zusätzlich zeigen, wie gut Modell 2 auf den Picks der eingestellten Regel trifft. |
 | Q30 | **Gültige Regel mit Datum festhalten, Erfolgskriterium.** Die jeweils gültige Regel wird mit Datum protokolliert (wie die Modelländerungen unter „aenderungen“ im Dashboard). Bewertet wird ehrlich nur ab dem Tag, an dem eine Regel festgelegt wurde; eine Regel, die an den Schattendaten selbst gefunden wurde, erscheint rückwirkend zu gut. Das Toto-Modell gilt erst als bewährt, wenn B oder C über denselben Zeitraum nach Festlegung mehr Gewinn bringen als A. Bis dahin wäre A die Strategie, mit der gewettet würde. |
 
+### Quotenfall außerhalb der Regel (Vorschlag vom 06.12.2026, noch abzustimmen)
+
+Ein Starter mit Toto 4, dessen Quote stark gefallen ist, kann zu 4 Value haben, auch wenn unsere faire Quote bei
+5–6 liegt: Modell 1 kann aus dem Verlauf lernen, dass er öfter gewinnt als p_power sagt (Befund „Quotenfall“).
+Die Wettregel erfasst ihn nicht, weil sie Value > 0 aus der fairen Quote verlangt, und B kann nur aussortieren.
+
+| # | Vorschlag |
+|---|---|
+| Q31 | **Strategie D = B ∪ C (ergänzt Q28):** die Regel-Picks mit Toto-Value ≥ 0 plus die Toto-Kandidaten außerhalb der Regel. So bleibt die Regel die Grundlage und die Fälle mit Quotenfall kommen dazu. Das Dashboard zeigt den Zusatz (D ohne B) getrennt, damit sichtbar ist, was er bringt. Das Erfolgskriterium aus Q30 gilt auch für D: bewährt erst, wenn D nach Festlegung der Regel mehr Gewinn bringt als A. |
+| Q32 | **Schwellen-Merkmal Quotenfall** in beiden Modellen (ergänzt Q23 und Q8): Kennzeichen `fall_125` (Festkurs der Karte ÷ Toto 5 min > 1,25) und `fall_160` (> 1,6), zusätzlich zu den linearen Log-Bewegungen, weil der Effekt laut Befund erst ab einer Schwelle einsetzt. Ob die Kennzeichen bleiben, entscheidet die zeitliche Kreuzvalidierung am Montag (Q20). Die Bremse aus Q20 dämpft den Effekt am Anfang; das ist gewollt. |
+
 ### Training
 
 | # | Entscheidung |
@@ -134,7 +154,7 @@ Q19 wurde offen gelassen. Die Empfehlung gilt, bis der Nutzer etwas anderes sagt
    7 Tagen Daten.
 4. **Dashboard**: Trainingsteil sowie der Abschnitt Toto-Schattenmodus in `value_bets.py` und
    `value_dashboard_template.html`. Der Abschnitt nutzt den eingestellten Filter (`auswahl()`) als Wettregel und
-   zeigt die Strategien A, B und C (Q28), dazu die gültige Regel mit Datum (Q30). Strategie A lässt sich vorziehen,
+   zeigt die Strategien A, B, C und D (Q28, Q31), dazu die gültige Regel mit Datum (Q30). Strategie A lässt sich vorziehen,
    weil sie nur vorhandene Daten braucht.
 
 Danach die Begriffe ins Glossar und gegebenenfalls ein ADR zum Schattenmodus.
@@ -190,6 +210,8 @@ Arbeitspaket weiter. Bei Problemen wird `PT2026_TOTO=0` gesetzt.
 
 - Schwelle für den Toto-Kandidaten (+10 %) aus den Schattendaten neu wählen.
 - Schwelle für Strategie B (Toto-Value ≥ 0) aus den Schattendaten wählen (Q28).
+- Schwellen der Quotenfall-Kennzeichen (1,25 und 1,6) aus den Toto-Abfragen neu wählen, sobald genug Daten da
+  sind; der Befund beruht auf der Endquote, nicht auf Toto 5 min (Q32).
 - Wo die gültige Wettregel abgelegt wird (Datei im Repo oder in `<BASE>`), damit Dashboard und später der
   Wett-Agent dieselbe Regel lesen (Q30).
 - Einfluss des eigenen Einsatzes, falls doch kleine Pools gespielt werden (Q13).
