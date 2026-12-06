@@ -238,11 +238,13 @@ def _neuester_tag(tage) -> date | None:
 
 def ergebnisse_holen(base, *, erstlauf_tage: int = 14, nachzuegler_tage: int = 0, nur_flach: bool = True,
                      nur_gelaufen: bool = True, code_suche: bool = True, pause: float = 0.3, erzwingen: bool = False,
-                     log=print, _tp=None, _pb=None, _sz=None) -> dict:
+                     toto: bool = False, log=print, _tp=None, _pb=None, _sz=None) -> dict:
     """Fehlende Ergebnisse holen – einmal am Tag, genau wie Abschnitt 2 des Notebooks:
     Tracking (pipeline.run), PMU-Basis (pmu_basis.run), danach Standardzeiten neu rechnen. Ausgangspunkt je Quelle ist
     der neueste erledigte Tag, mindestens aber erstlauf_tage zurück. Nach Erfolg steht das Datum in
     <BASE>/notebook_stand.json; läuft es am selben Tag noch einmal, wird übersprungen (erzwingen=True: trotzdem).
+    toto=True: danach Endquote und Sieg in den Schattendateien der letzten erstlauf_tage Tage nachtragen
+    (toto_schatten.nachtragen); ein Fehler dort ändert ok nicht.
     Rückgabe: {"uebersprungen": bool, "ok": bool, ...}."""
     if _tp is None:
         import pipeline as _tp
@@ -297,6 +299,13 @@ def ergebnisse_holen(base, *, erstlauf_tage: int = 14, nachzuegler_tage: int = 0
     except Exception as e:
         ok = False
         log(f"Standardzeiten fehlgeschlagen: {type(e).__name__}: {e}")
+    if toto:                                             # Schattenmodus: Endquote und Sieg nachtragen
+        try:
+            import toto_schatten
+            n = sum(toto_schatten.nachtragen(base, heute - timedelta(days=i)) for i in range(erstlauf_tage + 1))
+            log(f"Toto-Schatten: {n} Endquoten nachgetragen.")
+        except Exception as e:                           # darf nichts aufhalten
+            log(f"Toto-Schatten nicht nachgetragen: {type(e).__name__}: {e}")
     if ok:
         stand_datei.write_text(json.dumps(ergebnis, indent=1), encoding="utf-8")
         log(f"Stand vermerkt: {ergebnis}")
@@ -383,7 +392,8 @@ def morgen(base, tag: date | None = None, *, dashboard: bool = True, karte: bool
         try:
             if erf is None:
                 import toto as _toto
-                erf = _toto.Erfassung(base, tag, quelle=_toto_quelle, log=log)
+                erf = _toto.Erfassung(base, tag, quelle=_toto_quelle, log=log,
+                                      karte=lambda: _racecard.daten_lesen(sp))      # Schattenmodus nach 5 min
                 log("— Toto-Erfassung an —")
             erf.rennen_setzen(_toto_rennen(daten, aufgegeben), tz)
         except Exception as e:                           # Toto darf den Tag nie aufhalten

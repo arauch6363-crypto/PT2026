@@ -123,7 +123,8 @@ def main(argv: list[str] | None = None) -> int:
     ok = True
     try:
         if not a.ohne_ergebnisse and not stand.get("morgen"):
-            e = tagesablauf.ergebnisse_holen(base, erzwingen=a.erzwingen, log=log)
+            e = tagesablauf.ergebnisse_holen(base, erzwingen=a.erzwingen, log=log,
+                                             toto=os.getenv("PT2026_TOTO", "").strip() != "0")
             if not e.get("ok"):
                 ok = False
                 log("Ergebnisse holen fehlgeschlagen (Details oben) – Tagesablauf läuft trotzdem weiter.")

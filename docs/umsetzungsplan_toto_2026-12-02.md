@@ -5,8 +5,9 @@ dokumentiert nur. Umgesetzt wird erst nach Freigabe.
 
 **Stand 06.12.2026:** Arbeitspaket 1 (Erfassung) ist umgesetzt. Ergänzt um das Aufsetzen auf der Wettregel
 (Q26–Q30), den Quotenfall außerhalb der Regel (Q31–Q32, Q34) sowie das Erfolgskriterium und die gültige
-Einstellung in `wettregel.json` (Q33a–Q33c, Q35–Q37), alles vom Nutzer am 06.12.2026 entschieden. Nächster Schritt
-ist Arbeitspaket 2.
+Einstellung in `wettregel.json` (Q33a–Q33c, Q35–Q37), alles vom Nutzer am 06.12.2026 entschieden. Arbeitspaket 2
+(Schattenmodus mit Platzhaltern) ist ebenfalls am 06.12.2026 umgesetzt (`toto_schatten.py`). Nächster Schritt ist
+Arbeitspaket 3.
 
 ## Ziel
 
@@ -165,7 +166,9 @@ Q19 wurde offen gelassen. Die Empfehlung gilt, bis der Nutzer etwas anderes sagt
    (PMU `participants`) und dem Anhängen an `toto_JJJJMMTT.csv`. Den Zeitplan berechnet eine reine Funktion aus
    den Startzeiten und der Uhrzeit, damit er testbar bleibt. Einbau in `tagesablauf.morgen` (Schleife bis zum
    letzten Rennen, Pause-Logik angepasst). Tests mit gefälschter Uhr und gefälschter PMU-Antwort.
-2. **Schattenmodus mit Platzhaltern**: Merkmalsbau aus dem Quotenverlauf, Aufruf bei der 5-min-Abfrage,
+2. **Schattenmodus mit Platzhaltern** (**umgesetzt** in `toto_schatten.py`: `merkmale()`, `bewerten()`,
+   `rennen_schatten()` nach der 5-min-Abfrage in `toto.Erfassung`, `nachtragen()` in `ergebnisse_holen`; der
+   Pool-Umsatz fehlt, weil PMU ihn in `participants` nicht liefert): Merkmalsbau aus dem Quotenverlauf, Aufruf bei der 5-min-Abfrage,
    `schatten_JJJJMMTT.csv`. Ergänzung von Endquote und Sieg in `tagesablauf.ergebnisse_holen`. Die Schattenzeilen
    müssen über `race_id` und Startnummer mit den Dashboard-Zeilen verknüpfbar sein (Q27). Der Merkmalsbau liefert
    auch die Kennzeichen `fall_125` und `fall_160` (Q32) und ist eine reine Funktion, die Arbeitspaket 3 für das
