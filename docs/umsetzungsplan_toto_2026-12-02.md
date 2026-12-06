@@ -4,8 +4,9 @@ Ergebnis einer Befragungsrunde (grilling) am 02.12.2026; vom Nutzer Punkt für P
 dokumentiert nur. Umgesetzt wird erst nach Freigabe.
 
 **Stand 06.12.2026:** Arbeitspaket 1 (Erfassung) ist umgesetzt. Ergänzt um das Aufsetzen auf der Wettregel
-(Q26–Q30), vom Nutzer am 06.12.2026 freigegeben. Dazu der Quotenfall außerhalb der Regel (Q31–Q32), noch vom
-Nutzer abzustimmen.
+(Q26–Q30), den Quotenfall außerhalb der Regel (Q31–Q32, Q34) sowie das Erfolgskriterium und die gültige
+Einstellung in `wettregel.json` (Q33a–Q33c, Q35–Q37), alles vom Nutzer am 06.12.2026 entschieden. Nächster Schritt
+ist Arbeitspaket 2.
 
 ## Ziel
 
@@ -99,16 +100,34 @@ eine später geänderte, rückwirkend über alle Schattentage prüfen, ohne neue
 | Q29 | **Modelle bleiben regelunabhängig.** Beide Modelle werden auf allen Startern trainiert (Q7, Q8), nicht nur auf Regel-Picks. Eine Regeländerung braucht daher kein neues Training. Das Value-Dashboard kann zusätzlich zeigen, wie gut Modell 2 auf den Picks der eingestellten Regel trifft. |
 | Q30 | **Gültige Regel mit Datum festhalten, Erfolgskriterium.** Die jeweils gültige Regel wird mit Datum protokolliert (wie die Modelländerungen unter „aenderungen“ im Dashboard). Bewertet wird ehrlich nur ab dem Tag, an dem eine Regel festgelegt wurde; eine Regel, die an den Schattendaten selbst gefunden wurde, erscheint rückwirkend zu gut. Das Toto-Modell gilt erst als bewährt, wenn B oder C über denselben Zeitraum nach Festlegung mehr Gewinn bringen als A. Bis dahin wäre A die Strategie, mit der gewettet würde. |
 
-### Quotenfall außerhalb der Regel (Vorschlag vom 06.12.2026, noch abzustimmen)
+### Quotenfall außerhalb der Regel (entschieden am 06.12.2026)
 
 Ein Starter mit Toto 4, dessen Quote stark gefallen ist, kann zu 4 Value haben, auch wenn unsere faire Quote bei
 5–6 liegt: Modell 1 kann aus dem Verlauf lernen, dass er öfter gewinnt als p_power sagt (Befund „Quotenfall“).
 Die Wettregel erfasst ihn nicht, weil sie Value > 0 aus der fairen Quote verlangt, und B kann nur aussortieren.
 
-| # | Vorschlag |
+| # | Entscheidung |
 |---|---|
 | Q31 | **Strategie D = B ∪ C (ergänzt Q28):** die Regel-Picks mit Toto-Value ≥ 0 plus die Toto-Kandidaten außerhalb der Regel. So bleibt die Regel die Grundlage und die Fälle mit Quotenfall kommen dazu. Das Dashboard zeigt den Zusatz (D ohne B) getrennt, damit sichtbar ist, was er bringt. Das Erfolgskriterium aus Q30 gilt auch für D: bewährt erst, wenn D nach Festlegung der Regel mehr Gewinn bringt als A. |
 | Q32 | **Schwellen-Merkmal Quotenfall** in beiden Modellen (ergänzt Q23 und Q8): Kennzeichen `fall_125` (Festkurs der Karte ÷ Toto 5 min > 1,25) und `fall_160` (> 1,6), zusätzlich zu den linearen Log-Bewegungen, weil der Effekt laut Befund erst ab einer Schwelle einsetzt. Ob die Kennzeichen bleiben, entscheidet die zeitliche Kreuzvalidierung am Montag (Q20). Die Bremse aus Q20 dämpft den Effekt am Anfang; das ist gewollt. |
+| Q34 | **D und „höchstens 1 je Rennen“ (ergänzt Q31).** D folgt dem Haken der Regel: Ist er an, kommt ein Toto-Kandidat außerhalb der Regel nur in Rennen ohne B-Pick dazu, die Regel-Picks haben Vorrang. Ist er aus (Stand 06.12.2026), ist D die reine Vereinigung. |
+
+### Erfolgskriterium und gültige Einstellung (entschieden am 06.12.2026)
+
+Hintergrund: Der Gewinnvergleich gegen A braucht Monate. Eine Wette der Regel streut zur Toto-Endquote um etwa
+±2,8 Einheiten (aus ±13 % über 450 Wetten). B ist eine Teilmenge von A, der Unterschied ist also der Gewinn der
+aussortierten Picks. Bei etwa 20 aussortierten Picks je Woche braucht ein Unterschied von 30 Prozentpunkten rund
+340 Wetten, bis er sicher erkennbar ist, also grob vier Monate. Außerdem sieht jede Schwelle, die an den
+Schattendaten gewählt wird, rückwirkend zu gut aus, genau wie eine dort gefundene Regel.
+
+| # | Entscheidung |
+|---|---|
+| Q33a | **Regel und Schwellen bilden zusammen eine Einstellung mit Datum (ergänzt Q30).** Auch die Schwelle für B (Toto-Value ≥ 0) und die für den Toto-Kandidaten (+10 %, also C und der Zusatz in D) werden mit Datum festgehalten. Ehrlich bewertet wird nur ab dem Tag, an dem Regel oder Schwellen zuletzt geändert wurden. Rückwirkende Zahlen zeigt das Dashboard weiter, aber als „rückwirkend“ gekennzeichnet. |
+| Q33b | **Früher Anzeiger.** Erster Prüfstein ist, ob die Modelle ihre Platzhalter schlagen, gemessen auf allen Startern: Modell 1 im Log-Loss gegen Power-Siegchance und Endquote, Modell 2 im mittleren log-Fehler gegen „Endquote = Quote 5 min“ (Kennzahlen aus Q16). Schlägt ein Modell seinen Platzhalter **vier Wochen nach dem ersten Training** nicht, wird es überarbeitet, bevor auf den Gewinn gewartet wird. |
+| Q33c | **Prüfzeitraum vorher festgelegt.** Bewährt ist das Toto-Modell frühestens **12 Wochen** nach der Festlegung der gültigen Einstellung, und nur, wenn B oder D über diesen Zeitraum mehr Gewinn bringen als A **und** beide Modelle ihre Platzhalter schlagen (Q33b). Den t-Wert des Unterschieds zeigt das Dashboard, er ist aber keine Hürde. Jede Änderung an Regel oder Schwellen setzt die Frist neu in Gang. |
+| Q35 | **Ablage in `wettregel.json` im Repo.** Eine Liste von Einträgen mit `ab` (Datum, ab dem die Einstellung gilt), `filter` (die Dashboard-Einstellung, dieselben Felder wie `VORGABE` in `value_dashboard_template.html`) und `schwellen` (`toto_value_b`, `toto_kandidat`). Das Dashboard nimmt seine Vorgabe aus dem jüngsten Eintrag, ebenso Python; später liest auch der Wett-Agent die Datei. Die Frist aus Q33a/Q33c richtet sich nach `ab`. Änderungen sind über Git nachvollziehbar. |
+| Q36 | **Erster Eintrag ab Montag, 07.12.2026**, mit der heutigen Vorgabe (Modell-Rang ≤ 3 mit Haken „letzter Rang nur mit höchstem Kelly“, Value-Faktor ≥ 1,05, Value ≥ 0, „höchstens 1 je Rennen“ aus) und den Schwellen 0 und +10 %. Die 12-Wochen-Frist endet damit frühestens am **01.03.2027**. Alles vor dem 07.12. gilt als rückwirkend. |
+| Q37 | **Die Datei entsteht sofort (06.12.2026)**, damit die Festlegung nachweisbar vor den Daten liegt, die sie bewerten. Gelesen wird sie erst ab Arbeitspaket 4. Bis dahin bleibt `VORGABE` im Dashboard stehen, und ein Test (`tests/test_wettregel.py`) prüft, dass sie mit dem jüngsten Eintrag übereinstimmt. |
 
 ### Training
 
@@ -148,14 +167,19 @@ Q19 wurde offen gelassen. Die Empfehlung gilt, bis der Nutzer etwas anderes sagt
    letzten Rennen, Pause-Logik angepasst). Tests mit gefälschter Uhr und gefälschter PMU-Antwort.
 2. **Schattenmodus mit Platzhaltern**: Merkmalsbau aus dem Quotenverlauf, Aufruf bei der 5-min-Abfrage,
    `schatten_JJJJMMTT.csv`. Ergänzung von Endquote und Sieg in `tagesablauf.ergebnisse_holen`. Die Schattenzeilen
-   müssen über `race_id` und Startnummer mit den Dashboard-Zeilen verknüpfbar sein (Q27).
+   müssen über `race_id` und Startnummer mit den Dashboard-Zeilen verknüpfbar sein (Q27). Der Merkmalsbau liefert
+   auch die Kennzeichen `fall_125` und `fall_160` (Q32) und ist eine reine Funktion, die Arbeitspaket 3 für das
+   Training wiederverwendet.
 3. **Training**: `toto_modell.py` (Modell 1 als bedingtes Logit mit Offset, Modell 2 als Ridge, zeitliche
    Kreuzvalidierung für die Strafe, Versionen einfrieren). Montagslauf in `tagesablauf.morgen`, erster Lauf nach
    7 Tagen Daten.
 4. **Dashboard**: Trainingsteil sowie der Abschnitt Toto-Schattenmodus in `value_bets.py` und
    `value_dashboard_template.html`. Der Abschnitt nutzt den eingestellten Filter (`auswahl()`) als Wettregel und
-   zeigt die Strategien A, B, C und D (Q28, Q31), dazu die gültige Regel mit Datum (Q30). Strategie A lässt sich vorziehen,
-   weil sie nur vorhandene Daten braucht.
+   zeigt die Strategien A, B, C und D (Q28, Q31, Q34), dazu die gültige Einstellung mit Datum (Q30, Q33a). Die
+   Vorgabe des Dashboards und die Schwellen kommen aus `wettregel.json` (Q35), die doppelte `VORGABE` im Template
+   fällt weg. Gezeigt werden außerdem: Zahlen vor dem `ab`-Datum als „rückwirkend“, der t-Wert des Unterschieds zu A,
+   die Fristen aus Q33b (vier Wochen nach dem ersten Training) und Q33c (12 Wochen, frühestens 01.03.2027).
+   Strategie A lässt sich vorziehen, weil sie nur vorhandene Daten braucht.
 
 Danach die Begriffe ins Glossar und gegebenenfalls ein ADR zum Schattenmodus.
 
@@ -208,11 +232,10 @@ Arbeitspaket weiter. Bei Problemen wird `PT2026_TOTO=0` gesetzt.
 
 ## Offene Punkte für später
 
-- Schwelle für den Toto-Kandidaten (+10 %) aus den Schattendaten neu wählen.
-- Schwelle für Strategie B (Toto-Value ≥ 0) aus den Schattendaten wählen (Q28).
+- Schwelle für den Toto-Kandidaten (+10 %) aus den Schattendaten neu wählen. Jede neue Schwelle ist ein neuer
+  Eintrag in `wettregel.json` und setzt die Frist neu in Gang (Q33a, Q33c).
+- Schwelle für Strategie B (Toto-Value ≥ 0) aus den Schattendaten wählen (Q28), ebenso als neuer Eintrag.
 - Schwellen der Quotenfall-Kennzeichen (1,25 und 1,6) aus den Toto-Abfragen neu wählen, sobald genug Daten da
   sind; der Befund beruht auf der Endquote, nicht auf Toto 5 min (Q32).
-- Wo die gültige Wettregel abgelegt wird (Datei im Repo oder in `<BASE>`), damit Dashboard und später der
-  Wett-Agent dieselbe Regel lesen (Q30).
 - Einfluss des eigenen Einsatzes, falls doch kleine Pools gespielt werden (Q13).
 - Wechsel von Ridge zu Boosting bei Modell 2, sobald genug Daten da sind.
