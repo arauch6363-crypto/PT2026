@@ -41,6 +41,17 @@ def _roh_feld(v: pd.DataFrame, spalte: str, feld: str) -> pd.Series:
     return wert.where(~leer, roh)
 
 
+def _power_siegchance(p: dict) -> tuple[float | None, str]:
+    """Power-Siegchance eines Starters und ihre Quelle: sieg_blind (Power allein, Q49), sonst sieg (Modell-Siegchance,
+    ältere Karten oder sieg_blind auf 0 gerundet), sonst keine. Je Starter, damit ein einzelner Außenseiter nicht das
+    ganze Rennen auf sieg umstellt; p_quelle macht den Rückfall für das Training sichtbar."""
+    for feld, quelle in (("sieg_blind", "blind"), ("sieg", "sieg")):
+        x = _zahl(p.get(feld))
+        if x is not None and x > 0:
+            return x, quelle
+    return None, "fehlt"
+
+
 def merkmale(verlauf: pd.DataFrame, rennen: dict) -> pd.DataFrame:
     """Merkmale je Starter eines Rennens. verlauf: Toto-Zeilen (race_id, saddle_no, minuten_soll, toto_quote, …),
     rennen: Rennen der Karte (race_id, runners mit no, power, fk)."""
@@ -56,12 +67,11 @@ def merkmale(verlauf: pd.DataFrame, rennen: dict) -> pd.DataFrame:
     abgemeldet = {int(n) for n, st in letzter.items() if str(st) != "PARTANT"}
     starter = [r for r in rennen.get("runners") or [] if not r.get("nr") and int(r["no"]) not in abgemeldet]
     pw = [r.get("power") or {} for r in starter]
-    sb = [_zahl(p.get("sieg_blind")) for p in pw]          # Power allein (wie p_blind im Value-Dashboard)
-    roh = sb if all(x is not None and x > 0 for x in sb) else [_zahl(p.get("sieg")) for p in pw]
     zeilen = []
-    for r, p, pr in zip(starter, pw, roh):
+    for r, p in zip(starter, pw):
         no = int(r["no"])
-        z = {"race_id": rennen["race_id"], "no": no, "p_power": pr, "vf": _zahl(p.get("wert"))}
+        pr, pq = _power_siegchance(p)
+        z = {"race_id": rennen["race_id"], "no": no, "p_power": pr, "p_quelle": pq, "vf": _zahl(p.get("wert"))}
         for m in VERLAUF:
             z[f"toto_{m}"] = quote.get((no, m))
         for m in VERLAUF[:-1]:                           # fehlt eine frühere Abfrage: Kennzeichen, Bewegung 0 (Q24)

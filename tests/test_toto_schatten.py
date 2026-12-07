@@ -200,3 +200,18 @@ def test_merkmale_spalte_geht_vor_rapport_roh():
     m = ts.merkmale(v, rennen((1, 0.3, 5.0, 1.0), (2, 0.7, 2.2, 1.0))).set_index("no")
     assert (m.loc[1, "grosse_prise"], m.loc[2, "grosse_prise"]) == (1, 0)
     assert m.loc[1, "tendenz_2"] == 0.0
+
+
+def test_merkmale_power_rueckfall_je_starter():
+    # Nr. 2: sieg_blind auf 0 gerundet -> nur dieser Starter nimmt sieg; Nr. 3: beides fehlt -> keine Power-Siegchance
+    r = rennen((1, 0.6, 2.0, 1.0), (2, 0.3, 4.0, 1.0), (3, 0.1, 9.0, 1.0))
+    r["runners"][0]["power"]["sieg"] = 0.5                          # Modell-Siegchance weicht ab, bleibt ungenutzt
+    r["runners"][1]["power"]["sieg_blind"] = 0.0
+    r["runners"][2]["power"] = {"wert": 1.0}
+    m = ts.merkmale(verlauf({1: {2: 2.0}, 2: {2: 4.0}, 3: {2: 9.0}}), r).set_index("no")
+    assert list(m["p_quelle"]) == ["blind", "sieg", "fehlt"]
+    assert m.loc[1, "p_power"] == pytest.approx(0.6 / 0.9)          # sieg_blind von Nr. 1, nicht sieg
+    assert m.loc[2, "p_power"] == pytest.approx(0.3 / 0.9)
+    assert pd.isna(m.loc[3, "p_power"])
+    b = ts.bewerten(m.reset_index())
+    assert b.loc[b["no"] == 3, "kandidat"].item() == 0
