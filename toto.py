@@ -21,7 +21,8 @@ SPALTEN = ["race_id", "saddle_no", "horse", "statut", "abfrage_zeit", "minuten_s
            "referenz_roh"]
 # tendenz: nombreIndicateurTendance (%-Änderung zum vorigen PMU-Stand); quote_stand: Zeit, zu der PMU die Quote
 # berechnet hat (dateRapport) – früh am Tag nur jede halbe Stunde; grosse_prise: PMU-Kennzeichen großer Einsatz;
-# referenz_quote: dernierRapportReference (wie odds_morning in pmu.py)
+# referenz_quote: dernierRapportReference – trotz des Namens keine Morgenquote: PMU setzt sie meist rund 30 min
+# (5–37 min) vor dem Start (Toto-Dateien 05./06.12.2026), sie entspricht also etwa der 30-min-Abfrage
 
 
 @dataclass

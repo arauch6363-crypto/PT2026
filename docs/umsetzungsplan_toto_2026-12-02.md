@@ -14,7 +14,8 @@ geprüft; der Nutzer hat am 06.12.2026 alle Punkte der Prüfung übernommen (Q42
 **Stand 07.12.2026:** Nach dem Refactor in PR #310 (`wettregel.py`, `karte.py`, `tagesergebnis.py`) nachgezogen:
 Arbeitspaket 3 liest Ergebnisse und Karten-Werte über die neuen Module, und eine reine Einsatz-Änderung in
 `wettregel.json` setzt die Frist nicht neu in Gang (Q50–Q52, vom Nutzer am 07.12.2026 entschieden).
-Nächster Schritt ist Arbeitspaket 3.
+Danach die ersten drei Toto-Tage (04.–06.12.) gegen Endquote und Einlauf geprüft (Q53–Q57, vom Nutzer am
+07.12.2026 übernommen). Nächster Schritt ist Arbeitspaket 3.
 
 ## Ziel
 
@@ -72,10 +73,10 @@ Toto-Endquote gespielt, und auf ihr aufsetzen (siehe „Aufsetzen auf der Wettre
 |---|---|
 | Q7 | Bedingtes Logit auf Sieg ja/nein je Rennen, mit `log p_power` als festem Ausgangswert (wie `_clogit_offset`). Ausgabe: **Markt-Siegchance**, daraus die faire Quote mit Markt = 1 ÷ Markt-Siegchance. Das Gewicht von `log p_power` ist nicht fest auf 1 (Q43). |
 | Q11 | Nur eine Fassung, mit Festkurs. Das Konto bleibt lesbar, auch wenn keine Festkurswetten mehr möglich sind. |
-| Q23 | Merkmale: Value-Faktor, `log Festkurs` (letzter bekannter aus der Karte), `log Toto-Quote 2 min`, Toto-Verlauf 60→30→15→5→2 min (Q38), dazu PMU-Tendenz (Q40). Kein Festkurs-Verlauf. Geändert und ergänzt durch Q43 (`log p_power`), Q45 (Verlauf als 60→5 und 5→2 min, standardisiert), Q48 (`log Value-Faktor`) und Q49 (`log(sieg ÷ sieg_blind)`). |
+| Q23 | Merkmale: Value-Faktor, `log Festkurs` (letzter bekannter aus der Karte), `log Toto-Quote 2 min`, Toto-Verlauf 60→30→15→5→2 min (Q38), dazu PMU-Tendenz (Q40). Kein Festkurs-Verlauf. Geändert und ergänzt durch Q43 (`log p_power`), Q45 (Verlauf als 60→5 und 5→2 min, standardisiert), Q48 (`log Value-Faktor`) und Q49 (`log(sieg ÷ sieg_blind)`); PMU-Tendenz gestrichen (Q53), Bewegungen relativ zur Quotenhöhe (Q54). |
 | Q25 | Zusätzlich das Kennzeichen **`grosse_prise`** (siehe Modell 2). |
 | Q9 | Kein Anlernen mit Altdaten (`odds_final` als Ersatz). Trainiert wird nur auf echten Abfragen. |
-| Q40 | **PMU-Tendenz auch in Modell 1** (entschieden am 06.12.2026, ergänzt Q23): `tendenz_2`, die Änderung der Quote zum vorigen PMU-Stand bei der 2-min-Abfrage. Sie ähnelt der Bewegung 5→2 min, kann aber mehr sagen, falls PMU feiner rechnet als unsere Abfragen; ob sie bleibt, entscheidet die zeitliche Kreuzvalidierung (Q20). Bewusst **nicht** in Modell 1: Feldgröße und Uhrzeit (im bedingten Logit je Rennen für alle Starter gleich, kürzen sich heraus), Marktanteil (innerhalb eines Rennens nur 1 ÷ Toto 2 min mal einer Konstanten, also schon über `log Toto-Quote 2 min` drin) und Favoritenrang (grobe Fassung derselben Reihenfolge). |
+| Q40 | ~~**PMU-Tendenz auch in Modell 1**~~ (gestrichen durch Q53) (entschieden am 06.12.2026, ergänzt Q23): `tendenz_2`, die Änderung der Quote zum vorigen PMU-Stand bei der 2-min-Abfrage. Sie ähnelt der Bewegung 5→2 min, kann aber mehr sagen, falls PMU feiner rechnet als unsere Abfragen; ob sie bleibt, entscheidet die zeitliche Kreuzvalidierung (Q20). Bewusst **nicht** in Modell 1: Feldgröße und Uhrzeit (im bedingten Logit je Rennen für alle Starter gleich, kürzen sich heraus), Marktanteil (innerhalb eines Rennens nur 1 ÷ Toto 2 min mal einer Konstanten, also schon über `log Toto-Quote 2 min` drin) und Favoritenrang (grobe Fassung derselben Reihenfolge). |
 
 ### Modell 2: Endquote-Prognose
 
@@ -83,7 +84,7 @@ Toto-Endquote gespielt, und auf ihr aufsetzen (siehe „Aufsetzen auf der Wettre
 |---|---|
 | Q8 | Ziel ist `log(Endquote ÷ Toto-Quote 2 min)`, die prognostizierte Endquote also Quote 2 min × exp(Prognose) (Q38). Zuerst ein lineares Modell (Ridge), Boosting erst bei viel Daten. |
 | Q8 | Merkmale (Vorschlag): Log-Bewegungen 60→30, 30→15, 15→5, 5→2 min (Q38); Marktanteil (1/Quote, je Rennen normiert) und Favoritenrang; Feldgröße, Pool-Umsatz (liefert PMU nicht, entfällt); Uhrzeit (~~Bahnkategorie~~ gestrichen am 06.12.2026, nicht benötigt); Abstand Festkurs zu Toto zum Zeitpunkt 2 min; `log Toto-Quote 2 min` (Q41); PMU-Tendenzfeld; Kennzeichen für fehlende Abfragen (Q24). Ergänzt durch Q45 (standardisiert), Q47 (Normierung je Rennen) und Q42 (Sieger-Abschlag). |
-| Q25 | Merkmal **`grosse_prise`** (entschieden am 05.12.2026): 1, wenn PMU bei einer Abfrage bis einschließlich 2 min vor dem Start (Q38) `grossePrise` für den Starter gemeldet hat, sonst 0. Quelle ist die Spalte `grosse_prise` der Toto-Datei (erfasst ab PR #296, vorher aus `rapport_roh`). Befund vom 04.12. (Pau, 8 Rennen): Bei allen 6 Pferden mit `grossePrise` lief die Quote danach wieder hoch, keines gewann. Eine Verkürzung durch einen einzelnen großen Einsatz ist eher Rauschen als spätes Geld. |
+| Q25 | Merkmal **`grosse_prise`** (entschieden am 05.12.2026): 1, wenn PMU bei einer Abfrage bis einschließlich 2 min vor dem Start (Q38) `grossePrise` für den Starter gemeldet hat, sonst 0. Quelle ist die Spalte `grosse_prise` der Toto-Datei (erfasst ab PR #296, vorher aus `rapport_roh`). Befund vom 04.12. (Pau, 8 Rennen): Bei allen 6 Pferden mit `grossePrise` lief die Quote danach wieder hoch, keines gewann. Eine Verkürzung durch einen einzelnen großen Einsatz ist eher Rauschen als spätes Geld. Nicht bestätigt durch 04.–06.12., siehe Q56. |
 | Q41 | **`log Toto-Quote 2 min` auch in Modell 2** (entschieden am 06.12.2026, ergänzt Q8). Modell 2 ist eine Regression über alle Starter, nicht je Rennen; dort zählt die Höhe der Quote (Favoriten und Außenseiter bewegen sich am Schluss unterschiedlich). Bisher kam sie nur indirekt über Marktanteil und Favoritenrang hinein. Der Festkurs bleibt **kein** eigenes Merkmal: Mit dem Abstand Festkurs zu Toto (log Festkurs − log Toto 2 min) und `log Toto-Quote 2 min` steckt er schon vollständig drin. |
 
 ### Value und Schattenmodus
@@ -172,6 +173,40 @@ hoch ausgewiesen oder eine Hürde gesetzt, die nichts prüft (Q42–Q44), die ü
 |---|---|
 | Q51 | **Lesen über die neuen Module (ergänzt Q39, Q27, Q49).** Endquote, Sieger (inkl. totem Rennen) und Nichtstarter holt das Training über `tagesergebnis.lesen(base, tag)` (`Rennen`, `Starter.endquote`, `Starter.pos`), nicht mit eigenem Parquet-Lesen. Karten-Werte, die nicht in der Schattendatei stehen, holt es über `karte.py` mit `race_id` und Startnummer. Das betrifft vor allem die Modell-Siegchance `sieg` für das Merkmal `log(sieg ÷ sieg_blind)` (Q49): `merkmale()` schreibt nur `p_power` (= `sieg_blind`) und `vf`. Zusätzlich schreibt `merkmale()` ab Arbeitspaket 3 `p_modell` (`sieg`) in die Schattendatei, damit die Schattenzeile alle Merkmale von Modell 1 enthält; für die Tage davor kommt `sieg` aus der Karte. |
 | Q52 | **Arbeitspaket 4 baut auf `wettregel.py` auf (ändert Q35, Q37).** Die Wettregel wird nur noch über `wettregel.py` ausgewertet (Auswahl, Modell-Tipps, Einsatz). Arbeitspaket 4 liest Schwellen und das fristauslösende `ab`-Datum (Q50) dort und baut keine eigene Kopie. |
+
+### Befund der ersten Toto-Tage (04.–06.12.2026, entschieden am 07.12.2026)
+
+Abgleich der Toto-Dateien vom 04., 05. und 06.12.2026 mit Endquote und Einlauf von PMU: 35 Rennen, 391 Starter,
+35 Sieger. Das ist zu wenig für belastbare Aussagen; Festkurs, Power und Value-Faktor waren beim Abgleich nicht
+verfügbar, `fk_toto_2`, `fall_125`/`fall_160`, `log p_power`, `log Value-Faktor` und `log(sieg ÷ sieg_blind)` sind
+also ungeprüft.
+
+- **Die letzten 2 min tragen viel.** Die Bewegung Toto 2 min → Endquote streut stärker (sd 0,23 in log) als die
+  Bewegung 5→2 min (0,14). Die Quote der Sieger fällt danach im Schnitt um 8 %, die der Verlierer steigt um 9 %; der
+  Markt zur Endquote sagt Sieger klar besser voraus als der Markt 2 min (z = −2,5). Die Endquote ist kein Merkmal,
+  sie ist beim Wetten unbekannt; der Befund bestätigt aber den Sieger-Abschlag (Q42) und die Hürde Markt 2 min (Q44).
+  Sieger: Endquote ÷ Toto 2 min im Schnitt 0,95.
+- **Spätbewegung hängt an der Quotenhöhe.** Mittlere Bewegung 2 min → Endquote (log): Toto 2 min ≤ 4: +0,02;
+  4–8: −0,04; 8–15: +0,04; 15–30: +0,11; > 30: +0,25. Ein lineares Modell 2 erklärt 19 % der Streuung, fast nur über
+  `log Toto-Quote 2 min` (bestätigt Q41) und `bew_5_2` (Korrelation 0,24, die Bewegung setzt sich fort).
+  Sieger je Quotenhöhe: ≤ 4: 4 statt 7,5 erwartet, 4–8: 21 statt 13,9, > 30: 0 statt 1,2.
+- **Die Bewegung 60→5 min hängt an der Quotenhöhe** (Korrelation 0,53 mit `log Toto-Quote 2 min`), weil Außenseiter
+  den ganzen Tag steigen.
+- **`tendenz_2` sagt nichts:** Korrelation mit der Bewegung 5→2 min nur 0,21, oft 0 trotz 10 % Bewegung; in
+  Modell 1 z = −0,4, mit der Spätbewegung Korrelation 0,04.
+- **`grosse_prise`:** 30 Starter, 5 Sieger statt 2,9 erwartet, also das Gegenteil des Befunds vom 04.12. (Q25).
+- **`referenz_quote` ist keine Morgenquote:** PMU setzt sie 5–37 min, meist rund 30 min vor dem Start; sie entspricht
+  etwa der 30-min-Abfrage und ist kein eigenes Merkmal.
+- **`quote_stand`:** bei 60 und 30 min im Schnitt 7 min alt (höchstens 15), bei 15, 5 und 2 min unter 0,5 min
+  (bestätigt Q45 (2)).
+
+| # | Entscheidung |
+|---|---|
+| Q53 | **`tendenz_2` kein Merkmal mehr (ändert Q40).** Es geht in keines der beiden Modelle ein. `merkmale()` schreibt die Spalte weiter in die Schattendatei, damit sie später noch einmal geprüft werden kann. |
+| Q54 | **Toto-Bewegungen relativ zur Quotenhöhe (ergänzt Q45, Q46).** Wie beim Quotenfall (Q46) wird je Bewegung (Modell 1: 60→5 und 5→2 min; Modell 2: die vier Einzelbewegungen) eine Gerade auf `log Toto-Quote 2 min` über alle Starter der Trainingsdaten geschätzt und im Modell eingefroren. Merkmal ist die Abweichung von dieser Geraden. Fehlende Abfragen zählen weiter 0 (Q24), vor dem Abzug der Geraden. Das erste Training zeigt die Steigungen. |
+| Q55 | **Rückgriff auf `rapport_roh` in `merkmale()` (ergänzt Q25).** Fehlt die Spalte `grosse_prise` oder ist `tendenz` leer (Dateien vor PR #296, z. B. 04.12.2026), liest `merkmale()` `grossePrise` und `nombreIndicateurTendance` aus `rapport_roh`. Umgesetzt am 07.12.2026. |
+| Q56 | **Befund zu `grosse_prise` abgeschwächt (ändert Q25).** Der Befund vom 04.12. (keines der 6 Pferde gewann) ist durch 04.–06.12. nicht bestätigt (5 von 30 gewannen, 2,9 erwartet). Das Kennzeichen bleibt Merkmal, ohne Erwartung an die Richtung. |
+| Q57 | **`referenz_quote` kein Merkmal.** Sie wird weiter erfasst, ist aber etwa die Quote 30 min vor dem Start; der Kommentar in `toto.py` ist berichtigt. |
 
 ### Training
 

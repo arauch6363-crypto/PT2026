@@ -6,6 +6,7 @@ Merkmale je Starter – eine reine Funktion, die auch das Training (Arbeitspaket
 from __future__ import annotations
 
 import csv
+import json
 from pathlib import Path
 
 import numpy as np
@@ -24,14 +25,32 @@ def _zahl(x) -> float | None:
     return None if np.isnan(f) else f
 
 
+def _roh_feld(v: pd.DataFrame, spalte: str, feld: str) -> pd.Series:
+    """Spalte der Toto-Datei; wo sie fehlt oder leer ist, das Feld aus rapport_roh. Dateien vor PR #296 (z. B.
+    04.12.2026) haben keine Spalte grosse_prise und eine leere Spalte tendenz, beides steht nur im Rohfeld (Q25)."""
+    def aus_roh(s):
+        try:
+            return json.loads(s).get(feld) if isinstance(s, str) and s.strip() else None
+        except ValueError:
+            return None
+    roh = v["rapport_roh"].map(aus_roh) if "rapport_roh" in v else pd.Series(None, index=v.index, dtype=object)
+    if spalte not in v:
+        return roh
+    wert = v[spalte].astype(object)
+    leer = wert.isna() | (wert.astype(str).str.strip() == "")
+    return wert.where(~leer, roh)
+
+
 def merkmale(verlauf: pd.DataFrame, rennen: dict) -> pd.DataFrame:
     """Merkmale je Starter eines Rennens. verlauf: Toto-Zeilen (race_id, saddle_no, minuten_soll, toto_quote, …),
     rennen: Rennen der Karte (race_id, runners mit no, power, fk)."""
     v = verlauf[verlauf["race_id"].astype(str) == str(rennen["race_id"])]
     quote = {(int(n), int(m)): _zahl(q) for n, m, q in zip(v["saddle_no"], v["minuten_soll"], v["toto_quote"])}
-    bis = v[v["minuten_soll"].astype(int) >= LETZTE]
-    gp = {int(n) for n, g in zip(bis["saddle_no"], bis["grosse_prise"]) if str(g).strip().lower() in ("true", "1")}
-    tendenz = {int(n): _zahl(t) for n, m, t in zip(v["saddle_no"], v["minuten_soll"], v["tendenz"])
+    bis = v["minuten_soll"].astype(int) >= LETZTE
+    gp = {int(n) for n, b, g in zip(v["saddle_no"], bis, _roh_feld(v, "grosse_prise", "grossePrise"))
+          if b and str(g).strip().lower() in ("true", "1")}
+    tendenz = {int(n): _zahl(t) for n, m, t in zip(v["saddle_no"], v["minuten_soll"],
+                                                   _roh_feld(v, "tendenz", "nombreIndicateurTendance"))
                if int(m) == LETZTE}
     letzter = v.sort_values("minuten_soll", ascending=False).groupby("saddle_no")["statut"].last()
     abgemeldet = {int(n) for n, st in letzter.items() if str(st) != "PARTANT"}
