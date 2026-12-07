@@ -293,3 +293,16 @@ def test_ausloeser_im_blatt(capsys):
     x = {"no": 3, "horse": "X", "form_lines": [], "days": 90}
     blatt.blatt({"x": x, "fk": 5.0, "p": 0.2, "rang": 1, "n": 8, "value": 0.1}, {**RENNEN, "race_id": "20261121R1C1"}, 60)
     assert "- Auslöser: G-KEIN-REFERENZ kein Lauf ≈heute im Blatt · F-PAUSE 90 Tage" in capsys.readouterr().out
+
+
+def test_laeuft_mit_python_I_aus_fremdem_ordner(tmp_path):
+    """Die automatische Aufgabe ruft blatt.py mit python3 -I auf; karte.py kommt aus dem Repo."""
+    import gzip
+    import json
+    import subprocess
+    import sys
+    p = tmp_path / "racecard_20261201_daten.json.gz"
+    with gzip.open(p, "wt", encoding="utf-8") as f:
+        json.dump({"date": "2026-12-01", "races": {}}, f)
+    r = subprocess.run([sys.executable, "-I", str(_PFAD), str(p)], cwd=tmp_path, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
