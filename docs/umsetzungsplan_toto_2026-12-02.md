@@ -207,6 +207,7 @@ also ungeprüft.
 | Q55 | **Rückgriff auf `rapport_roh` in `merkmale()` (ergänzt Q25).** Fehlt die Spalte `grosse_prise` oder ist `tendenz` leer (Dateien vor PR #296, z. B. 04.12.2026), liest `merkmale()` `grossePrise` und `nombreIndicateurTendance` aus `rapport_roh`. Umgesetzt am 07.12.2026. |
 | Q56 | **Befund zu `grosse_prise` abgeschwächt (ändert Q25).** Der Befund vom 04.12. (keines der 6 Pferde gewann) ist durch 04.–06.12. nicht bestätigt (5 von 30 gewannen, 2,9 erwartet). Das Kennzeichen bleibt Merkmal, ohne Erwartung an die Richtung. |
 | Q57 | **`referenz_quote` kein Merkmal.** Sie wird weiter erfasst, ist aber etwa die Quote 30 min vor dem Start; der Kommentar in `toto.py` ist berichtigt. |
+| Q58 | **Power-Siegchance genauer und Rückfall je Starter (ergänzt Q43, Q49; entschieden am 07.12.2026 nach Sichtung von `schatten_20261207.csv`).** Die Karte schreibt `sieg` und `sieg_blind` mit 4 statt 3 Nachkommastellen; bei Außenseitern (0,005) verfälschte die Rundung `log p_power` und `log(sieg ÷ sieg_blind)` um bis zu ±10 %, und ein auf 0 gerundetes `sieg_blind` stellte bisher das ganze Rennen still auf `sieg` um. `merkmale()` fällt jetzt je Starter auf `sieg` zurück und schreibt die Quelle in die neue Spalte `p_quelle` (`blind`, `sieg`, `fehlt`); Arbeitspaket 3 kann Zeilen ohne `blind` erkennen. Schattendateien bis 07.12.2026 bleiben bei 3 Stellen und ohne `p_quelle`. |
 
 ### Training
 
@@ -273,7 +274,8 @@ Q19 wurde offen gelassen. Die Empfehlung gilt, bis der Nutzer etwas anderes sagt
      gegen alle Starter (Q42) und Log-Loss des Markts 2 min gegen Power (Q44).
    - Glossar berichtigen (Q49) und die Begriffe Sieger-Abschlag, Markt 2 min und Power-Siegchance aufnehmen.
    - Endquote und Sieger über `tagesergebnis.lesen()`, fehlende Karten-Werte (`sieg`) über `karte.py`;
-     `merkmale()` schreibt zusätzlich `p_modell` (Q51).
+     `merkmale()` schreibt zusätzlich `p_modell` (Q51);
+     Zeilen mit `p_quelle` ≠ `blind` (Q58) gesondert behandeln.
 4. **Dashboard**: Trainingsteil sowie der Abschnitt Toto-Schattenmodus in `value_bets.py` und
    `value_dashboard_template.html`. Der Abschnitt nutzt den eingestellten Filter (`auswahl()`) als Wettregel und
    zeigt die Strategien A, B, C und D (Q28, Q31, Q34), dazu die gültige Einstellung mit Datum (Q30, Q33a). Die

@@ -2913,8 +2913,8 @@ def vorhersage(hist: pd.DataFrame, heute_zeilen: pd.DataFrame, modell: dict, log
             p = 100 + 10 * (z["staerke"] - mu) / sd if sd and sd > 0 else 100.0
             out[(r_, int(z["no"]))] = {"p": int(round(p)),
                                        "pred": round(float(z["pred"]), 3) if meta.get("art", "regression") == "regression" else None,
-                                       "sieg": round(float(z["sieg"]), 3),
-                                       "sieg_blind": round(float(z["sieg_blind"]), 3), "sieg_quelle": z["quelle"],
+                                       "sieg": round(float(z["sieg"]), 4),      # 4 Stellen: Außenseiter (Toto-Merkmale)
+                                       "sieg_blind": round(float(z["sieg_blind"]), 4), "sieg_quelle": z["quelle"],
                                        "sieg_schatten": round(float(z["sieg_sh"]), 4) if sch_ else None,
                                        "wert": round(float(z["wert"]), 2) if pd.notna(z["wert"]) else None,
                                        "gold": bool(z["gold"]), "warn": bool(z["warn"]),
