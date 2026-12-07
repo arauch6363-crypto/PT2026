@@ -1,5 +1,5 @@
 {
-  "beschreibung": "Gültige Einstellung (Wettregel + Toto-Schwellen) mit Datum, siehe docs/umsetzungsplan_toto_2026-12-02.md Q33a, Q35-Q37. Neuer Eintrag statt Änderung; ehrlich bewertet wird nur ab 'ab' des jüngsten Eintrags. 'filter' hat dieselben Felder wie VORGABE in value_dashboard_template.html; value_bets setzt den jüngsten als Vorgabe ins Dashboard. 'einsatz' (ab 2026-12-08): Parameter der Einsatz-Formel in wettregel.py.",
+  "beschreibung": "Gültige Einstellung (Wettregel + Toto-Schwellen) mit Datum, siehe docs/umsetzungsplan_toto_2026-12-02.md Q33a, Q35-Q37, Q50. Neuer Eintrag statt Änderung; ehrlich bewertet wird nur ab 'ab' des jüngsten Eintrags, der Auswahl ('filter' ohne 'st') oder 'schwellen' ändert – eine reine Einsatz-Änderung ('st', 'einsatz') setzt die Frist nicht neu in Gang (Q50). 'filter' hat dieselben Felder wie VORGABE in value_dashboard_template.html; value_bets setzt den jüngsten als Vorgabe ins Dashboard. 'einsatz' (ab 2026-12-08): Parameter der Einsatz-Formel in wettregel.py.",
   "eintraege": [
     {
       "ab": "2026-12-07",
