@@ -32,6 +32,7 @@ def test_regel_nach_datum():
     assert wr.eintrag(eintraege[0]["ab"])["ab"] == eintraege[0]["ab"]
     assert wr.eintrag("2099-01-01") == eintraege[-1]
     assert wr.eintrag("2000-01-01") == eintraege[0]          # vor dem ersten Eintrag: der erste
+    assert wr.eintrag(eintraege[0]["ab"].replace("-", "")) == eintraege[0]   # auch JJJJMMTT
 
 
 def test_modell_tipps_mit_kennzahlen():

@@ -211,13 +211,14 @@ def h5(h: pd.DataFrame, base: Path | None):
     mit Rennart und TR/ARR/RTR-Rang; Prognose/Konsens aus den Kartendaten, ältere Tage aus der Marktdatei."""
     ordner = Path(base) / "racecards" if base else None
     claude = {f.name[9:17]: f for f in sorted(ordner.glob("racecard_*_claude.json"))} if ordner else {}
-    karten = {t: q[0] for t, q in karte.quellen(ordner).items() if t not in claude} if ordner else {}
+    karten = {t: q for t, q in karte.quellen(ordner).items() if t not in claude} if ordner else {}
     z = []
-    for tag, f in sorted({**claude, **karten}.items()):
+    for tag, quellen in sorted({**{t: [f] for t, f in claude.items()}, **karten}.items()):
         try:
-            dd = karte.laden(f)
+            dd = karte.lesen_aus(quellen, tag)             # beste lesbare Quelle; kaputte .gz: nächste
         except karte.LESEFEHLER:
             continue
+        f = quellen[0]
         fm = f.with_name(f"racecard_{tag}_markt.json")                  # seit dem blinden Ablauf: Prognose dort
         try:
             mk = json.loads(fm.read_text(encoding="utf-8")) if fm.exists() else {}

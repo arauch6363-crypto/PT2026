@@ -56,6 +56,9 @@ def test_quellen_beste_zuerst_und_zeitraum(tmp_path):
     assert [p.name for p in q["20261201"]] == ["racecard_20261201_daten.json.gz", "racecard_20261201_daten.json",
                                               "racecard_20261201.html"]
     assert karte.tage(tmp_path, rekursiv=True) == ["20261120", "20261201"]
+    _gz(sub / "racecard_20261201_daten.json.gz", D1)                  # gleiche Art in zwei Ordnern: der
+    q = karte.quellen(tmp_path, rekursiv=True)["20261201"]            # lexikografisch letzte Pfad zuerst
+    assert q[:2] == [tmp_path / "racecard_20261201_daten.json.gz", sub / "racecard_20261201_daten.json.gz"]
     assert karte.tage(tmp_path, ab="2026-11-25", rekursiv=True) == ["20261201"]
     assert karte.tage(tmp_path, bis="20261130", rekursiv=True) == ["20261120"]
 

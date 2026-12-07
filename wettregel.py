@@ -3,7 +3,7 @@
 Die gültige Wettregel steht mit Datum in ``wettregel.json`` (je Eintrag ``ab``, ``filter`` = Felder der
 Dashboard-Vorgabe, ``einsatz``, ``schwellen``). Dieses Modul liest sie und entscheidet daraus
 
-- die **Modell-Tipps** eines Rennens (``modell_tipps``): Modell-Rang ≤ rang_max (nach der Siegchance power.sieg,
+- die **Modell-Tipps** eines Rennens (``modell_tipps``): Modell-Rang ≤ rang_max (nach der Modell-Siegchance power.sieg,
   Gleichstand zählt), Value-Faktor power.wert ≥ vf_min, Value Festkurs × power.sieg − 1 ≥ 0 und Sieg-Festkurs;
   davon jedes mit Modell-Rang ≤ rang_immer, ein passendes mit höherem Rang nur mit dem höchsten Kelly-Anteil aller
   passenden (Gleichstand: kleinere Nummer). NAP/BET schließt der Aufrufer selbst aus.
@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 
 DATEI = Path(__file__).with_name("wettregel.json")
@@ -39,7 +40,13 @@ class Regel:
 
 
 def _eintraege(datei: Path = DATEI) -> list[dict]:
-    return json.loads(Path(datei).read_text(encoding="utf-8"))["eintraege"]
+    p = Path(datei)
+    return _eintraege_gelesen(str(p), p.stat().st_mtime_ns)
+
+
+@lru_cache(maxsize=8)
+def _eintraege_gelesen(pfad: str, _stand: int) -> list[dict]:   # je Dateistand einmal lesen (Simulation: je Wette)
+    return json.loads(Path(pfad).read_text(encoding="utf-8"))["eintraege"]
 
 
 def eintrag(datum: str | None = None, datei: Path = DATEI) -> dict:
@@ -48,7 +55,8 @@ def eintrag(datum: str | None = None, datei: Path = DATEI) -> dict:
     es = _eintraege(datei)
     if datum is None:
         return es[-1]
-    gueltig = [e for e in es if e["ab"] <= str(datum)[:10]]
+    d = str(datum).replace("-", "")[:8]                    # JJJJ-MM-TT oder JJJJMMTT
+    gueltig = [e for e in es if e["ab"].replace("-", "") <= d]
     return gueltig[-1] if gueltig else es[0]
 
 

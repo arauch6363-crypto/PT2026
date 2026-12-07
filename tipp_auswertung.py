@@ -144,7 +144,7 @@ def _ergebnis(base: Path, tag: str) -> pd.DataFrame:
         return _ergebnis_dividenden(Path(base) / "parquet" / "pmu_dividends" / f"{tag}.parquet")
     z = []
     for rid, r in tagesergebnis.lesen(base, tag).items():
-        plaetze = tagesergebnis.bezahlte_plaetze(sum(1 for s in r.starter.values() if s.pos is not None))
+        plaetze = r.bezahlte_plaetze
         for no, s in r.starter.items():
             z.append({"race_id": rid, "no": no, "pos": s.pos, "odds": s.endquote, "W": int(s.pos == 1),
                       "P": int(s.pos is not None and s.pos <= plaetze), "div": r.dividende.get(no)})

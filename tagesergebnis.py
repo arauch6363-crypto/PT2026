@@ -8,7 +8,7 @@ und liefert je Rennen:
 - ``sieger``: alle Startnummern mit ``pmu_runners.finish_pos`` = 1 (totes Rennen: mehrere).
 - je Starter ``pos`` (finish_pos), ``endquote`` (Toto-Quote beim Start, ``odds_final``, nur > 1) und
   ``nichtstarter`` (status oder incident NON_PARTANT: nach dem Bau der Karte zurückgezogen, Wette erstattet).
-- ``dividende``: Sieg-Dividende im Toto (SIMPLE_GAGNANT, € je 1 €) je Sieger.
+- ``dividende``: Sieg-Dividende im Toto (SIMPLE_GAGNANT, nationaler Pool, ohne Rückzahlung; € je 1 €) je Sieger.
 
 Dazu die Platz-Regel: bis 7 Starter werden zwei Plätze bezahlt, ab 8 drei (``bezahlte_plaetze``).
 
@@ -54,6 +54,11 @@ class Rennen:
         """Zahl der Sieger (totes Rennen: > 1; der Festkurs Sieg wird dann durch sie geteilt)."""
         return max(1, len(self.sieger))
 
+    @property
+    def bezahlte_plaetze(self) -> int:
+        """Bezahlte Plätze nach der Zahl der Starter mit Zielposition."""
+        return bezahlte_plaetze(sum(1 for s in self.starter.values() if s.pos is not None))
+
     def platz(self, no: int) -> int | None:
         """Platz im Einlauf; ein Sieger im toten Rennen zählt als 1, auch wenn der Einlauf ihn nicht nennt."""
         if self.einlauf is None:
@@ -97,10 +102,11 @@ def aus_zeilen(laeufer: list[dict], rennen: list[dict] = (), dividenden: list[di
     for z in rennen:
         if z.get("race_id") is not None:
             out.setdefault(str(z["race_id"]), Rennen(str(z["race_id"]))).einlauf = _einlauf(z.get("finish_order"))
-    for z in dividenden:
+    for z in dividenden:                                   # nur der nationale Pool, ohne Rückzahlungen
         no, d = _zahl(z.get("combination")), _zahl(z.get("dividend_eur_per_1eur"))
-        if z.get("bet_type") == "SIMPLE_GAGNANT" and no is not None and d is not None and str(z.get("race_id")) in out:
-            out[str(z["race_id"])].dividende[int(no)] = d
+        if (z.get("bet_type") == "SIMPLE_GAGNANT" and no is not None and d is not None and z.get("refunded") is not True
+                and str(z.get("audience") or "NATIONAL") == "NATIONAL" and str(z.get("race_id")) in out):
+            out[str(z["race_id"])].dividende.setdefault(int(no), d)
     return out
 
 
@@ -117,7 +123,7 @@ def lesen_dateien(laeufer=None, rennen=None, dividenden=None) -> dict[str, Renne
     return aus_zeilen(
         _zeilen(laeufer, ["race_id", "saddle_no", "horse", "finish_pos", "odds_final", "status", "incident"]),
         _zeilen(rennen, ["race_id", "finish_order"]),
-        _zeilen(dividenden, ["race_id", "bet_type", "combination", "dividend_eur_per_1eur"]))
+        _zeilen(dividenden, ["race_id", "bet_type", "combination", "dividend_eur_per_1eur", "audience", "refunded"]))
 
 
 def lesen(base: str | Path, tag) -> dict[str, Rennen]:

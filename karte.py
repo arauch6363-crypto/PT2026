@@ -71,7 +71,9 @@ def quellen(ordner: str | Path, rekursiv: bool = False) -> dict[str, list[Path]]
         m = NAME.fullmatch(p.name)
         if m:
             out.setdefault(m.group(1), []).append(p)
-    return {t: sorted(ps, key=lambda p: (RANG[NAME.fullmatch(p.name).group(2)], str(p))) for t, ps in sorted(out.items())}
+    # gleiche Art in mehreren Unterordnern: der lexikografisch letzte Pfad zuerst (wie bisher im Dashboard)
+    return {t: sorted(sorted(ps, key=str, reverse=True), key=lambda p: RANG[NAME.fullmatch(p.name).group(2)])
+            for t, ps in sorted(out.items())}
 
 
 def tage(ordner: str | Path, ab=None, bis=None, rekursiv: bool = False) -> list[str]:

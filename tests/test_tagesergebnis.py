@@ -22,7 +22,9 @@ LAEUFER = [
 RENNEN = [{"race_id": "R1C1", "finish_order": "3 - 1"}, {"race_id": "R1C2", "finish_order": None}]
 DIVIDENDEN = [{"race_id": "R1C1", "bet_type": "SIMPLE_GAGNANT", "combination": "3", "dividend_eur_per_1eur": 2.1},
               {"race_id": "R1C1", "bet_type": "SIMPLE_GAGNANT", "combination": "5", "dividend_eur_per_1eur": 3.4},
-              {"race_id": "R1C1", "bet_type": "SIMPLE_PLACE", "combination": "1", "dividend_eur_per_1eur": 1.2}]
+              {"race_id": "R1C1", "bet_type": "SIMPLE_PLACE", "combination": "1", "dividend_eur_per_1eur": 1.2},
+              {"race_id": "R1C1", "bet_type": "SIMPLE_GAGNANT", "combination": "3", "dividend_eur_per_1eur": 9.9,
+               "audience": "INTERNATIONAL"}]                                     # anderer Pool: zählt nicht
 
 
 def test_sieger_totes_rennen_nichtstarter_endquote():
