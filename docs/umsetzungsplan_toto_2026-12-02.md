@@ -10,6 +10,10 @@ Einstellung in `wettregel.json` (Q33a–Q33c, Q35–Q37), alles vom Nutzer am 06
 den Entscheidungszeitpunkt auf 2 min vor dem Start gelegt und das Nachtragen der Ergebnisse gestrichen (Q38–Q39);
 danach die Merkmale ergänzt (Q40–Q41). Vor Arbeitspaket 3 wurde die Konzeption von Modell 1 und 2 noch einmal
 geprüft; der Nutzer hat am 06.12.2026 alle Punkte der Prüfung übernommen (Q42–Q49).
+
+**Stand 07.12.2026:** Nach dem Refactor in PR #310 (`wettregel.py`, `karte.py`, `tagesergebnis.py`) nachgezogen:
+Arbeitspaket 3 liest Ergebnisse und Karten-Werte über die neuen Module, und eine reine Einsatz-Änderung in
+`wettregel.json` setzt die Frist nicht neu in Gang (Q50–Q52, vom Nutzer am 07.12.2026 entschieden).
 Nächster Schritt ist Arbeitspaket 3.
 
 ## Ziel
@@ -133,14 +137,15 @@ Schattendaten gewählt wird, rückwirkend zu gut aus, genau wie eine dort gefund
 | Q33c | **Prüfzeitraum vorher festgelegt.** Bewährt ist das Toto-Modell frühestens **12 Wochen** nach der Festlegung der gültigen Einstellung, und nur, wenn B oder D über diesen Zeitraum mehr Gewinn bringen als A **und** beide Modelle ihre Platzhalter schlagen (Q33b). Den t-Wert des Unterschieds zeigt das Dashboard, er ist aber keine Hürde. Jede Änderung an Regel oder Schwellen setzt die Frist neu in Gang. |
 | Q35 | **Ablage in `wettregel.json` im Repo.** Eine Liste von Einträgen mit `ab` (Datum, ab dem die Einstellung gilt), `filter` (die Dashboard-Einstellung, dieselben Felder wie `VORGABE` in `value_dashboard_template.html`) und `schwellen` (`toto_value_b`, `toto_kandidat`). Das Dashboard nimmt seine Vorgabe aus dem jüngsten Eintrag, ebenso Python; später liest auch der Wett-Agent die Datei. Die Frist aus Q33a/Q33c richtet sich nach `ab`. Änderungen sind über Git nachvollziehbar. |
 | Q36 | **Erster Eintrag ab Montag, 07.12.2026**, mit der heutigen Vorgabe (Modell-Rang ≤ 3 mit Haken „letzter Rang nur mit höchstem Kelly“, Value-Faktor ≥ 1,05, Value ≥ 0, „höchstens 1 je Rennen“ aus) und den Schwellen 0 und +10 %. Die 12-Wochen-Frist endet damit frühestens am **01.03.2027**. Alles vor dem 07.12. gilt als rückwirkend. |
-| Q37 | **Die Datei entsteht sofort (06.12.2026)**, damit die Festlegung nachweisbar vor den Daten liegt, die sie bewerten. Gelesen wird sie erst ab Arbeitspaket 4. Bis dahin bleibt `VORGABE` im Dashboard stehen, und ein Test (`tests/test_wettregel.py`) prüft, dass sie mit dem jüngsten Eintrag übereinstimmt. |
+| Q37 | **Die Datei entsteht sofort (06.12.2026)**, damit die Festlegung nachweisbar vor den Daten liegt, die sie bewerten. ~~Gelesen wird sie erst ab Arbeitspaket 4. Bis dahin bleibt `VORGABE` im Dashboard stehen, und ein Test (`tests/test_wettregel.py`) prüft, dass sie mit dem jüngsten Eintrag übereinstimmt.~~ Seit PR #310 liest `wettregel.py` die Datei schon (Wett-Agent, Karte, Einsatz), und das Dashboard nimmt seine Vorgabe aus dem jüngsten Eintrag; `VORGABE` im Template ist nur noch der Rückfall (siehe Q52). |
+| Q50 | **Eine reine Einsatz-Änderung setzt die Frist nicht neu in Gang (ergänzt Q33a, Q33c; entschieden am 07.12.2026).** Fristauslösend sind nur Änderungen an der Auswahl (`filter` ohne `st`) und an den `schwellen`. Die Strategien A–D rechnen mit 1 Einheit je Wette, der Einsatz (`st`, `einsatz`) berührt den Vergleich also nicht. Der Eintrag ab 08.12.2026 (Einsatz wie der Wett-Agent, `st: "agent"`) ändert nur den Einsatz; maßgeblich bleibt der 07.12.2026, die 12-Wochen-Frist endet weiter frühestens am **01.03.2027**. Das Dashboard bestimmt das `ab`-Datum der Frist daher als jüngsten Eintrag, dessen Auswahl oder Schwellen sich vom vorigen unterscheiden. |
 
 ### Entscheidungszeitpunkt und Ergebnisse (entschieden am 06.12.2026, bei Arbeitspaket 2)
 
 | # | Entscheidung |
 |---|---|
 | Q38 | **Entscheidungszeitpunkt 2 min statt 5 min (ändert Q2, Q8, Q14, Q15, Q23, Q24, Q25, Q32).** Der Schattenmodus läuft nach der 2-min-Abfrage, sie ist die Bezugsquote beider Modelle (Toto 2 min, Abstand zum Festkurs, `fall_125`/`fall_160`, Platzhalter von Modell 2). Begründung des Nutzers: 2 min reichen normalerweise zum Wetten, und die Bewegung 5→2 min ist ein potenziell nützliches Merkmal (`bew_5_2`). Die 5-min-Abfrage wird damit eine frühere Abfrage wie 60/30/15 (fehlt sie: Bewegung 0 und Kennzeichen `fehlt_5`). Fehlt die 2-min-Abfrage, gibt es keine Schattenzeile. |
-| Q39 | **Kein Nachtragen von Endquote und Sieg in die Schattendatei (ändert Q15).** Beides steht schon in `<BASE>/parquet/pmu_runners/JJJJMMTT.parquet` (`odds_final`, `finish_pos`). Training (Arbeitspaket 3) und Dashboard (Arbeitspaket 4) holen es beim Lesen über `race_id` und Startnummer dazu, wie das Value-Dashboard schon heute. So gibt es eine einzige Quelle und keinen zusätzlichen Schritt im Morgenablauf. |
+| Q39 | **Kein Nachtragen von Endquote und Sieg in die Schattendatei (ändert Q15).** Beides steht schon in `<BASE>/parquet/pmu_runners/JJJJMMTT.parquet` (`odds_final`, `finish_pos`). Training (Arbeitspaket 3) und Dashboard (Arbeitspaket 4) holen es beim Lesen über `race_id` und Startnummer dazu, wie das Value-Dashboard schon heute. So gibt es eine einzige Quelle und keinen zusätzlichen Schritt im Morgenablauf. Seit PR #310 über `tagesergebnis.lesen()` (Q51). |
 
 ### Prüfung der Modellkonzeption vor Arbeitspaket 3 (vom Nutzer übernommen am 06.12.2026)
 
@@ -160,6 +165,13 @@ hoch ausgewiesen oder eine Hürde gesetzt, die nichts prüft (Q42–Q44), die ü
 | Q47 | **Modell 2 je Rennen normiert (ergänzt Q8).** Im Toto ist Σ 1 ÷ Quote je Rennen durch den PMU-Abzug praktisch festgelegt (bis auf Rundung und Mindestquote). Einzelne Ridge-Prognosen halten das nicht ein. Nach der Prognose werden die Endquote-Prognosen eines Rennens deshalb so skaliert, dass Σ 1 ÷ Endquote-Prognose gleich Σ 1 ÷ Toto-Quote 2 min ist (über die Starter mit 2-min-Quote). Der Sieger-Abschlag (Q42) wird auf den normierten Prognosen geschätzt. |
 | Q48 | **`log Value-Faktor` statt Value-Faktor (ergänzt Q23).** Der Value-Faktor ist exp(k · Score), linear wirkt erst sein Logarithmus. Fehlt er (kein Value-Modell), zählt Value-Faktor 1, also log 0. |
 | Q49 | **Offset bleibt `sieg_blind`, Schichten als ein Merkmal (ergänzt Q7, Q14, Q23).** Der Offset ist die Power-Siegchance `sieg_blind`, also Power vor Value-Faktor, Kommentar- und Prognose-Schicht. Das ist vertretbar, weil die Prognose-Schicht über die cote probable schon Marktwissen enthält, das über das Toto ohnehin hereinkommt. Die Kommentar-Schicht ginge dabei aber verloren. Deshalb kommt `log(sieg ÷ sieg_blind)` als ein Merkmal dazu: die gesamte Korrektur der Modell-Siegchance durch Value-Faktor und Schichten, mit eigenem Koeffizienten. Mit Arbeitspaket 3 wird das Glossar berichtigt: Der Platzhalter ist die Power-Siegchance, nicht die Modell-Siegchance, und bei Endquote-Prognose, Schattenmodus und Platzhalter steht noch 5 min statt 2 min (Q38). |
+
+### Nach dem Refactor in PR #310 (entschieden am 07.12.2026)
+
+| # | Entscheidung |
+|---|---|
+| Q51 | **Lesen über die neuen Module (ergänzt Q39, Q27, Q49).** Endquote, Sieger (inkl. totem Rennen) und Nichtstarter holt das Training über `tagesergebnis.lesen(base, tag)` (`Rennen`, `Starter.endquote`, `Starter.pos`), nicht mit eigenem Parquet-Lesen. Karten-Werte, die nicht in der Schattendatei stehen, holt es über `karte.py` mit `race_id` und Startnummer. Das betrifft vor allem die Modell-Siegchance `sieg` für das Merkmal `log(sieg ÷ sieg_blind)` (Q49): `merkmale()` schreibt nur `p_power` (= `sieg_blind`) und `vf`. Zusätzlich schreibt `merkmale()` ab Arbeitspaket 3 `p_modell` (`sieg`) in die Schattendatei, damit die Schattenzeile alle Merkmale von Modell 1 enthält; für die Tage davor kommt `sieg` aus der Karte. |
+| Q52 | **Arbeitspaket 4 baut auf `wettregel.py` auf (ändert Q35, Q37).** Die Wettregel wird nur noch über `wettregel.py` ausgewertet (Auswahl, Modell-Tipps, Einsatz). Arbeitspaket 4 liest Schwellen und das fristauslösende `ab`-Datum (Q50) dort und baut keine eigene Kopie. |
 
 ### Training
 
@@ -225,11 +237,13 @@ Q19 wurde offen gelassen. Die Empfehlung gilt, bis der Nutzer etwas anderes sagt
    - Der erste Lauf zeigt außerdem, wie groß die beiden Hauptprobleme sind: Ø log(Endquote ÷ Toto 2 min) bei Siegern
      gegen alle Starter (Q42) und Log-Loss des Markts 2 min gegen Power (Q44).
    - Glossar berichtigen (Q49) und die Begriffe Sieger-Abschlag, Markt 2 min und Power-Siegchance aufnehmen.
+   - Endquote und Sieger über `tagesergebnis.lesen()`, fehlende Karten-Werte (`sieg`) über `karte.py`;
+     `merkmale()` schreibt zusätzlich `p_modell` (Q51).
 4. **Dashboard**: Trainingsteil sowie der Abschnitt Toto-Schattenmodus in `value_bets.py` und
    `value_dashboard_template.html`. Der Abschnitt nutzt den eingestellten Filter (`auswahl()`) als Wettregel und
    zeigt die Strategien A, B, C und D (Q28, Q31, Q34), dazu die gültige Einstellung mit Datum (Q30, Q33a). Die
-   Vorgabe des Dashboards und die Schwellen kommen aus `wettregel.json` (Q35), die doppelte `VORGABE` im Template
-   fällt weg. Gezeigt werden außerdem: Zahlen vor dem `ab`-Datum als „rückwirkend“, der t-Wert des Unterschieds zu A,
+   Vorgabe des Dashboards kommt seit PR #310 schon aus `wettregel.json`; die Schwellen und das fristauslösende
+   `ab`-Datum (ohne reine Einsatz-Änderungen, Q50) liest der Abschnitt über `wettregel.py` (Q52). Gezeigt werden außerdem: Zahlen vor dem `ab`-Datum als „rückwirkend“, der t-Wert des Unterschieds zu A,
    die Fristen aus Q33b (vier Wochen nach dem ersten Training) und Q33c (12 Wochen, frühestens 01.03.2027).
    Strategie A lässt sich vorziehen, weil sie nur vorhandene Daten braucht.
 
