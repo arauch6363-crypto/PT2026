@@ -26,7 +26,6 @@ import numpy as np
 import pandas as pd
 
 TIPP_ORDNER = "tipps"
-PLATZ_GRENZE = 7                 # bis so viele Starter Platz = 1.–2., sonst 1.–3. (wie racecard)
 KANDIDAT = {"+", "++"}
 ABWERTUNG = {"−", "−−", "-", "--"}
 
@@ -139,25 +138,19 @@ def _prognose(base: Path, tag: str) -> pd.DataFrame:
 
 
 def _ergebnis(base: Path, tag: str) -> pd.DataFrame:
-    f = Path(base) / "parquet" / "pmu_runners" / f"{tag}.parquet"
-    fd = Path(base) / "parquet" / "pmu_dividends" / f"{tag}.parquet"
-    if not f.exists():
-        return _ergebnis_dividenden(fd)
-    r = pd.read_parquet(f)
-    r = r.assign(no=pd.to_numeric(r["saddle_no"], errors="coerce"),
-                 pos=pd.to_numeric(r.get("finish_pos"), errors="coerce"),
-                 odds=pd.to_numeric(r.get("odds_final"), errors="coerce"))
-    r["starter"] = r.groupby("race_id")["pos"].transform("count")
-    r["W"] = (r["pos"] == 1).astype(int)
-    r["P"] = (r["pos"] <= np.where(r["starter"] <= PLATZ_GRENZE, 2, 3)).astype(int)
-    out = r[["race_id", "no", "pos", "odds", "W", "P"]].drop_duplicates(["race_id", "no"])
-    if fd.exists():                                   # Sieg-Dividende (Toto) für den Sieger
-        d = pd.read_parquet(fd)
-        d = d[d["bet_type"] == "SIMPLE_GAGNANT"].assign(no=lambda x: pd.to_numeric(x["combination"], errors="coerce"))
-        out = out.merge(d[["race_id", "no", "dividend_eur_per_1eur"]].rename(columns={"dividend_eur_per_1eur": "div"}),
-                        on=["race_id", "no"], how="left")
-    else:
-        out["div"] = np.nan
+    """Je Starter: pos, Endquote (odds), Sieg W, Platz P (tagesergebnis.bezahlte_plaetze) und Sieg-Dividende div."""
+    import tagesergebnis
+    if not (Path(base) / "parquet" / "pmu_runners" / f"{tag}.parquet").exists():
+        return _ergebnis_dividenden(Path(base) / "parquet" / "pmu_dividends" / f"{tag}.parquet")
+    z = []
+    for rid, r in tagesergebnis.lesen(base, tag).items():
+        plaetze = tagesergebnis.bezahlte_plaetze(sum(1 for s in r.starter.values() if s.pos is not None))
+        for no, s in r.starter.items():
+            z.append({"race_id": rid, "no": no, "pos": s.pos, "odds": s.endquote, "W": int(s.pos == 1),
+                      "P": int(s.pos is not None and s.pos <= plaetze), "div": r.dividende.get(no)})
+    out = pd.DataFrame(z, columns=["race_id", "no", "pos", "odds", "W", "P", "div"])
+    for c in ("no", "pos", "odds", "div"):
+        out[c] = pd.to_numeric(out[c], errors="coerce")
     return out
 
 

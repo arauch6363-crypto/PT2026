@@ -54,6 +54,7 @@ from zoneinfo import ZoneInfo
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import durchgang as dg  # noqa: E402
 import karte as kartenspeicher  # noqa: E402
+import tagesergebnis  # noqa: E402
 
 PARIS = ZoneInfo("Europe/Paris")
 ORDNER = Path(__file__).resolve().parent / "auswertung"
@@ -77,51 +78,22 @@ WIRKUNGEN = {"strenger", "lockerer", "neutral"}     # leer bei Vorschlägen vor 
 
 # ---------------------------------------------------------------- Einlauf
 
-def einlauf(zeilen: list[dict]) -> dict[str, dict]:
-    """race_id → {sieger: [Nr.], starter: {Nr.: {horse, pos, odds_final, nichtstarter}}} aus pmu_runners-Zeilen.
-    Dead Heat: mehrere Sieger."""
-    out: dict[str, dict] = {}
-    for z in zeilen:
-        r = out.setdefault(str(z["race_id"]), {"sieger": [], "starter": {}})
-        no = int(z["saddle_no"])
-        st = f"{z.get('status') or ''} {z.get('incident') or ''}".upper()
-        pos = z.get("finish_pos")
-        pos = int(pos) if pos is not None and not (isinstance(pos, float) and math.isnan(pos)) else None
-        r["starter"][no] = {"horse": z.get("horse"), "pos": pos, "odds_final": z.get("odds_final"),
-                            "nichtstarter": "NON_PARTANT" in st}
-        if pos == 1:
-            r["sieger"].append(no)
-    for r in out.values():
-        r["sieger"].sort()
-    return out
-
-
-def einlauf_laden(parquet: str | Path) -> dict[str, dict]:
-    import pyarrow.parquet as pq   # nur hier gebraucht
-    spalten = ["race_id", "saddle_no", "horse", "finish_pos", "odds_final", "status", "incident"]
-    return einlauf(pq.read_table(str(parquet), columns=spalten).to_pylist())
+def einlauf_laden(parquet: str | Path) -> dict[str, tagesergebnis.Rennen]:
+    """Tagesergebnis (Sieger inkl. totem Rennen, Platz, Endquote, Nichtstarter) aus dem pmu_runners-Parquet."""
+    return tagesergebnis.lesen_dateien(parquet)
 
 
 # ---------------------------------------------------------------- Tagesmaterial
 
-def _overround(rennen: dict, ein: dict) -> float:
+def _overround(rennen: dict, ein: tagesergebnis.Rennen) -> float:
     """Σ 1/Festkurs (Karte) über die Starter, die gelaufen sind."""
     s = 0.0
     for x in rennen.get("runners") or []:
         fk = (x.get("fk") or {}).get("sieg")
-        st = ein["starter"].get(int(x["no"])) if x.get("no") is not None else None
-        if fk and fk > 1 and not x.get("nr") and not (st and st["nichtstarter"]):
+        st = ein.starter.get(int(x["no"])) if x.get("no") is not None else None
+        if fk and fk > 1 and not x.get("nr") and not (st and st.nichtstarter):
             s += 1 / fk
     return s
-
-
-def _quote(x) -> float | None:
-    """Endquote aus dem Parquet: None bei fehlend, NaN oder ≤ 1."""
-    try:
-        q = float(x)
-    except (TypeError, ValueError):
-        return None
-    return q if q > 1 and not math.isnan(q) else None
 
 
 def _gruppe(no: int, kand: dict[int, dict], massstab: set[int]) -> str:
@@ -130,7 +102,7 @@ def _gruppe(no: int, kand: dict[int, dict], massstab: set[int]) -> str:
     return "massstab" if no in massstab else "sonstig"
 
 
-def material(datum: str, karte: dict, durchgaenge: dict[str, dict], ein: dict[str, dict]) -> dict:
+def material(datum: str, karte: dict, durchgaenge: dict[str, dict], ein: dict[str, tagesergebnis.Rennen]) -> dict:
     """Tagesmaterial für den Skill ergebnis-analyse. ``durchgaenge`` = durchgang.je_rennen(...).
     Marktchance eines Kandidaten = (1/Festkurs beim Durchgang) / Σ 1/Festkurs der Karte über die Starter."""
     datum = str(datum).replace("-", "")
@@ -140,7 +112,7 @@ def material(datum: str, karte: dict, durchgaenge: dict[str, dict], ein: dict[st
     for r in sorted(kartenspeicher.rennen(karte), key=lambda r: (r.get("time") or "", str(r.get("race_id")))):
         rid = str(r.get("race_id"))
         e = ein.get(rid)
-        if not e or not e["sieger"]:
+        if not e or not e.sieger:
             continue                                   # nicht gelaufen oder ohne Einlauf
         d = durchgaenge.get(rid)
         kurz = f"R{r.get('reunion')}C{r.get('race_no')}"
@@ -151,25 +123,24 @@ def material(datum: str, karte: dict, durchgaenge: dict[str, dict], ein: dict[st
         over = _overround(r, e) or 1.0
         kand = {}
         for k in d.get("kandidaten") or []:
-            st = e["starter"].get(int(k["no"]), {})
+            st = e.starter.get(int(k["no"])) or tagesergebnis.Starter(int(k["no"]))
             fk = k.get("fk")
             kand[int(k["no"])] = {
                 **{f: k.get(f) for f in ("no", "horse", "urteil", "fk", "mq", "spanne", "p_modell", "value", "pro",
                                          "gegen", "fragen", "ausschlag", "urteil_vor_pruefung", "pruefung")},
-                "pos": st.get("pos"), "nichtstarter": bool(st.get("nichtstarter")),
-                "endquote": _quote(st.get("odds_final")),
-                "gewonnen": int(k["no"]) in e["sieger"],
+                "pos": st.pos, "nichtstarter": st.nichtstarter, "endquote": st.endquote,
+                "gewonnen": int(k["no"]) in e.sieger,
                 "p_markt": (1 / fk) / over if fk and fk > 1 else None,
                 "kennungen": dg.zitierte(k)}
         ms = {int(m["no"]): m for m in d.get("massstab") or []}
-        massstab = [{**m, "pos": e["starter"].get(no, {}).get("pos"), "gewonnen": no in e["sieger"]}
+        massstab = [{**m, "pos": getattr(e.starter.get(no), "pos", None), "gewonnen": no in e.sieger}
                     for no, m in ms.items()]
         sieger = []
-        for no in e["sieger"]:
+        for no in e.sieger:
             g = _gruppe(no, kand, set(ms))
             zaehlung[g] += 1
-            sieger.append({"no": no, "horse": e["starter"].get(no, {}).get("horse"), "gruppe": g,
-                           "odds_final": e["starter"].get(no, {}).get("odds_final")})
+            sieger.append({"no": no, "horse": getattr(e.starter.get(no), "horse", None), "gruppe": g,
+                           "odds_final": getattr(e.starter.get(no), "endquote", None)})
         eintrag = {"race_id": rid, "rennen": kurz, "zeit": r.get("time"), "bahn": r.get("course"),
                    "stand": d.get("stand"), "vergleich": d.get("vergleich"), "sieger": sieger,
                    "kandidaten": list(kand.values()), "massstab": massstab}

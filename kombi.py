@@ -30,6 +30,7 @@ import pandas as pd
 
 import einlauf
 import karte
+import tagesergebnis
 
 START_DATUM = "20261018"
 # Wettart: (PMU-Code, Plätze, Pool) – Couplé Placé: jedes der 3 Gewinnpaare bekommt ein eigenes Drittel des Pools;
@@ -89,18 +90,14 @@ def daten_laden(base: Path, ab: str | None = START_DATUM, bis: str | None = None
                 warnings.warn(f"{tag}: Karte {p.name} nicht lesbar ({type(e).__name__}: {e})", stacklevel=2)
     feld = pd.concat(teile, ignore_index=True) if teile else pd.DataFrame()
     tage = set(karten)
-    ru = _parquets(base / "parquet" / "pmu_runners", tage)
-    if len(ru):
-        nr = pd.Series(False, index=ru.index)
-        for c in ("status", "incident"):                       # Nichtstarter nach dem Bau der Karte
-            if c in ru:
-                nr |= ru[c].astype("string").str.upper().fillna("").eq("NON_PARTANT")
-        ru = ru.assign(race_id=ru["race_id"].astype(str), no=pd.to_numeric(ru["saddle_no"], errors="coerce"),
-                       odds=pd.to_numeric(ru["odds_final"], errors="coerce"), nr=nr)
-        ru = ru[["race_id", "no", "odds", "nr"]].dropna(subset=["race_id", "no"])
+    ru = pd.DataFrame([{"race_id": rid, "no": no, "odds": st.endquote, "nr": st.nichtstarter}   # Endquote, NR
+                       for t in sorted(tage) for rid, r in tagesergebnis.lesen(base, t).items()
+                       for no, st in r.starter.items()], columns=["race_id", "no", "odds", "nr"])
+    if len(feld) and len(ru):
+        ru["odds"] = pd.to_numeric(ru["odds"], errors="coerce")
         feld = feld.merge(ru.drop_duplicates(["race_id", "no"]), on=["race_id", "no"], how="left")
         feld["nr"] = feld["nr"].eq(True).fillna(False).to_numpy(dtype=bool)    # ohne pmu_runners-Zeile: kein NR
-    else:
+    elif len(feld):
         feld["odds"], feld["nr"] = np.nan, False
     dv = _parquets(base / "parquet" / "pmu_dividends", tage)
     if len(dv):
