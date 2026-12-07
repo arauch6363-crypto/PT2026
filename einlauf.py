@@ -20,10 +20,12 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+import tagesergebnis
+
 STUFEN = 5                         # Plätze 1–5 (Quinté+)
 VORGABE = [1.0, 0.8, 0.65, 0.65, 0.65]   # bisherige feste Werte (Lo / Bacon-Shone), ohne geschätzte Datei
 DATEI = "einlauf_lambda.json"
-PLATZ_GRENZE = 7                   # bis 7 Starter: Platz = 1.–2., sonst 1.–3. (wie racecard.PLATZ_GRENZE)
+PLATZ_GRENZE = tagesergebnis.PLATZ_GRENZE   # bis 7 Starter: Platz = 1.–2., sonst 1.–3. (eine Quelle)
 
 
 def _stufe(d: pd.DataFrame, k: int) -> pd.DataFrame:

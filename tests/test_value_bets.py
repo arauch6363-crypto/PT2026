@@ -143,8 +143,9 @@ def _ordner_ok():
     if not DATEN:
         return False
     p, e = Path(DATEN), Path(ERGEBNIS)
-    return all((list(p.rglob(f"racecard_{t}_daten.json")) or list(p.rglob(f"racecard_{t}.html")))
-               and list(e.rglob(f"*{t}*.parquet")) for t in TAGE)
+    import karte
+    da = set(karte.tage(p, rekursiv=True))                 # .json.gz, .json oder HTML-Karte
+    return all(t in da and list(e.rglob(f"*{t}*.parquet")) for t in TAGE)
 
 
 daten = pytest.mark.skipif(not _ordner_ok(), reason="VALUE_BETS_DATA mit 18.–20.10.2026 fehlt")

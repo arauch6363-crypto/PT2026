@@ -135,7 +135,7 @@ Der Betrieb, in dem Toto-Value und Toto-Kandidaten 5 min vor dem Start nur proto
 _Avoid_: Testbetrieb, Trockenlauf, Papierwette
 
 **Wettregel**:
-Die gültige Filtereinstellung des Value-Dashboards, nach der Value-Wetten gewählt werden. Sie steht zusammen mit den Toto-Schwellen mit Datum in `wettregel.json`; ehrlich bewertet wird nur ab diesem Datum.
+Die gültige Filtereinstellung des Value-Dashboards, nach der Value-Wetten gewählt werden, samt Einsatz-Formel der Modell-Tipps (max(⅛ Kelly, 1 % der Bank, 5 €), NAP doppelt). Sie steht zusammen mit den Toto-Schwellen mit Datum in `wettregel.json`; ehrlich bewertet wird nur ab diesem Datum. Ausgewertet wird sie an einer Stelle, in `wettregel.py`.
 _Avoid_: Strategie ohne Zusatz, Regel des Wett-Agenten (der Agent folgt ihr nur)
 
 **Platzhalter**:
@@ -179,6 +179,10 @@ _Avoid_: faire Quote (das ist 1 ÷ Modell-Siegchance), eigene Siegchance
 **Tipp**:
 Der mechanische Vorschlag der Karte nach ihrer Kelly-Regel, ohne Analyse.
 _Avoid_: Wette, Claude-Tipp
+
+**Modell-Tipp**:
+Ein Starter, den die Wettregel ohne Analyse spielt: Modell-Rang höchstens 3 (Rang 3 nur mit dem höchsten Kelly-Anteil), Value-Faktor ≥ 1,05, Value ≥ 0, mit Festkurs; Pferde mit NAP/BET bekommen keinen dazu. Karte und Wett-Agent (Kennzeichen MODELL) zeigen bzw. spielen dieselben.
+_Avoid_: Modell-Wette, Tipp ohne Zusatz
 
 **Durchgang**:
 Ein Lauf des Skills über die zu diesem Zeitpunkt offenen Rennen einer Karte mit Festkurs; er liefert je Kandidat das Gesamturteil. Ein Renntag kann mehrere Durchgänge haben; je Rennen gilt der jüngste.

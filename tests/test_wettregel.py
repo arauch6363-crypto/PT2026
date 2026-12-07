@@ -13,7 +13,7 @@ def _eintraege() -> list[dict]:
 
 def _vorgabe_dashboard() -> dict:
     html = (ROOT / "value_dashboard_template.html").read_text(encoding="utf-8")
-    m = re.search(r"const VORGABE = (\{.*?\});", html)
+    m = re.search(r"const VORGABE = \{\.\.\.(\{.*?\}),", html)
     assert m, "VORGABE nicht im Dashboard gefunden"
     js = re.sub(r"(\w+):", r'"\1":', m.group(1)).replace("'", '"')
     return json.loads(js)
@@ -36,6 +36,14 @@ def test_erster_eintrag_wie_entschieden():
     assert x["schwellen"] == {"toto_value_b": 0.0, "toto_kandidat": 0.10}
 
 
-def test_juengster_eintrag_gleich_dashboard_vorgabe():
-    # Bis Arbeitspaket 4 steht die Vorgabe doppelt; danach liest das Dashboard die Datei selbst.
-    assert _eintraege()[-1]["filter"] == _vorgabe_dashboard()
+def test_dashboard_bekommt_juengsten_eintrag_als_vorgabe():
+    import sys
+    sys.path.insert(0, str(ROOT))
+    import pandas as pd
+    import value_bets as vb
+    d = vb.dashboard_daten(pd.DataFrame())
+    assert d["vorgabe"] == _eintraege()[-1]["filter"]
+    assert set(d["vorgabe"]) <= set(_vorgabe_dashboard()), "jedes Feld der Wettregel kennt das Dashboard"
+    html = (ROOT / "value_dashboard_template.html").read_text(encoding="utf-8")
+    assert f'<option value="{d["vorgabe"]["st"]}"' in html, "Einsatz-Variante der Wettregel im Dashboard wählbar"
+    assert "...((DATA && DATA.vorgabe) || {})" in html

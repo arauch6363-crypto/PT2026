@@ -183,7 +183,7 @@ button.wz { min-height: 44px; cursor: pointer; }
 <div class="seg" role="group" aria-label="Strategie" id="strat_art"></div>
 <div class="claude_einst" id="claude_einst" hidden>
   <label class="feld">Einsatz (NAP = volle Wette, BET = Hälfte) <select id="c_st">
-    <option value="level50">50 € fest (BET 25 €)</option><option value="kelly8">⅛ Kelly</option><option value="kelly4">¼ Kelly</option>
+    <option value="level50">50 € fest (BET 25 €)</option><option value="agent">wie Wett-Agent</option><option value="kelly8">⅛ Kelly</option><option value="kelly4">¼ Kelly</option>
     <option value="kelly2">½ Kelly</option><option value="kelly1">1/1 Kelly</option></select></label>
   <label class="feld">Wettart <select id="c_wa"><option value="sieg">nur Sieg</option><option value="ew">Each-Way</option></select></label>
 </div>
@@ -194,7 +194,7 @@ button.wz { min-height: 44px; cursor: pointer; }
   </button>
   <div class="blatt" id="blatt" hidden>
     <label class="feld">Einsatz <select id="st">
-      <option value="kelly8">⅛ Kelly</option><option value="kelly4">¼ Kelly</option><option value="kelly2">½ Kelly</option>
+      <option value="agent">wie Wett-Agent: max(⅛ Kelly, 1 %, 5 €)</option><option value="kelly8">⅛ Kelly</option><option value="kelly4">¼ Kelly</option><option value="kelly2">½ Kelly</option>
       <option value="kelly1">1/1 Kelly</option><option value="level10">10 € fest</option><option value="level1p">1 % der Bank</option></select></label>
     <label class="feld">Wettart <select id="wa"><option value="sieg">nur Sieg</option><option value="ew">Each-Way</option></select></label>
     <label class="feld" title="Schatten = Vorwärtstest mit PMU-Prognose-Schicht (nicht auf der Karte angezeigt), nur Tage mit Schattenversion">Faire Quote
@@ -478,7 +478,17 @@ function auswahl(pool, f) {
   return besteJeVeranstaltung(gefiltert, f.je_veranstaltung || 0, !!f.eins_je_rennen, f.je_rennen_nach || 'kelly');
 }
 
-function einsatz(bank, p, fk, v, faktor = 1) {   // faktor: Anteil der vollen Wette (BET = ½), vor dem Runden
+// Einsatz wie der Wett-Agent (wettregel.einsatz): max(Kelly-Teil × Kelly × Bank, Bank-Teil × Bank, Mindesteinsatz),
+// NAP mit doppeltem Bank-Teil und Mindesteinsatz; Parameter aus wettregel.json (DATA.einsatz)
+const AGENT = Object.assign({kelly: 0.125, bank_teil: 0.01, mindest: 5, nap_faktor: 2}, (typeof DATA !== 'undefined' && DATA && DATA.einsatz) || {});
+function agentEinsatz(bank, p, fk, nap) {
+  const f = nap ? AGENT.nap_faktor : 1, teile = [f * AGENT.mindest, f * bank * AGENT.bank_teil];
+  if (p && fk > 1) teile.push(bank * (p * fk - 1) / (fk - 1) * AGENT.kelly);
+  return Math.floor(Math.max(...teile) + 0.5);
+}
+// faktor: Anteil der vollen Wette (BET = ½), vor dem Runden; bei 'agent' entscheidet nap (NAP-Formel) statt faktor
+function einsatz(bank, p, fk, v, faktor = 1, nap = false) {
+  if (v === 'agent') return agentEinsatz(bank, p, fk, nap);
   let roh;
   if (v === 'level10') roh = 10;
   else if (v === 'level50') roh = 50;
@@ -487,7 +497,7 @@ function einsatz(bank, p, fk, v, faktor = 1) {   // faktor: Anteil der vollen We
   return Math.max(0, rhu(roh * faktor));
 }
 // Claude-Tipp in Euro: volle Wette nach der Variante (Kelly mit Modell-Chance und Festkurs beim Durchgang) × Einheiten
-const claudeEinsatz = (bank, r, v, faktor) => einsatz(bank, r.p, r.claude_fk, v, faktor ?? r.claude_einh);
+const claudeEinsatz = (bank, r, v, faktor) => { const e = faktor ?? r.claude_einh; return einsatz(bank, r.p, r.claude_fk, v, e, e >= 1); };
 
 // teiler: Dead Heat um den Sieg – Festkurs Sieg ÷ Zahl der Sieger (Platz-Beine immer 1), wie value_bets._bein
 function bein(stake, quote, treffer, teiler = 1) {
@@ -953,9 +963,9 @@ if (typeof module !== 'undefined') module.exports = {fktKlasse, simulieren, clau
   // ---- Strategie (Vorgabe = Tipp-Strategie der Karte)
   // Vorgabe = Modell-Regel der Karte und des Wett-Agenten: Modell-Rang ≤ 3, Value-Faktor ≥ 1,05, Value ≥ 0;
   // Rang 1–2 alle, Rang 3 nur mit dem höchsten Kelly-Anteil der gefilterten im Rennen
-  const VORGABE = {st: 'kelly8', wa: 'sieg', chance: 'karte', minw: '0', mk: '0', jv: '0', ejr: '', mr: '3', rk: true, fkv: '1', fkb: '50', fkrv: '0', fkrb: '1', mrrv: '0', mrrb: '1', fkt: '11111', vf: '1.05', tk: false, tw: false};
+  const VORGABE = {...{st: 'kelly8', wa: 'sieg', chance: 'karte', minw: '0', mk: '0', jv: '0', ejr: '', mr: '3', rk: true, fkv: '1', fkb: '50', fkrv: '0', fkrb: '1', mrrv: '0', mrrb: '1', fkt: '11111', vf: '1.05', tk: false, tw: false}, ...((DATA && DATA.vorgabe) || {})};   // jüngster Eintrag aus wettregel.json (value_bets)
   const FELDER = Object.keys(VORGABE), ZAHLEN = ['minw', 'mk', 'jv', 'mr', 'fkv', 'fkb', 'fkrv', 'fkrb', 'mrrv', 'mrrb', 'vf'];
-  const EINSATZ = {kelly8: '⅛ Kelly', kelly4: '¼ Kelly', kelly2: '½ Kelly', kelly1: '1/1 Kelly', level10: '10 € fest', level50: '50 € fest', level1p: '1 % der Bank'};
+  const EINSATZ = {agent: 'wie Wett-Agent', kelly8: '⅛ Kelly', kelly4: '¼ Kelly', kelly2: '½ Kelly', kelly1: '1/1 Kelly', level10: '10 € fest', level50: '50 € fest', level1p: '1 % der Bank'};
   // Claude-Tipps: eigene Einsatz-Variante und Wettart (im Browser gemerkt)
   const C_VORGABE = {c_st: 'level50', c_wa: 'sieg'};
   for (const [k, v] of Object.entries(C_VORGABE)) {

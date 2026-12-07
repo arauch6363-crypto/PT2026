@@ -32,6 +32,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+import karte
 import racecard as rc
 import regel_backtest as rb
 
@@ -209,20 +210,16 @@ def h5(h: pd.DataFrame, base: Path | None):
     Claude-JSON, ohne sie (seit 11/2026 nicht mehr erzeugt) die Kartendaten racecard_JJJJMMTT_daten.json(.gz) – beide
     mit Rennart und TR/ARR/RTR-Rang; Prognose/Konsens aus den Kartendaten, ältere Tage aus der Marktdatei."""
     ordner = Path(base) / "racecards" if base else None
-    dateien = sorted(ordner.glob("racecard_*_claude.json")) if ordner else []
-    tage = {f.name[10:18] for f in dateien}
-    karten = {}
-    for f in sorted(ordner.glob("racecard_*_daten.json*") if ordner else []):   # .gz zuletzt: gewinnt
-        if f.name[10:18] not in tage and f.name.endswith((".json", ".json.gz")):
-            karten[f.name[10:18]] = f
-    dateien += [karten[k] for k in sorted(karten)]
+    claude = {f.name[9:17]: f for f in sorted(ordner.glob("racecard_*_claude.json"))} if ordner else {}
+    karten = {t: q for t, q in karte.quellen(ordner).items() if t not in claude} if ordner else {}
     z = []
-    for f in dateien:
+    for tag, quellen in sorted({**{t: [f] for t, f in claude.items()}, **karten}.items()):
         try:
-            dd = rc.json_lesen(f)
-        except (ValueError, OSError, EOFError):
+            dd = karte.lesen_aus(quellen, tag)             # beste lesbare Quelle; kaputte .gz: nächste
+        except karte.LESEFEHLER:
             continue
-        fm = f.with_name(f"racecard_{f.name[10:18]}_markt.json")       # seit dem blinden Ablauf: Prognose dort
+        f = quellen[0]
+        fm = f.with_name(f"racecard_{tag}_markt.json")                  # seit dem blinden Ablauf: Prognose dort
         try:
             mk = json.loads(fm.read_text(encoding="utf-8")) if fm.exists() else {}
         except ValueError:
