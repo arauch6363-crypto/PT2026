@@ -32,6 +32,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import durchgang  # noqa: E402
+import karte as kartenspeicher  # noqa: E402
 import vollblut  # noqa: E402
 import wettregel  # noqa: E402
 
@@ -75,7 +76,7 @@ def tipps(karte: dict, dg: dict, jetzt: str) -> tuple[list[dict], list[str]]:
     """NAP/BET des Durchgangs plus MODELL-Tipps (wettregel.modell_tipps; Pferde, die schon NAP/BET sind, fallen dort weg), mit Bahn und
     Zeit aus der Karte. Rückgabe: (tipps, weggelassen)."""
     info = {p["race_id"]: p for p in durchgang.plan(karte, set(), "00:00")}
-    rennen = {str(r.get("race_id")): r for r in durchgang.rennen_liste(karte)}
+    rennen = {str(r.get("race_id")): r for r in kartenspeicher.rennen(karte)}
     regel = wettregel.regel(str(dg.get("datum") or "") or None)
     grenze = (datetime.strptime(jetzt, "%H:%M") + timedelta(minutes=VORLAUF_MIN)).strftime("%H:%M")
     out, weg = [], []
@@ -234,7 +235,7 @@ def main(argv: list[str]) -> None:
     args = [a for a in args if a not in ("--dry-run", "--zeige")]
     if len(args) != 2:
         raise SystemExit(__doc__)
-    karte, dgp = durchgang.laden(args[0]), Path(args[1])
+    karte, dgp = kartenspeicher.laden(args[0]), Path(args[1])
     dg = json.loads(dgp.read_text(encoding="utf-8"))
     ts, weg = tipps(karte, dg, jetzt)
     ts, zuviel = in_grenzen(ts)

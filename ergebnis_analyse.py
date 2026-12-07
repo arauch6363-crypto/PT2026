@@ -53,6 +53,7 @@ from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import durchgang as dg  # noqa: E402
+import karte as kartenspeicher  # noqa: E402
 
 PARIS = ZoneInfo("Europe/Paris")
 ORDNER = Path(__file__).resolve().parent / "auswertung"
@@ -136,7 +137,7 @@ def material(datum: str, karte: dict, durchgaenge: dict[str, dict], ein: dict[st
     zaehlung = dict.fromkeys(["treffer", "verpasster_sieger", "massstab", "sonstig", "ohne_durchgang",
                               "verlorener_tipp"], 0)
     rennen_out, faelle = [], []
-    for r in sorted(dg.rennen_liste(karte), key=lambda r: (r.get("time") or "", str(r.get("race_id")))):
+    for r in sorted(kartenspeicher.rennen(karte), key=lambda r: (r.get("time") or "", str(r.get("race_id")))):
         rid = str(r.get("race_id"))
         e = ein.get(rid)
         if not e or not e["sieger"]:
@@ -690,7 +691,7 @@ def main(argv: list[str]) -> None:
     ordner = _ordner(rest)
     args = _ohne_optionen(rest, "--ordner", "--aus", "--commit", "--vorschlaege")
     if cmd == "material":
-        karte = dg.laden(args[0])
+        karte = kartenspeicher.laden(args[0])
         m = material(str(karte.get("date") or ""), karte, dg.je_rennen(args[2:]), einlauf_laden(args[1]))
         aus = Path(rest[rest.index("--aus") + 1])
         aus.write_text(json.dumps(m, ensure_ascii=False, indent=1), encoding="utf-8")

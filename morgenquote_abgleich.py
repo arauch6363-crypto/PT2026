@@ -24,6 +24,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+import karte
+
 QUELLEN = {"prono_cote": "PMU-Prognose (cote probable)", "fk_sieg": "Festkurs Sieg (Wettstar)",
            "fk_toto": "Toto zur Kartenzeit (Wettstar)"}
 
@@ -36,10 +38,9 @@ def _zahl(v):
     return v if np.isfinite(v) and v > 1.0 else np.nan
 
 
-def karte_lesen(pfad: Path) -> pd.DataFrame:
-    """Je Starter der Karte: race_id, saddle_no, horse, nr und die Kurse aus QUELLEN."""
-    import racecard as rc
-    d = rc.daten_lesen(pfad)
+def karte_lesen(ordner: Path, tag: str) -> pd.DataFrame:
+    """Je Starter der Karte des Tages: race_id, saddle_no, horse, nr und die Kurse aus QUELLEN."""
+    d = karte.lesen(ordner, tag)
     out = []
     for rid, r in (d.get("races") or {}).items():
         for x in r.get("runners") or []:
@@ -71,7 +72,7 @@ def pmu_tag(base: Path, ymd: str) -> pd.DataFrame:
 
 def tage_mit_ergebnis(base: Path, tage: int, bis: str | None = None) -> list[str]:
     """Die letzten `tage` Tage, für die es eine Karte UND PMU-Starter mit Platzierungen gibt."""
-    karten = {p.name.split("_")[1] for p in (Path(base) / "racecards").glob("racecard_*_daten.json*")}
+    karten = karte.tage(Path(base) / "racecards")
     ok = []
     for ymd in sorted(karten, reverse=True):
         if bis and ymd > bis:
@@ -111,7 +112,7 @@ def run(base: Path, tage: int = 7, bis: str | None = None, top: int = 15, log=pr
         return {}
     teile = []
     for ymd in liste:
-        k = karte_lesen(base / "racecards" / f"racecard_{ymd}_daten.json")
+        k = karte_lesen(base / "racecards", ymd)
         h = pmu_tag(base, ymd)
         z = k.merge(h, on=["race_id", "saddle_no"], how="left", indicator=True)
         z["tag"] = ymd

@@ -118,13 +118,12 @@ def _prognose(base: Path, tag: str) -> pd.DataFrame:
     racecard_<tag>_claude.json; Rennart aus der Claude-Datei."""
     ordner = Path(base) / "racecards"
     f, fm = ordner / f"racecard_{tag}_claude.json", ordner / f"racecard_{tag}_markt.json"
-    sp = ordner / f"racecard_{tag}_daten.json"
     if not f.exists() and not fm.exists():
-        import racecard as rc
-        if not rc.daten_vorhanden(sp):
+        import karte
+        if not karte.vorhanden(ordner, tag):
             return pd.DataFrame()
         import claude_export                              # seit 12/2026 keine Marktdatei: aus den Kartendaten rechnen
-        fm_daten = claude_export.export_markt(rc.daten_lesen(sp))
+        fm_daten = claude_export.export_markt(karte.lesen(ordner, tag))
         d, m = {"races": {}}, fm_daten
     else:
         d = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {"races": {}}

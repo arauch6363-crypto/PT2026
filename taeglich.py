@@ -129,8 +129,8 @@ def main(argv: list[str] | None = None) -> int:
                 log("Ergebnisse holen fehlgeschlagen (Details oben) – Tagesablauf läuft trotzdem weiter.")
         if not a.nur_ergebnisse:
             tag = datetime.strptime(a.tag, "%Y-%m-%d").date() if a.tag else None
-            import racecard as _rc
-            karte_da = _rc.daten_vorhanden(base / "racecards" / f"racecard_{(tag or pmu.heute()):%Y%m%d}_daten.json")
+            import karte
+            karte_da = karte.vorhanden(base / "racecards", f"{(tag or pmu.heute()):%Y%m%d}", nur_daten=True)
             if stand.get("morgen") or karte_da:
                 log("Fortsetzung: " + ("Karte ist schon gebaut – nur noch Festkurse." if karte_da
                                        else "Ergebnisse und Dashboard schon erledigt."))

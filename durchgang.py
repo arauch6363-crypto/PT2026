@@ -33,6 +33,9 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import karte as kartenspeicher  # noqa: E402  (Karten finden und lesen; „karte“ heißt hier die geladene Karte)
+
 PARIS = ZoneInfo("Europe/Paris")
 DATEI = re.compile(r"durchgang_(\d{8})_(\d{4})\.json$")
 URTEILE = {"wette": 1.0, "klein": 0.5, "nein": 0.0}          # Urteil des Skills → Einheiten
@@ -43,28 +46,6 @@ STATUS = ("bearbeitet", "kein_festkurs", "gelaufen", "araber", "keine_kandidaten
 
 
 # ---------------------------------------------------------------- Karte
-
-def laden(pfad: str | Path) -> dict:
-    """Kartendaten aus der HTML-Karte (Zeile ``const DATA = …``) oder einer JSON-Datei."""
-    pfad = Path(pfad)
-    if pfad.name.endswith(".json.gz"):                   # komprimierte Kartendaten (unter 10 MB für das Drive-Tool)
-        import gzip
-        with gzip.open(pfad, "rt", encoding="utf-8") as f:
-            return json.load(f)
-    if pfad.suffix == ".json":
-        return json.loads(pfad.read_text(encoding="utf-8"))
-    with pfad.open(encoding="utf-8") as f:
-        for zeile in f:
-            s = zeile.strip()
-            if s.startswith("const DATA ="):
-                return json.loads(s[len("const DATA ="):].rstrip(";").strip())
-    raise ValueError(f"Keine Daten in {pfad} (weder JSON noch 'const DATA =').")
-
-
-def rennen_liste(daten: dict) -> list[dict]:
-    rs = daten.get("races") or {}
-    return list(rs.values()) if isinstance(rs, dict) else list(rs)
-
 
 def _starter(r: dict) -> list[dict]:
     return [x for x in r.get("runners") or [] if not x.get("nr")]
@@ -120,7 +101,7 @@ def plan(daten: dict, erledigt: set[str] | None = None, jetzt: str | None = None
     erledigt = erledigt or set()
     jetzt = jetzt or datetime.now(PARIS).strftime("%H:%M")
     out = []
-    for r in sorted(rennen_liste(daten), key=lambda r: (r.get("time") or "", r.get("race_id") or "")):
+    for r in sorted(kartenspeicher.rennen(daten), key=lambda r: (r.get("time") or "", r.get("race_id") or "")):
         rid = str(r.get("race_id"))
         mit_fk = any((x.get("fk") or {}).get("sieg") for x in _starter(r))
         k = kandidaten(r)
@@ -346,7 +327,7 @@ def rennen_pruefen_streng(r: dict, bekannt: set[str] | None = None, karte: dict 
     out = rennen_pruefen(r)
     bekannt = kennungen() if bekannt is None else bekannt
     vermerk = vermerke() if vermerk is None else vermerk
-    rennen = next((x for x in rennen_liste(karte) if str(x.get("race_id")) == out["race_id"]), None) if karte else None
+    rennen = next((x for x in kartenspeicher.rennen(karte) if str(x.get("race_id")) == out["race_id"]), None) if karte else None
     if karte is not None and rennen is None:
         raise ValueError(f"{out['race_id']}: Rennen nicht in der Karte")
     roh = {int(k["no"]): k for k in r.get("kandidaten") or []}
@@ -428,7 +409,7 @@ def anwenden(daten: dict, rennen: dict[str, dict]) -> int:
     p_modell, value, pro, gegen, fragen, anker, ausschlag, leitfrage, pruefung, urteil_vor_pruefung, stand}, je Rennen ``claude`` = {stand, vergleich}. Alte Urteile
     werden vorher entfernt. Rückgabe: Zahl der Starter mit Urteil."""
     n = 0
-    for r in rennen_liste(daten):
+    for r in kartenspeicher.rennen(daten):
         r.pop("claude", None)
         for x in r.get("runners") or []:
             x.pop("claude", None)
@@ -469,7 +450,7 @@ def html(daten: dict, template: str | Path) -> str:
 
 def markieren(karte: str | Path, aus: str | Path, template: str | Path, pfade, titel: str = "Racecard heute") -> int:
     """Karte mit den Urteilen neu rendern (für das Artefakt „Racecard heute“; der Seitentitel wird zum Artefakt-Titel)."""
-    daten = laden(karte)
+    daten = kartenspeicher.laden(karte)
     n = anwenden(daten, je_rennen(pfade))
     seite = re.sub(r"<title>.*?</title>", f"<title>{titel}</title>", html(daten, template), count=1, flags=re.S)
     Path(aus).write_text(seite, encoding="utf-8")
@@ -513,11 +494,11 @@ def main(argv: list[str]) -> None:
     cmd, args = argv[1], argv[2:]
     if cmd == "plan":
         jetzt = _opt(args, "--jetzt")
-        daten = laden(args[0])
+        daten = kartenspeicher.laden(args[0])
         print(json.dumps(plan(daten, set(je_rennen(args[1:])), jetzt), ensure_ascii=False, indent=1))
     elif cmd == "naechster":
         jetzt = _opt(args, "--jetzt")
-        print(json.dumps(naechster(laden(args[0]), set(je_rennen(args[1:])), jetzt), ensure_ascii=False, indent=1))
+        print(json.dumps(naechster(kartenspeicher.laden(args[0]), set(je_rennen(args[1:])), jetzt), ensure_ascii=False, indent=1))
     elif cmd == "zusammenfuehren":
         datum, stand = _opt(args, "--datum"), _opt(args, "--stand")
         aus, quellen = args[0], args[1:]
@@ -540,7 +521,7 @@ def main(argv: list[str]) -> None:
         karte = _opt(args, "--karte")
         r = json.loads(Path(args[0]).read_text(encoding="utf-8"))
         try:
-            out = rennen_pruefen_streng(r, karte=laden(karte) if karte else None)
+            out = rennen_pruefen_streng(r, karte=kartenspeicher.laden(karte) if karte else None)
         except ValueError as e:
             raise SystemExit(f"FEHLER {e}\n{PRUEF_REGELN}") from None
         print(f"ok {out['race_id']}: {len(out['kandidaten'])} Kandidaten")

@@ -20,7 +20,6 @@ import json
 import math
 import re
 import warnings
-import zlib
 from dataclasses import dataclass, field
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
@@ -31,6 +30,7 @@ import pandas as pd
 
 import durchgang
 import einlauf
+import karte
 import wettregel
 
 TOL = 1e-6              # Toleranz für Filtervergleiche
@@ -333,23 +333,6 @@ def aenderungen(pool: pd.DataFrame) -> list[dict]:
     return out
 
 
-def _karte_lesen(pfad: Path) -> dict:
-    """Kartendaten aus ``racecard_*_daten.json.gz``, ``…_daten.json`` oder aus der HTML-Karte (``const DATA = …``)."""
-    if pfad.suffix.lower() == ".gz":
-        import gzip
-        with gzip.open(pfad, "rt", encoding="utf-8") as f:
-            return json.load(f)
-    text = pfad.read_text(encoding="utf-8")
-    if pfad.suffix.lower() != ".html":
-        return json.loads(text)
-    marke = "const DATA = "
-    i = text.find(marke)
-    if i < 0:
-        raise ValueError(f"{pfad.name}: keine Kartendaten (const DATA) gefunden")
-    daten, _ = json.JSONDecoder().raw_decode(text, i + len(marke))
-    return daten
-
-
 def _endquoten(starter_path: str | Path | None) -> dict[tuple[str, int], float]:
     """Toto-Endquote (letzte Siegquote vor dem Start, pmu_runners.odds_final) je (race_id, Startnummer)."""
     if starter_path is None or not Path(starter_path).exists():
@@ -428,7 +411,7 @@ def load_day(json_path: str | Path, parquet_path: str | Path | None,
     Ø ln fk_toto aller Starter des Rennens – bereinigt den grundsätzlichen Abstand Festkurs ↔ Toto).
     """
     json_path = Path(json_path)
-    daten = _karte_lesen(json_path)
+    daten = karte.laden(json_path)
     datum = str(daten.get("date") or _datum_aus_name(json_path) or "").replace("-", "")
     rennen = daten.get("races") or {}
     if isinstance(rennen, dict):
@@ -606,21 +589,9 @@ def load_folder(ordner: str | Path, ergebnis_ordner: str | Path | None = None,
     Tag bleibt offen. Mit ``cache`` wird der Pool zusätzlich als Parquet gespeichert.
     """
     ordner = Path(ordner)
-    jsons: dict[str, Path] = {}
-    ersatz: dict[str, list[Path]] = {}       # je Tag alle Kartenquellen, beste zuerst (falls eine beschädigt ist)
-    for p in sorted(ordner.rglob("racecard_*.html")):
-        if re.fullmatch(r"racecard_\d{8}\.html", p.name):
-            jsons[p.name[9:17]] = p
-            ersatz.setdefault(p.name[9:17], []).insert(0, p)
-    for muster in ("racecard_*_daten.json", "racecard_*_daten.json.gz"):   # komprimiert vor JSON vor HTML
-        for p in sorted(ordner.rglob(muster)):
-            d = _datum_aus_name(p)
-            if d:
-                jsons[d] = p
-                ersatz.setdefault(d, []).insert(0, p)
-    jsons = {d: p for d, p in jsons.items()
-             if (ab is None or d >= str(ab).replace("-", ""))
-             and (bis is None or d <= str(bis).replace("-", ""))}
+    im_zeitraum = set(karte.tage(ordner, ab, bis, rekursiv=True))
+    ersatz = {d: q for d, q in karte.quellen(ordner, rekursiv=True).items() if d in im_zeitraum}   # beste zuerst
+    jsons = {d: q[0] for d, q in ersatz.items()}
     heute = pd.Timestamp.now().strftime("%Y%m%d")
     parquets = {}
     erg_ordner = Path(ergebnis_ordner) if ergebnis_ordner is not None else ordner
@@ -642,11 +613,11 @@ def load_folder(ordner: str | Path, ergebnis_ordner: str | Path | None = None,
         if d not in parquets and d < heute:
             warnings.warn(f"{d}: kein Ergebnis-Parquet – Tag bleibt offen", stacklevel=2)
         tag = None
-        for quelle in ersatz.get(d) or [jsons[d]]:
+        for quelle in ersatz[d]:
             try:
                 tag = load_day(quelle, parquets.get(d), starter.get(d), einlauf_lambda=einlauf_lambda)
                 break
-            except (OSError, EOFError, ValueError, zlib.error) as e:   # z. B. beschädigte .gz (BadGzipFile, CRC) – nicht alles kippen
+            except karte.LESEFEHLER as e:          # z. B. beschädigte .gz (BadGzipFile, CRC) – nicht alles kippen
                 warnings.warn(f"{d}: Karte {quelle.name} nicht lesbar ({type(e).__name__}: {e})", stacklevel=2)
         if tag is None:
             warnings.warn(f"{d}: keine lesbare Karte – Tag ausgelassen", stacklevel=2)

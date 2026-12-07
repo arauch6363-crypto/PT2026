@@ -3192,20 +3192,11 @@ def daten_vorhanden(sp: Path) -> bool:
     return daten_gz(sp).exists() or Path(sp).exists()
 
 
-def json_lesen(pfad: Path) -> dict:
-    """JSON-Datei lesen, auch gzip-komprimiert (Endung .gz)."""
-    import gzip
-    pfad = Path(pfad)
-    if pfad.suffix == ".gz":
-        with gzip.open(pfad, "rt", encoding="utf-8") as f:
-            return json.load(f)
-    return json.loads(pfad.read_text(encoding="utf-8"))
-
-
 def daten_lesen(sp: Path) -> dict:
-    """Kartendaten lesen: …_daten.json.gz, sonst (ältere Tage) …_daten.json."""
+    """Kartendaten lesen: …_daten.json.gz, sonst (ältere Tage) …_daten.json (Lesen: karte.laden)."""
+    import karte
     gz = daten_gz(sp)
-    return json_lesen(gz if gz.exists() else Path(sp))
+    return karte.laden(gz if gz.exists() else Path(sp))
 
 
 KARTE_HTML_TAGE = 7    # Karten-HTML älterer Tage löschen (karten_aufraeumen); die Kartendaten (.gz) bleiben
