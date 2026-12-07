@@ -1,3 +1,4 @@
+import json
 import math
 
 import pandas as pd
@@ -174,3 +175,28 @@ def test_schatten_fehler_haelt_erfassung_nicht_auf(tmp_path):
     df = pd.read_csv(tmp_path / "toto" / "toto_20261205.csv")
     assert list(df["minuten_soll"]) == [5, 2]                     # 2-min-Abfrage lief trotzdem
     assert any("Schattenmodus nicht gelaufen" in z for z in log)
+
+
+def test_merkmale_alte_datei_grosse_prise_und_tendenz_aus_rapport_roh():
+    # Toto-Datei vor PR #296 (04.12.2026): keine Spalte grosse_prise, Spalte tendenz leer; beides nur in rapport_roh
+    roh = lambda gp, t: json.dumps({"typePari": "SIMPLE_GAGNANT", "grossePrise": gp, "nombreIndicateurTendance": t})
+    v = pd.DataFrame([
+        {"race_id": RID, "saddle_no": 1, "statut": "PARTANT", "minuten_soll": 5, "toto_quote": 4.0,
+         "tendenz": None, "rapport_roh": roh(True, 1.0)},
+        {"race_id": RID, "saddle_no": 1, "statut": "PARTANT", "minuten_soll": 2, "toto_quote": 3.8,
+         "tendenz": None, "rapport_roh": roh(False, -2.5)},
+        {"race_id": RID, "saddle_no": 2, "statut": "PARTANT", "minuten_soll": 2, "toto_quote": 2.0,
+         "tendenz": None, "rapport_roh": roh(False, 3.1)},
+    ])
+    m = ts.merkmale(v, rennen((1, 0.3, 5.0, 1.0), (2, 0.7, 2.2, 1.0))).set_index("no")
+    assert (m.loc[1, "grosse_prise"], m.loc[2, "grosse_prise"]) == (1, 0)
+    assert m.loc[1, "tendenz_2"] == pytest.approx(-2.5)
+    assert m.loc[2, "tendenz_2"] == pytest.approx(3.1)
+
+
+def test_merkmale_spalte_geht_vor_rapport_roh():
+    v = verlauf({1: {2: 3.8}, 2: {2: 2.0}}, grosse_prise={(1, 2): True})
+    v["rapport_roh"] = json.dumps({"grossePrise": False, "nombreIndicateurTendance": 9.9})
+    m = ts.merkmale(v, rennen((1, 0.3, 5.0, 1.0), (2, 0.7, 2.2, 1.0))).set_index("no")
+    assert (m.loc[1, "grosse_prise"], m.loc[2, "grosse_prise"]) == (1, 0)
+    assert m.loc[1, "tendenz_2"] == 0.0
