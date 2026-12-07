@@ -3107,14 +3107,19 @@ def run(base: Path, tag=None, out: Path | None = None, *, nur_flach: bool = True
 
 
 def tipps_setzen(daten: dict) -> None:
-    """Tipps je Veranstaltung (value_bets.tipps_setzen: Top 4 nach Kelly-Anteil, höchstens einer je Rennen) –
-    nach jedem Holen der Festkurse neu, weil sie vom Festkurs abhängen."""
+    """Tipps je Veranstaltung (value_bets.tipps_setzen: Top 4 nach Kelly-Anteil, höchstens einer je Rennen) und
+    Modell-Tipps (wettregel.markieren) – nach jedem Holen der Festkurse neu, weil sie vom Festkurs abhängen."""
     try:
         import value_bets
         n = value_bets.tipps_setzen(daten)
         print(f"Tipps je Veranstaltung: {n}")
     except Exception as e:                                 # Tipps dürfen die Karte nie verhindern
         print(f"Tipps nicht gesetzt: {e}")
+    try:                                                   # Modell-Tipps der Karte entscheidet wettregel.py
+        import wettregel
+        print(f"Modell-Tipps (Wettregel): {wettregel.markieren(daten)}")
+    except Exception as e:
+        print(f"Modell-Tipps nicht markiert: {e}")
 
 
 def festkurse_uebernehmen(daten: dict, pfad: Path) -> set:

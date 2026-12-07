@@ -6,6 +6,7 @@ _p = Path(__file__).resolve().parents[1] / "agent_wettstar" / "ausloesen.py"
 _spec = importlib.util.spec_from_file_location("ausloesen", _p)
 au = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(au)
+import wettregel as wr  # noqa: E402  (ausloesen hat das Repo in sys.path gelegt)
 
 
 def _l(no, horse, p, sieg, fk, nr=False):
@@ -113,13 +114,13 @@ def test_modell_tipps_rang_und_faktor():
                      l(4, 110, 0.15, 60.0, 1.30), l(5, 140, 0.40, 2.0, 1.50, nr=True), l(6, 100, 0.10, None, 1.40)]}
     # Rang: 1 → 1, 2 und 3 gleich → 2, 4 → 4 (höchster Kelly-Anteil, aber zu weit hinten); Nichtstarter zählt nicht;
     # ohne Festkurs kein Tipp. Rang 1–2 werden alle gewettet
-    assert [(m["no"], m["fk"], m["p"]) for m in au.modell_tipps(r)] == [(1, 3.5, 0.30), (2, 9.0, 0.20), (3, 12.0, 0.20)]
+    assert [(m["no"], m["fk"], m["p"]) for m in wr.modell_tipps(r)] == [(1, 3.5, 0.30), (2, 9.0, 0.20), (3, 12.0, 0.20)]
     r["runners"][2]["power"]["wert"] = 1.04                                     # Faktor unter 1,05
-    assert [m["no"] for m in au.modell_tipps(r)] == [1, 2]
+    assert [m["no"] for m in wr.modell_tipps(r)] == [1, 2]
     r["runners"][1]["fk"]["sieg"] = 4.0                                         # 4 × 0,20 − 1 < 0: kein Value
-    assert [m["no"] for m in au.modell_tipps(r)] == [1]
+    assert [m["no"] for m in wr.modell_tipps(r)] == [1]
     r["runners"][0]["fk"]["sieg"] = 3.2                                         # 3,2 × 0,30 − 1 < 0: keiner
-    assert au.modell_tipps(r) == []
+    assert wr.modell_tipps(r) == []
 
 
 def test_modell_tipps_rang_drei_nur_mit_hoechstem_kelly():
@@ -127,11 +128,11 @@ def test_modell_tipps_rang_drei_nur_mit_hoechstem_kelly():
         return {"no": no, "horse": f"H{no}", "power": {"p": 100, "sieg": sieg, "wert": wert}, "fk": {"sieg": fk}}
     # Kelly-Anteil: Nr. 1 0,10 · Nr. 4 0,025 · Nr. 7 (Rang 3) 0,20 · Nr. 9 (Rang 4) 0,18 → Rang 3 hat den höchsten
     r = {"runners": [l(1, 0.40, 3.0), l(4, 0.35, 3.0), l(7, 0.30, 8.0), l(9, 0.20, 40.0)]}
-    assert [m["no"] for m in au.modell_tipps(r)] == [1, 4, 7]                   # Nr. 9 (Rang 4) zählt nie
+    assert [m["no"] for m in wr.modell_tipps(r)] == [1, 4, 7]                   # Nr. 9 (Rang 4) zählt nie
     r["runners"][2]["fk"]["sieg"] = 4.0                                         # Nr. 7 jetzt 0,067 < Nr. 1 0,10
-    assert [m["no"] for m in au.modell_tipps(r)] == [1, 4]
+    assert [m["no"] for m in wr.modell_tipps(r)] == [1, 4]
     r["runners"][0]["power"]["wert"] = 1.0                                      # Nr. 1 nicht passend: zählt beim
-    assert [m["no"] for m in au.modell_tipps(r)] == [4, 7]                      # Vergleich nicht mit → Nr. 7 vorne
+    assert [m["no"] for m in wr.modell_tipps(r)] == [4, 7]                      # Vergleich nicht mit → Nr. 7 vorne
 
 
 def test_modell_tipps_im_payload_ohne_doppelte_nap_bet():
@@ -164,6 +165,6 @@ def test_modell_rang_nach_siegchance_nicht_power():
                      _l(3, "STARK", 130, 0.10, 12.0)]}
     for x in r["runners"]:
         x["power"]["wert"] = 1.2
-    assert [m["no"] for m in au.modell_tipps(r)] == [5, 11]   # Nr. 3: Rang 3 ohne den höchsten Kelly-Anteil
+    assert [m["no"] for m in wr.modell_tipps(r)] == [5, 11]   # Nr. 3: Rang 3 ohne den höchsten Kelly-Anteil
     r["runners"][0]["power"]["sieg"] = 0.09                   # Nr. 5 jetzt Rang 3 (ohne Value), Nr. 3 Rang 2
-    assert [m["no"] for m in au.modell_tipps(r)] == [3, 11]
+    assert [m["no"] for m in wr.modell_tipps(r)] == [3, 11]

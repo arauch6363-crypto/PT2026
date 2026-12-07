@@ -31,6 +31,7 @@ import pandas as pd
 
 import durchgang
 import einlauf
+import wettregel
 
 TOL = 1e-6              # Toleranz für Filtervergleiche
 TOP_TOL = 1e-9          # Toleranz für „höchster Wert im Rennen“
@@ -55,7 +56,7 @@ MODI = ("max", "rank", "rel", "none")
 TOP_WAHL = ("beides", "ja", "nein")
 KELLY = {"kelly8": 1 / 8, "kelly4": 1 / 4, "kelly2": 1 / 2, "kelly1": 1.0}
 WETTARTEN = ("ew", "sieg")   # each-way (Sieg + Platz, gleicher Einsatz) oder nur Sieg
-VARIANTEN = (*KELLY, "level10", "level50", "level1p")   # level50: 50 € je volle Wette (Claude-Tipps)
+VARIANTEN = (*KELLY, "level10", "level50", "level1p", "agent")   # agent: wie der Wett-Agent (wettregel.einsatz)   # level50: 50 € je volle Wette (Claude-Tipps)
 # Schieberegler je Modus: (min, max, Schritt, Vorgabe)
 MODUS_REGLER = {
     "max": (5.0, 100.0, 5.0, 10.0),
@@ -527,7 +528,8 @@ def claude_einsatz(bank: float, r, variant: str, faktor: Optional[float] = None)
     """Einsatz eines Claude-Tipps in Euro: volle Wette nach der Variante (level50 = 50 €, Kelly mit der Modell-Chance
     der Karte und dem Festkurs beim Durchgang), mal Einheiten (NAP 1, BET ½; faktor überschreibt)."""
     e = float(r["claude_einh"]) if faktor is None else faktor
-    return einsatz(bank, float(r["p"]), float(r["claude_fk"]), StakingConfig(variant, wettart="sieg"), faktor=e)
+    return einsatz(bank, float(r["p"]), float(r["claude_fk"]), StakingConfig(variant, wettart="sieg"), faktor=e,
+                   nap=e >= 1)
 
 
 def claude_auswertung(pool: pd.DataFrame, variant: str = "level50", wettart: str = "sieg",
@@ -901,9 +903,11 @@ def tipps_setzen(daten: dict, n: int | None = None, min_wert: float = TIPP_MIN_W
     return len(beste)
 
 
-def einsatz(bank_start: float, p: float, fk: float, s: StakingConfig, faktor: float = 1.0) -> float:
+def einsatz(bank_start: float, p: float, fk: float, s: StakingConfig, faktor: float = 1.0, nap: bool = False) -> float:
     """Einsatz je Bein in ganzen Euro (kaufmännisch gerundet); faktor: Anteil der vollen Wette (BET = 0,5), vor dem
-    Runden angewendet."""
+    Runden angewendet. Variante "agent": Formel des Wett-Agenten aus wettregel.einsatz (nap statt faktor)."""
+    if s.variant == "agent":
+        return float(wettregel.einsatz(None if pd.isna(p) else float(p), float(fk), bank_start, nap=nap))
     if s.variant == "level10":
         roh = 10.0
     elif s.variant == "level50":
@@ -1271,7 +1275,11 @@ def dashboard_daten(pool: pd.DataFrame, kombi: pd.DataFrame | None = None, kombi
     zeilen = [[_json_wert(v) for v in r] for r in pool.reindex(columns=_HTML_SPALTEN).itertuples(index=False)] \
         if not pool.empty else []
     import kombi as kb
+    regel = wettregel.regel()
     return {"spalten": _HTML_SPALTEN, "zeilen": zeilen, "aenderungen": aenderungen(pool),
+            "vorgabe": wettregel.dashboard_vorgabe(),
+            "einsatz": {"kelly": regel.kelly, "bank_teil": regel.bank_teil, "mindest": regel.mindest,
+                        "nap_faktor": regel.nap_faktor},
             "kombi": _tabelle_json(kombi, kb.VORWAERTS_SPALTEN), "kombi_wetten": kombi_wetten or {},
             "erstellt": pd.Timestamp.now(tz="Europe/Paris").strftime("%d.%m.%Y %H:%M")}
 

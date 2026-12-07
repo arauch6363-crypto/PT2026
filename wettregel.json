@@ -1,5 +1,5 @@
 {
-  "beschreibung": "Gültige Einstellung (Wettregel + Toto-Schwellen) mit Datum, siehe docs/umsetzungsplan_toto_2026-12-02.md Q33a, Q35-Q37. Neuer Eintrag statt Änderung; ehrlich bewertet wird nur ab 'ab' des jüngsten Eintrags. 'filter' hat dieselben Felder wie VORGABE in value_dashboard_template.html.",
+  "beschreibung": "Gültige Einstellung (Wettregel + Toto-Schwellen) mit Datum, siehe docs/umsetzungsplan_toto_2026-12-02.md Q33a, Q35-Q37. Neuer Eintrag statt Änderung; ehrlich bewertet wird nur ab 'ab' des jüngsten Eintrags. 'filter' hat dieselben Felder wie VORGABE in value_dashboard_template.html; value_bets setzt den jüngsten als Vorgabe ins Dashboard. 'einsatz' (ab 2026-12-08): Parameter der Einsatz-Formel in wettregel.py.",
   "eintraege": [
     {
       "ab": "2026-12-07",
@@ -27,7 +27,42 @@
       },
       "schwellen": {
         "toto_value_b": 0.0,
-        "toto_kandidat": 0.10
+        "toto_kandidat": 0.1
+      }
+    },
+    {
+      "ab": "2026-12-08",
+      "grund": "Einsatz wie der Wett-Agent: max(1/8 Kelly, 1 % der Startbank, 5 €), NAP max(1/8 Kelly, 2 %, 10 €). Karte, Dashboard (Einsatz-Variante 'agent') und Wett-Agent rechnen ihn aus wettregel.py.",
+      "filter": {
+        "st": "agent",
+        "wa": "sieg",
+        "chance": "karte",
+        "minw": "0",
+        "mk": "0",
+        "jv": "0",
+        "ejr": "",
+        "mr": "3",
+        "rk": true,
+        "fkv": "1",
+        "fkb": "50",
+        "fkrv": "0",
+        "fkrb": "1",
+        "mrrv": "0",
+        "mrrb": "1",
+        "fkt": "11111",
+        "vf": "1.05",
+        "tk": false,
+        "tw": false
+      },
+      "einsatz": {
+        "kelly": 0.125,
+        "bank_teil": 0.01,
+        "mindest": 5.0,
+        "nap_faktor": 2.0
+      },
+      "schwellen": {
+        "toto_value_b": 0.0,
+        "toto_kandidat": 0.1
       }
     }
   ]
