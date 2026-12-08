@@ -69,6 +69,12 @@ def einsatz(basis: float, p, fk: float, bank: float) -> int:
 def kosten(stake): return round(float(stake) * (1 + STEUER), 2)
 
 
+def bedarf(bets, bank: float) -> float:
+    """Mindestbedarf des Laufs: Einsätze samt Steuer, gerechnet zum Mindestkurs min_fk. Der Kelly-Teil steigt mit dem
+    Kurs, die echten Einsätze liegen also gleich hoch oder höher (nicht nur die Grundeinsätze 5/10 aus bets.json)."""
+    return round(sum(kosten(einsatz(x["stake"], x.get("p"), float(x["min_fk"]), bank)) for x in bets if x.get("url")), 2)
+
+
 class Kasse:
     """Guthaben während eines Laufs. Deckt Wetten der Reihe nach; sobald eine nicht mehr gedeckt ist, ist die Kasse
     zu und es wird bis zum Ende des Laufs nichts mehr gewettet. Gelesenes Guthaben (Seitenkopf) zählt nur nach unten:
@@ -145,24 +151,37 @@ def main():
             if not m: raise Skip("Guthaben nicht lesbar")
             return num(m.group(1))
 
-        def balance_vor_wette():
-            """Guthaben vor einer Wette; mehrere Versuche. None = nicht lesbar → es zählt die eigene Rechnung der
-            Kasse (Startguthaben minus eigene Wetten), nicht 0 € – sonst bricht ein bloßer Lesefehler den Lauf ab."""
+        def guthaben_lesen():
+            """Guthaben im Seitenkopf; mehrere Versuche. None = nicht lesbar."""
             for i in range(GUTHABEN_LESEN):
                 try: return balance()
                 except Exception: pg.wait_for_timeout(1500 * (i + 1))
-            print(f"HINWEIS: Guthaben nicht lesbar, es zählt die eigene Rechnung ({kasse.rest:.2f})")
             return None
+
+        def balance_vor_wette(versuch):
+            """Guthaben direkt nach dem Laden der Rennseite. Fehlt es im Seitenkopf, ist die Anmeldung auf der Seite
+            meist nicht angekommen, und „Wettabgabe“ bleibt gesperrt (Lauf 08.12.2026: dreimal genau so). Darum
+            einmal neu laden; hilft das nicht, Fehler → neuer Browser und Login, bevor Kurs und Einsatz angeklickt
+            sind (es gibt noch keine Wette). Im letzten Versuch zählt stattdessen die eigene Rechnung der Kasse
+            (Startguthaben minus eigene Wetten), nicht 0 € – ein bloßer Lesefehler bricht den Lauf nicht ab."""
+            g = guthaben_lesen()
+            if g is None:
+                pg.reload(wait_until="networkidle"); g = guthaben_lesen()
+            if g is None and versuch < VERSUCHE:
+                raise RuntimeError("Guthaben im Seitenkopf fehlt, Anmeldung auf der Rennseite nicht aktiv")
+            if g is None:
+                print(f"HINWEIS: Guthaben nicht lesbar, es zählt die eigene Rechnung ({kasse.rest:.2f})")
+            return g
 
         bal = balance()
         kasse = Kasse(bal)
-        need = sum(kosten(x["stake"]) for x in bets if x["url"])
-        print(f"Guthaben {bal:.2f}, benötigt gesamt {need:.2f}")
+        sb = next((x.get("startbank") for x in bets if x.get("startbank")), None)
+        bank = float(sb) if sb else bal                  # Startbank des Tages, sonst Guthaben jetzt
+        need = bedarf(bets, bank)
+        print(f"Guthaben {bal:.2f}, benötigt mindestens {need:.2f} (Einsätze zum Mindestkurs, bei höherem FK mehr)")
         if bal < need:
             print(f"HINWEIS: Guthaben reicht nicht für alle Tipps (fehlen {need - bal:.2f}). Gewettet wird von "
                   "oben, bis ein Tipp nicht mehr gedeckt ist, danach nichts mehr. KEINE Einzahlung.")
-        sb = next((x.get("startbank") for x in bets if x.get("startbank")), None)
-        bank = float(sb) if sb else bal                  # Startbank des Tages, sonst Guthaben jetzt
         print(f"Startbank {bank:.2f} ({'vom ersten Lauf des Tages' if sb else 'Guthaben jetzt'}); "
               "gewettet wird, solange das Guthaben reicht")
 
@@ -185,6 +204,8 @@ def main():
                     pg.goto(bt["url"], wait_until="networkidle")
                     if pg.get_by_text("Start " + bt["zeit"], exact=False).count() == 0 and bt["zeit"] not in norm(pg.locator("body").inner_text()):
                         raise Skip("Startzeit nicht auf Seite")
+                    schritt = "Anmeldung prüfen"
+                    gelesen = balance_vor_wette(versuch)  # None: eigene Rechnung zählt (Startguthaben war lesbar)
                     schritt = "Tab Festkurs"
                     pg.get_by_role("button", name="Festkurs", exact=True).click()
                     try: pg.get_by_role("button", name="Sieg FK", exact=True).click(timeout=5000)
@@ -203,7 +224,6 @@ def main():
                     stake = einsatz(basis, bt.get("p"), fk, bank)
                     print(f"{bt['name']}: Einsatz {stake} € (Mindest {basis:g}, p {bt.get('p')}, Bank {bank:.2f})")
                     if stake < 1: raise Skip("Einsatz unter 1 €")
-                    gelesen = balance_vor_wette()        # None: eigene Rechnung zählt (Startguthaben war lesbar)
                     if not kasse.deckt(stake, gelesen):
                         print(f"{bt['name']}: ABBRUCH: zu wenig Guthaben ({kasse.rest:.2f} < {kosten(stake):.2f}), "
                               "ab hier keine Wetten mehr. KEINE Einzahlung."); break
