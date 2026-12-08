@@ -947,4 +947,5 @@ Dateien (abschalten mit `claude=False`), passend zu den zwei Teilen des Skills:
 - **Auswertung:** Der Protokoll-Block trägt `p_blind` (Teil 1) und `p`; `tipp_auswertung` vergleicht Claude blind,
   Prognose und – mit nachgetragenem `fk` – Festkurs per Log-Loss und Brier.
 
-**claude.ai:** Einrichtung des Skills und Projekt-Anweisungen stehen in `claude_projekt/skill_neu_einrichten.md`.
+**claude.ai:** Der Durchgang läuft nur über die automatische Aufgabe: Sie klont das Repo nach `/home/claude/pt2026` und
+arbeitet nach `claude_projekt/aufgabe_durchgang.md`; `blatt.py` liest die Karte dabei über `karte.py` aus dem Repo.

@@ -5,12 +5,9 @@ Aufruf am Ende der Aufgabe „Racecard-Durchgang“ (Schritt 8 in claude_projekt
 
 - Tipps = Kandidaten mit Urteil „wette“ (NAP, 10 €) oder „klein“ (BET, 5 €) aus DURCHGANG.json – nur die Datei
   dieses Durchgangs übergeben, damit kein Tipp zweimal gespielt wird. Bahn, Zeit und RxCy kommen aus der Karte.
-- Dazu MODELL-Tipps (Einsatz wie BET: max(1/8 Kelly, 1 % der Startbank, 5 €)): in jedem Rennen dieses Durchgangs
-  passend sind Pferde mit Modell-Rang ≤ MODELL_RANG_MAX (nach der Siegchance power.sieg, Gleichstand zählt),
-  Value-Faktor (power.wert) ≥ MODELL_FAKTOR_MIN, Value (Festkurs × power.sieg − 1) ≥ 0 und Festkurs. Gewettet wird
-  jedes passende mit Modell-Rang ≤ MODELL_RANG_IMMER, ein passendes mit höherem Rang (Rang 3) nur, wenn es unter allen
-  passenden den höchsten Kelly-Anteil hat (Gleichstand: kleinere Nummer). Pferde, die schon NAP/BET sind, bekommen
-  keinen MODELL-Tipp dazu. Gespielt wird zum Festkurs der Karte oder gar nicht.
+- Dazu MODELL-Tipps nach der Wettregel (wettregel.modell_tipps, Einsatz wie BET) in jedem Rennen dieses Durchgangs.
+  Pferde, die schon NAP/BET sind, bekommen keinen MODELL-Tipp dazu. Gespielt wird zum Festkurs der Karte oder gar
+  nicht.
 - Keine Rennen für Araber/Anglo-Araber/AQPS (vollblut.karte_nicht_vollblut, derselbe Filter wie im Value-Dashboard).
 - Rennen, die in weniger als VORLAUF_MIN Minuten starten (Paris), werden weggelassen.
 - Keine Tipps: keine Session, Ausgabe {"gestartet": false, ...}.
@@ -35,7 +32,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import durchgang  # noqa: E402
+import karte as kartenspeicher  # noqa: E402
 import vollblut  # noqa: E402
+import wettregel  # noqa: E402
 
 AGENT_ID = "agent_01E62Qu6PGWmTDfkUXsGVxxz"
 ENVIRONMENT_ID = "env_01P35yMGS2L2ZQsEDLcetUwS"   # wettstar-playwright-env-v2
@@ -44,9 +43,6 @@ API = "https://api.anthropic.com/v1/sessions"
 KEY_VAR = "WETT_AGENT_API_KEY"
 BUDGET_CENT = "500"                               # Kostengrenze je Session: 5 $
 VORLAUF_MIN = 3                                   # Start mindestens so viele Minuten entfernt
-MODELL_RANG_IMMER = 2                             # MODELL-Tipps: bis zu diesem Modell-Rang immer, …
-MODELL_RANG_MAX = 3                               # … bis hier nur mit dem höchsten Kelly-Anteil …
-MODELL_FAKTOR_MIN = 1.05                          # … und Value-Faktor mindestens …
 MINDEST = {"NAP": 10.0, "BET": 5.0, "MODELL": 5.0}  # Mindesteinsatz je Kennzeichen (wie im Systemprompt)
 MAX_TIPPS, MAX_MINDEST = 20, 150.0                # Grenzen je Auslösung (Systemprompt, Regel 3): darüber wettet der
                                                   # Agent gar nicht – deshalb vorher MODELL-Tipps kürzen
@@ -76,36 +72,12 @@ def _zahl(x):
     return v if v == v else None
 
 
-def modell_tipps(r: dict) -> list[dict]:
-    """MODELL-Tipps eines Rennens. Passend: Modell-Rang ≤ MODELL_RANG_MAX (1 + Zahl der Starter mit höherer
-    Siegchance power.sieg), Value-Faktor power.wert ≥ MODELL_FAKTOR_MIN, Value Festkurs × power.sieg − 1 ≥ 0 und
-    Sieg-Festkurs. Davon jedes mit Modell-Rang ≤ MODELL_RANG_IMMER, dazu ein schlechter platziertes nur, wenn es den
-    höchsten Kelly-Anteil (Value ÷ (Festkurs − 1)) aller passenden hat (Gleichstand: kleinere Nummer).
-    Rückgabe nach Nummer: [{no, horse, fk, p (power.sieg)}]."""
-    st = [x for x in r.get("runners") or [] if not x.get("nr")]
-    ps = [_zahl((x.get("power") or {}).get("sieg")) for x in st]
-    passend = []
-    for x, px in zip(st, ps):
-        pw, fk = x.get("power") or {}, _zahl((x.get("fk") or {}).get("sieg"))
-        vf, p = _zahl(pw.get("wert")), _zahl(pw.get("sieg"))
-        if px is None or vf is None or p is None or not (fk and fk > 1) or fk * p - 1 < -1e-9:
-            continue
-        rang = 1 + sum(1 for q in ps if q is not None and q > px)
-        if rang <= MODELL_RANG_MAX and vf >= MODELL_FAKTOR_MIN - 1e-9:
-            passend.append({"no": int(x["no"]), "horse": x.get("horse"), "fk": fk, "p": p, "_rang": rang,
-                            "_kelly": (fk * p - 1) / (fk - 1)})
-    if not passend:
-        return []
-    bester = min(passend, key=lambda t: (-t["_kelly"], t["no"]))
-    out = [t for t in passend if t["_rang"] <= MODELL_RANG_IMMER or t is bester]
-    return [{k: v for k, v in t.items() if not k.startswith("_")} for t in sorted(out, key=lambda t: t["no"])]
-
-
 def tipps(karte: dict, dg: dict, jetzt: str) -> tuple[list[dict], list[str]]:
-    """NAP/BET des Durchgangs plus MODELL-Tipps (modell_tipps; Pferde, die schon NAP/BET sind, fallen dort weg), mit Bahn und
+    """NAP/BET des Durchgangs plus MODELL-Tipps (wettregel.modell_tipps; Pferde, die schon NAP/BET sind, fallen dort weg), mit Bahn und
     Zeit aus der Karte. Rückgabe: (tipps, weggelassen)."""
     info = {p["race_id"]: p for p in durchgang.plan(karte, set(), "00:00")}
-    rennen = {str(r.get("race_id")): r for r in durchgang.rennen_liste(karte)}
+    rennen = {str(r.get("race_id")): r for r in kartenspeicher.rennen(karte)}
+    regel = wettregel.regel(str(dg.get("datum") or "") or None)
     grenze = (datetime.strptime(jetzt, "%H:%M") + timedelta(minutes=VORLAUF_MIN)).strftime("%H:%M")
     out, weg = [], []
     for r in dg.get("rennen") or []:
@@ -121,7 +93,7 @@ def tipps(karte: dict, dg: dict, jetzt: str) -> tuple[list[dict], list[str]]:
         kand = [k for k in kand if k["kz"]]
         claude = {int(k["no"]) for k in kand}
         kand += [{"no": m["no"], "horse": m["horse"], "fk": m["fk"], "mq": m["fk"], "kz": "MODELL", "p_modell": m["p"]}
-                 for m in modell_tipps(kr) if m["no"] not in claude]
+                 for m in wettregel.modell_tipps(kr, regel) if m["no"] not in claude]
         laeufer = {int(x["no"]): x for x in (rennen.get(str(r["race_id"])) or {}).get("runners") or []
                    if x.get("no") is not None}
         for k in kand:
@@ -263,7 +235,7 @@ def main(argv: list[str]) -> None:
     args = [a for a in args if a not in ("--dry-run", "--zeige")]
     if len(args) != 2:
         raise SystemExit(__doc__)
-    karte, dgp = durchgang.laden(args[0]), Path(args[1])
+    karte, dgp = kartenspeicher.laden(args[0]), Path(args[1])
     dg = json.loads(dgp.read_text(encoding="utf-8"))
     ts, weg = tipps(karte, dg, jetzt)
     ts, zuviel = in_grenzen(ts)

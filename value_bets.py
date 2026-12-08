@@ -20,7 +20,6 @@ import json
 import math
 import re
 import warnings
-import zlib
 from dataclasses import dataclass, field
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
@@ -31,6 +30,9 @@ import pandas as pd
 
 import durchgang
 import einlauf
+import karte
+import tagesergebnis
+import wettregel
 
 TOL = 1e-6              # Toleranz für Filtervergleiche
 TOP_TOL = 1e-9          # Toleranz für „höchster Wert im Rennen“
@@ -55,7 +57,7 @@ MODI = ("max", "rank", "rel", "none")
 TOP_WAHL = ("beides", "ja", "nein")
 KELLY = {"kelly8": 1 / 8, "kelly4": 1 / 4, "kelly2": 1 / 2, "kelly1": 1.0}
 WETTARTEN = ("ew", "sieg")   # each-way (Sieg + Platz, gleicher Einsatz) oder nur Sieg
-VARIANTEN = (*KELLY, "level10", "level50", "level1p")   # level50: 50 € je volle Wette (Claude-Tipps)
+VARIANTEN = (*KELLY, "level10", "level50", "level1p", "agent")   # agent: wie der Wett-Agent (wettregel.einsatz)   # level50: 50 € je volle Wette (Claude-Tipps)
 # Schieberegler je Modus: (min, max, Schritt, Vorgabe)
 MODUS_REGLER = {
     "max": (5.0, 100.0, 5.0, 10.0),
@@ -83,14 +85,6 @@ def _zahl(x: Any) -> Optional[float]:
     except (TypeError, ValueError):
         return None
     return v if math.isfinite(v) else None
-
-
-def _einlauf(finish_order: Any) -> Optional[list[int]]:
-    """'2 - 8 - 3 - 9' → [2, 8, 3, 9]; leer/fehlend → None."""
-    if finish_order is None or (isinstance(finish_order, float) and math.isnan(finish_order)):
-        return None
-    nums = [int(t) for t in re.findall(r"\d+", str(finish_order))]
-    return nums or None
 
 
 def _datum_aus_name(pfad: Path) -> Optional[str]:
@@ -143,7 +137,7 @@ def _pferde_rennen(rennen: dict, datum: str, lam=None) -> list[dict]:
     roh = np.array(sb if morgen else [s for _, _, s in starter], dtype=float)
     p = roh / roh.sum()
     p_blind = (np.array(sb) / sum(sb)) if hat_sb else p
-    plaetze = 3 if n >= 8 else 2
+    plaetze = tagesergebnis.bezahlte_plaetze(n)
     fks = []
     for r, _, _ in starter:
         f_ = _zahl((r.get("fk") or {}).get("sieg"))
@@ -158,6 +152,7 @@ def _pferde_rennen(rennen: dict, datum: str, lam=None) -> list[dict]:
     schatten = (_chance_werte(np.array(ss) / sum(ss), fks, n, plaetze, lam) if all(x is not None and x > 0 for x in ss)
                 else [dict.fromkeys(CHANCE_SPALTEN) for _ in starter])
 
+    rennart, alter_kl = rennart_von(rennen), altersklasse_von(rennen)
     zeilen = []
     for (r, pw, _), pbl, fk_sieg, g_, sh_, rk_, mr_ in zip(starter, p_blind, fks, werte, schatten, fk_rk, mrang):
         fk = r.get("fk") or {}
@@ -173,6 +168,8 @@ def _pferde_rennen(rennen: dict, datum: str, lam=None) -> list[dict]:
             "no": int(r["no"]),
             "horse": r.get("horse"),
             "n": n,
+            "rennart": rennart,                  # Rennart der Karte (Handicap, Conditions, Claimer, Group 1 …)
+            "alter_kl": alter_kl,                # Altersklasse des Rennens: 2yo, 3yo, 3yo+, 4yo+
             **g_,
             **{f"{k}_sh": sh_[k] for k in CHANCE_SPALTEN},
             "fk_sieg": fk_sieg,
@@ -190,6 +187,20 @@ def _pferde_rennen(rennen: dict, datum: str, lam=None) -> list[dict]:
             "paid_places": plaetze,
         })
     return zeilen
+
+
+def rennart_von(rennen: dict) -> str | None:
+    """Rennart der Karte (racecard.kategorie: Handicap, Conditions, Claimer, Group 1 …); fehlt sie: None."""
+    t = rennen.get("type")
+    return str(t).strip() or None if t is not None else None
+
+
+def altersklasse_von(rennen: dict) -> str | None:
+    """Altersklasse des Rennens (2yo, 3yo, 3yo+, 4yo+) wie power_modell.altersgruppe: aus der Altersklasse der Karte
+    (conditions_age), sonst aus den Altern der Starter."""
+    from power_modell import altersgruppe                 # erst hier: power_modell lädt racecard
+    alter = [a for a in (_zahl(r.get("age")) for r in rennen.get("runners") or [] if not r.get("nr")) if a is not None]
+    return altersgruppe(rennen.get("age"), min(alter) if alter else np.nan, max(alter) if alter else np.nan)
 
 
 SIEG_MIT_MORGENQUOTE = ("morgen", "mischung")   # sieg_quelle älterer Karten (21.–23.10.2026): Morgenquote eingemischt
@@ -332,69 +343,6 @@ def aenderungen(pool: pd.DataFrame) -> list[dict]:
     return out
 
 
-def _karte_lesen(pfad: Path) -> dict:
-    """Kartendaten aus ``racecard_*_daten.json.gz``, ``…_daten.json`` oder aus der HTML-Karte (``const DATA = …``)."""
-    if pfad.suffix.lower() == ".gz":
-        import gzip
-        with gzip.open(pfad, "rt", encoding="utf-8") as f:
-            return json.load(f)
-    text = pfad.read_text(encoding="utf-8")
-    if pfad.suffix.lower() != ".html":
-        return json.loads(text)
-    marke = "const DATA = "
-    i = text.find(marke)
-    if i < 0:
-        raise ValueError(f"{pfad.name}: keine Kartendaten (const DATA) gefunden")
-    daten, _ = json.JSONDecoder().raw_decode(text, i + len(marke))
-    return daten
-
-
-def _endquoten(starter_path: str | Path | None) -> dict[tuple[str, int], float]:
-    """Toto-Endquote (letzte Siegquote vor dem Start, pmu_runners.odds_final) je (race_id, Startnummer)."""
-    if starter_path is None or not Path(starter_path).exists():
-        return {}
-    s = pd.read_parquet(starter_path, columns=["race_id", "saddle_no", "odds_final"])
-    q = pd.to_numeric(s["odds_final"], errors="coerce")
-    no = pd.to_numeric(s["saddle_no"], errors="coerce")
-    ok = q.gt(1) & no.notna()
-    return {(str(r), int(n)): float(x) for r, n, x in zip(s["race_id"][ok], no[ok], q[ok])}
-
-
-def _sieger(starter_path: str | Path | None) -> dict[str, set[int]]:
-    """Startnummern auf Platz 1 je race_id laut pmu_runners (finish_pos). Bei einem Dead Heat stehen dort mehrere –
-    der Einlauf (finish_order) nennt je Platz nur das erste Pferd."""
-    if starter_path is None or not Path(starter_path).exists():
-        return {}
-    try:
-        s = pd.read_parquet(starter_path, columns=["race_id", "saddle_no", "finish_pos"])
-    except Exception:                                      # ältere Dateien ohne finish_pos
-        return {}
-    pos = pd.to_numeric(s["finish_pos"], errors="coerce")
-    no = pd.to_numeric(s["saddle_no"], errors="coerce")
-    out: dict[str, set[int]] = {}
-    for r, n in zip(s["race_id"][(pos == 1) & no.notna()], no[(pos == 1) & no.notna()]):
-        out.setdefault(str(r), set()).add(int(n))
-    return out
-
-
-def _nichtstarter(starter_path: str | Path | None) -> set[tuple[str, int]]:
-    """(race_id, Startnummer) der Nichtstarter laut pmu_runners (status oder incident NON_PARTANT) – nach dem Bau der
-    Karte zurückgezogene Pferde: Wette erstattet, also weder Einsatz noch Verlust."""
-    if starter_path is None or not Path(starter_path).exists():
-        return set()
-    import pyarrow.parquet as pq
-    sp = [c for c in ("race_id", "saddle_no", "status", "incident") if c in pq.read_schema(starter_path).names]
-    if not {"race_id", "saddle_no"} <= set(sp) or len(sp) < 3:
-        return set()
-    s = pd.read_parquet(starter_path, columns=sp)
-    nr = pd.Series(False, index=s.index)
-    for c in ("status", "incident"):
-        if c in s:
-            nr |= s[c].astype("string").str.upper().fillna("").eq("NON_PARTANT")
-    no = pd.to_numeric(s["saddle_no"], errors="coerce")
-    return {(str(r), int(n)) for r, n, x in zip(s["race_id"], no, nr) if x and pd.notna(n)}
-
-
 from vollblut import NICHT_VOLLBLUT, ist_nicht_vollblut  # noqa: E402,F401  (eine Quelle, s. vollblut.py)
 
 
@@ -427,7 +375,7 @@ def load_day(json_path: str | Path, parquet_path: str | Path | None,
     Ø ln fk_toto aller Starter des Rennens – bereinigt den grundsätzlichen Abstand Festkurs ↔ Toto).
     """
     json_path = Path(json_path)
-    daten = _karte_lesen(json_path)
+    daten = karte.laden(json_path)
     datum = str(daten.get("date") or _datum_aus_name(json_path) or "").replace("-", "")
     rennen = daten.get("races") or {}
     if isinstance(rennen, dict):
@@ -442,11 +390,11 @@ def load_day(json_path: str | Path, parquet_path: str | Path | None,
     for k, v in verfahren(daten, zeilen).items():
         pool[k] = v
     pool["festkurse_stand"] = daten.get("festkurse_stand")
-    endq = _endquoten(starter_path)
-    pool["toto_end"] = [endq.get((str(r), int(n))) for r, n in zip(pool["race_id"], pool["no"])]
-    pool["toto_end"] = pd.to_numeric(pool["toto_end"], errors="coerce")
-    nrs = _nichtstarter(starter_path)
-    pool["nr"] = [(str(r), int(n)) in nrs for r, n in zip(pool["race_id"], pool["no"])]
+    erg = tagesergebnis.lesen_dateien(starter_path, parquet_path)   # Einlauf, Sieger, Nichtstarter, Endquote
+    st = [erg[str(r)].starter.get(int(n)) if str(r) in erg else None for r, n in zip(pool["race_id"], pool["no"])]
+    pool["toto_end"] = pd.to_numeric(pd.Series([x.endquote if x else None for x in st], index=pool.index,
+                                               dtype=object), errors="coerce")
+    pool["nr"] = [bool(x and x.nichtstarter) for x in st]
     lv = np.log(pool["fk_sieg"].astype(float) / pool["toto_end"])
     pool["fk_toto"] = np.exp(lv)
     pool["kurs_rel"] = lv - lv.groupby(pool["race_id"]).transform("mean")       # alle Starter des Rennens
@@ -456,29 +404,12 @@ def load_day(json_path: str | Path, parquet_path: str | Path | None,
                                             | (pd.to_numeric(pool["wert_sh"], errors="coerce") >= -TOP_TOL)))
                 | pool["claude"].notna()].copy()      # Kandidaten eines Durchgangs bleiben, auch wenn der Kurs fiel
 
-    einl: dict[str, list[int]] = {}
-    if parquet_path is not None and Path(parquet_path).exists():
-        erg = pd.read_parquet(parquet_path, columns=["race_id", "finish_order"])
-        for rid, fo in zip(erg["race_id"], erg["finish_order"]):
-            e = _einlauf(fo)
-            if e:
-                einl[str(rid)] = e
-
-    def platz(row) -> Optional[int]:
-        e = einl.get(str(row["race_id"]))
-        if e is None:
-            return None
-        return e.index(row["no"]) + 1 if row["no"] in e else None
-
-    pool["settled"] = pool["race_id"].astype(str).isin(einl)
-    pool["pos"] = pool.apply(platz, axis=1).astype("Int64")
-    # Dead Heat um den Sieg: alle Pferde auf Platz 1 (laut pmu_runners) zählen als Sieger, der Festkurs Sieg wird
-    # durch ihre Zahl geteilt (sieger_n); Platz wird voll ausgezahlt
-    dh = {r: ns for r, ns in _sieger(starter_path).items() if len(ns) > 1}
-    rid = pool["race_id"].astype(str)
-    im_dh = [r in dh and int(n) in dh[r] for r, n in zip(rid, pool["no"])]
-    pool.loc[np.array(im_dh, dtype=bool) & pool["settled"].to_numpy(bool), "pos"] = 1
-    pool["sieger_n"] = [len(dh[r]) if r in dh else 1 for r in rid]
+    # Dead Heat um den Sieg: alle Pferde auf Platz 1 zählen als Sieger (Rennen.platz), der Festkurs Sieg wird durch
+    # ihre Zahl geteilt (sieger_n); Platz wird voll ausgezahlt
+    ab = [erg.get(str(r)) for r in pool["race_id"]]
+    pool["settled"] = [bool(e and e.abgerechnet) for e in ab]
+    pool["pos"] = pd.array([e.platz(int(n)) if e else None for e, n in zip(ab, pool["no"])], dtype="Int64")
+    pool["sieger_n"] = [e.sieger_n if e else 1 for e in ab]
     pool["won"] = pool["settled"] & (pool["pos"] == 1).fillna(False)
     pool["placed"] = pool["settled"] & (pool["pos"] <= pool["paid_places"]).fillna(False)
     return pool.reset_index(drop=True)
@@ -486,7 +417,7 @@ def load_day(json_path: str | Path, parquet_path: str | Path | None,
 
 def _leerer_pool() -> pd.DataFrame:
     return pd.DataFrame(columns=[
-        "date", "race_id", "race", "course", "no", "horse", "n", "p", "fair", "rank_fq",
+        "date", "race_id", "race", "course", "no", "horse", "n", "rennart", "alter_kl", "p", "fair", "rank_fq",
         "rank_pct", "rel", "fk_sieg", "fk_platz", "cote_dec", "vf", "fk_rk", "mrang", "mrang_rk", "fkt_z", "wert", "ohne_morgenquote", "p_fk",
         "p_model", "p_blind", "p_pq", "p_platz", "fair_platz", "paid_places", "is_top", "festkurse_stand",
         "verfahren", "power_trainiert", "wert_trainiert", "toto_end", "fk_toto", "kurs_rel", "nr", "settled", "pos", "won",
@@ -527,7 +458,8 @@ def claude_einsatz(bank: float, r, variant: str, faktor: Optional[float] = None)
     """Einsatz eines Claude-Tipps in Euro: volle Wette nach der Variante (level50 = 50 €, Kelly mit der Modell-Chance
     der Karte und dem Festkurs beim Durchgang), mal Einheiten (NAP 1, BET ½; faktor überschreibt)."""
     e = float(r["claude_einh"]) if faktor is None else faktor
-    return einsatz(bank, float(r["p"]), float(r["claude_fk"]), StakingConfig(variant, wettart="sieg"), faktor=e)
+    return einsatz(bank, float(r["p"]), float(r["claude_fk"]), StakingConfig(variant, wettart="sieg"), faktor=e,
+                   nap=e >= 1)
 
 
 def claude_auswertung(pool: pd.DataFrame, variant: str = "level50", wettart: str = "sieg",
@@ -604,21 +536,9 @@ def load_folder(ordner: str | Path, ergebnis_ordner: str | Path | None = None,
     Tag bleibt offen. Mit ``cache`` wird der Pool zusätzlich als Parquet gespeichert.
     """
     ordner = Path(ordner)
-    jsons: dict[str, Path] = {}
-    ersatz: dict[str, list[Path]] = {}       # je Tag alle Kartenquellen, beste zuerst (falls eine beschädigt ist)
-    for p in sorted(ordner.rglob("racecard_*.html")):
-        if re.fullmatch(r"racecard_\d{8}\.html", p.name):
-            jsons[p.name[9:17]] = p
-            ersatz.setdefault(p.name[9:17], []).insert(0, p)
-    for muster in ("racecard_*_daten.json", "racecard_*_daten.json.gz"):   # komprimiert vor JSON vor HTML
-        for p in sorted(ordner.rglob(muster)):
-            d = _datum_aus_name(p)
-            if d:
-                jsons[d] = p
-                ersatz.setdefault(d, []).insert(0, p)
-    jsons = {d: p for d, p in jsons.items()
-             if (ab is None or d >= str(ab).replace("-", ""))
-             and (bis is None or d <= str(bis).replace("-", ""))}
+    im_zeitraum = set(karte.tage(ordner, ab, bis, rekursiv=True))
+    ersatz = {d: q for d, q in karte.quellen(ordner, rekursiv=True).items() if d in im_zeitraum}   # beste zuerst
+    jsons = {d: q[0] for d, q in ersatz.items()}
     heute = pd.Timestamp.now().strftime("%Y%m%d")
     parquets = {}
     erg_ordner = Path(ergebnis_ordner) if ergebnis_ordner is not None else ordner
@@ -640,11 +560,11 @@ def load_folder(ordner: str | Path, ergebnis_ordner: str | Path | None = None,
         if d not in parquets and d < heute:
             warnings.warn(f"{d}: kein Ergebnis-Parquet – Tag bleibt offen", stacklevel=2)
         tag = None
-        for quelle in ersatz.get(d) or [jsons[d]]:
+        for quelle in ersatz[d]:
             try:
                 tag = load_day(quelle, parquets.get(d), starter.get(d), einlauf_lambda=einlauf_lambda)
                 break
-            except (OSError, EOFError, ValueError, zlib.error) as e:   # z. B. beschädigte .gz (BadGzipFile, CRC) – nicht alles kippen
+            except karte.LESEFEHLER as e:          # z. B. beschädigte .gz (BadGzipFile, CRC) – nicht alles kippen
                 warnings.warn(f"{d}: Karte {quelle.name} nicht lesbar ({type(e).__name__}: {e})", stacklevel=2)
         if tag is None:
             warnings.warn(f"{d}: keine lesbare Karte – Tag ausgelassen", stacklevel=2)
@@ -700,6 +620,10 @@ class FilterConfig:
     min_faktor: float = 0.0     # nur Starter mit Value-Faktor der Karte ≥ min_faktor (0 = ohne; Karten ohne Faktor fallen raus)
     top_kelly_rennen: bool = False   # nur der Starter mit dem höchsten Kelly-Anteil seines Rennens (aller Starter)
     top_wert_rennen: bool = False    # nur der Starter mit dem höchsten Wert (Value) seines Rennens (aller Starter)
+    n_min: int = 0              # nur Rennen mit mindestens so vielen Startern (0 = ohne Untergrenze)
+    n_max: int = 0              # … und höchstens so vielen (0 = ohne Obergrenze)
+    rennarten: tuple | None = None      # nur diese Rennarten (rennart); None = alle, Rennen ohne Rennart nur bei None
+    altersklassen: tuple | None = None  # nur diese Altersklassen (2yo, 3yo, 3yo+, 4yo+); None = alle
     claude: bool = False        # Strategie Claude-Tipps: nur NAP/BET der Durchgänge, alle übrigen Filter ohne Wirkung
 
     def __post_init__(self) -> None:
@@ -779,6 +703,15 @@ def auswahl(pool: pd.DataFrame, f: FilterConfig) -> pd.DataFrame:
     if f.min_faktor:
         vf = pd.to_numeric(pool["vf"], errors="coerce") if "vf" in pool else pd.Series(np.nan, index=pool.index)
         ok &= vf >= f.min_faktor - TOL
+    if f.n_min or f.n_max:                                         # Starter im Rennen von … bis
+        n_ = pd.to_numeric(pool["n"], errors="coerce")
+        if f.n_min:
+            ok &= n_ >= f.n_min
+        if f.n_max:
+            ok &= n_ <= f.n_max
+    for spalte, erlaubt in (("rennart", f.rennarten), ("alter_kl", f.altersklassen)):
+        if erlaubt is not None:                                    # Mehrfachauswahl; fehlt der Wert: heraus
+            ok &= (pool[spalte] if spalte in pool else pd.Series(None, index=pool.index)).isin(list(erlaubt))
     if f.top_kelly_rennen:
         ok &= _bester_im_rennen(pool, kelly_anteil(pool))
     if f.top_wert_rennen:
@@ -901,9 +834,11 @@ def tipps_setzen(daten: dict, n: int | None = None, min_wert: float = TIPP_MIN_W
     return len(beste)
 
 
-def einsatz(bank_start: float, p: float, fk: float, s: StakingConfig, faktor: float = 1.0) -> float:
+def einsatz(bank_start: float, p: float, fk: float, s: StakingConfig, faktor: float = 1.0, nap: bool = False) -> float:
     """Einsatz je Bein in ganzen Euro (kaufmännisch gerundet); faktor: Anteil der vollen Wette (BET = 0,5), vor dem
-    Runden angewendet."""
+    Runden angewendet. Variante "agent": Formel des Wett-Agenten aus wettregel.einsatz (nap statt faktor)."""
+    if s.variant == "agent":
+        return float(wettregel.einsatz(None if pd.isna(p) else float(p), float(fk), bank_start, nap=nap))
     if s.variant == "level10":
         roh = 10.0
     elif s.variant == "level50":
@@ -1240,7 +1175,7 @@ def modell_toto_verlauf(sel: pd.DataFrame) -> list[dict]:
 TEMPLATE = Path(__file__).with_name("value_dashboard_template.html")
 DASHBOARD_DATEI = "value_dashboard.html"
 _HTML_SPALTEN = [
-    "date", "race_id", "race", "course", "no", "horse", "n", "p", "fair", "rank_fq", "rank_pct",
+    "date", "race_id", "race", "course", "no", "horse", "n", "rennart", "alter_kl", "p", "fair", "rank_fq", "rank_pct",
     "rel", "fk_sieg", "fk_platz", "cote_dec", "vf", "fk_rk", "mrang", "mrang_rk", "fkt_z", "wert", "is_top", "p_fk", "p_model", "p_pq",
     "p_platz", "fair_platz", "toto_end", "fk_toto", "kurs_rel", "p_blind", "nr", "settled", "pos", "won", "placed",
     "sieger_n", *CLAUDE_SPALTEN, *[f"{c}_sh" for c in CHANCE_SPALTEN]]
@@ -1258,38 +1193,31 @@ def _json_wert(v: Any) -> Any:
     return str(v)
 
 
-def _tabelle_json(df: pd.DataFrame | None, spalten: list[str]) -> dict:
-    zeilen = ([[_json_wert(v) for v in r] for r in df.reindex(columns=spalten).itertuples(index=False)]
-              if df is not None and not df.empty else [])
-    return {"spalten": spalten, "zeilen": zeilen}
-
-
-def dashboard_daten(pool: pd.DataFrame, kombi: pd.DataFrame | None = None, kombi_wetten: dict | None = None) -> dict:
-    """Pool kompakt (Spalten + Zeilen, volle Float-Genauigkeit) für die HTML-Seite; kombi: Paare des
-    Kombiwetten-Vorwärtstests (kombi.vorwaertstest); kombi_wetten: Dividenden und Chancen der Kombinationen für den
-    Kombi-Bereich (kombi.dashboard_daten)."""
+def dashboard_daten(pool: pd.DataFrame) -> dict:
+    """Pool kompakt (Spalten + Zeilen, volle Float-Genauigkeit) für die HTML-Seite."""
     zeilen = [[_json_wert(v) for v in r] for r in pool.reindex(columns=_HTML_SPALTEN).itertuples(index=False)] \
         if not pool.empty else []
-    import kombi as kb
+    regel = wettregel.regel()
     return {"spalten": _HTML_SPALTEN, "zeilen": zeilen, "aenderungen": aenderungen(pool),
-            "kombi": _tabelle_json(kombi, kb.VORWAERTS_SPALTEN), "kombi_wetten": kombi_wetten or {},
+            "vorgabe": wettregel.dashboard_vorgabe(),
+            "einsatz": {"kelly": regel.kelly, "bank_teil": regel.bank_teil, "mindest": regel.mindest,
+                        "nap_faktor": regel.nap_faktor},
             "erstellt": pd.Timestamp.now(tz="Europe/Paris").strftime("%d.%m.%Y %H:%M")}
 
 
-def dashboard_html(pool: pd.DataFrame, kombi: pd.DataFrame | None = None, kombi_wetten: dict | None = None) -> str:
+def dashboard_html(pool: pd.DataFrame) -> str:
     """Eigenständige HTML-Seite: Filter, Kennzahlen, Grafiken und Tabelle laufen im Browser
     (gleiche Regeln wie ``simulate``)."""
-    js = json.dumps(dashboard_daten(pool, kombi, kombi_wetten), ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+    js = json.dumps(dashboard_daten(pool), ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     seite = TEMPLATE.read_text(encoding="utf-8").replace("/*__DATA__*/null", js, 1)
     return f'<!doctype html>\n<html lang="de">\n{seite}\n</html>\n'
 
 
-def dashboard(pool: pd.DataFrame, pfad: str | Path, kombi: pd.DataFrame | None = None,
-              kombi_wetten: dict | None = None) -> Path:
+def dashboard(pool: pd.DataFrame, pfad: str | Path) -> Path:
     """Dashboard als HTML-Datei schreiben (überschreibt eine vorhandene)."""
     pfad = Path(pfad)
     pfad.parent.mkdir(parents=True, exist_ok=True)
-    pfad.write_text(dashboard_html(pool, kombi, kombi_wetten), encoding="utf-8")
+    pfad.write_text(dashboard_html(pool), encoding="utf-8")
     return pfad
 
 
@@ -1306,19 +1234,7 @@ def start(base: str | Path = BASE_DRIVE, ab: str | None = START_DATUM) -> Path:
           + (f" (geschätzt {lam['geschaetzt']})" if lam.get("geschaetzt") else " (Vorgabe – einlauf.aus_historie(BASE) schätzt sie)"))
     pool = load_folder(base / "racecards", base / "parquet" / "pmu_races", ab=ab,
                        starter_ordner=base / "parquet" / "pmu_runners", einlauf_lambda=lam["modell"])
-    try:                                                   # Kombiwetten-Vorwärtstest (Couplé Placé, 2sur4)
-        import kombi as kb
-        kombi = kb.vorwaertstest(base, ab)
-    except Exception as e:                                 # darf das Dashboard nie verhindern
-        print(f"Kombiwetten-Vorwärtstest nicht gerechnet: {e}")
-        kombi = None
-    try:                                                   # Kombi-Bereich: Dreier, Zwilling, Drilling, Platzzwilling, 2sur4
-        import kombi as kb
-        kombi_wetten = kb.dashboard_daten(base, pool, ab)
-    except Exception as e:
-        print(f"Kombiwetten für das Dashboard nicht gerechnet: {type(e).__name__}: {e}")
-        kombi_wetten = None
-    pfad = dashboard(pool, base / "racecards" / DASHBOARD_DATEI, kombi, kombi_wetten)
+    pfad = dashboard(pool, base / "racecards" / DASHBOARD_DATEI)
     tage = pool.loc[pool["settled"].astype(bool), "date"].nunique() if not pool.empty else 0
     k = simulate(pool).kpi_dict
     print(f"Value-Dashboard: {tage} Renntage mit Ergebnis, Standard (¼ Kelly) "

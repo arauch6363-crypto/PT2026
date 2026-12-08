@@ -8,6 +8,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import ergebnis_analyse as ea  # noqa: E402
+import tagesergebnis as te  # noqa: E402
 
 
 def _karte():
@@ -50,21 +51,21 @@ def _einlauf():
         ("20261118R1C2", 1, 2, "PARTANT"), ("20261118R1C2", 2, 1, "PARTANT"), ("20261118R1C2", 3, 3, "PARTANT"),
         ("20261118R1C3", 1, 2, "PARTANT"), ("20261118R1C3", 2, 1, "PARTANT"),
     ]
-    return ea.einlauf([{"race_id": r, "saddle_no": no, "horse": f"H{no}", "finish_pos": pos, "status": st,
+    return te.aus_zeilen([{"race_id": r, "saddle_no": no, "horse": f"H{no}", "finish_pos": pos, "status": st,
                         "odds_final": 3.0, "incident": None} for r, no, pos, st in zeilen])
 
 
 def test_einlauf_sieger_und_nichtstarter():
     e = _einlauf()
-    assert e["20261118R1C1"]["sieger"] == [2]
-    assert e["20261118R1C1"]["starter"][4]["nichtstarter"] is True
-    assert e["20261118R1C1"]["starter"][1]["pos"] == 3
+    assert e["20261118R1C1"].sieger == [2]
+    assert e["20261118R1C1"].starter[4].nichtstarter is True
+    assert e["20261118R1C1"].starter[1].pos == 3
 
 
 def test_einlauf_dead_heat():
-    e = ea.einlauf([{"race_id": "X", "saddle_no": 1, "finish_pos": 1, "status": "PARTANT"},
+    e = te.aus_zeilen([{"race_id": "X", "saddle_no": 1, "finish_pos": 1, "status": "PARTANT"},
                     {"race_id": "X", "saddle_no": 2, "finish_pos": 1, "status": "PARTANT"}])
-    assert e["X"]["sieger"] == [1, 2]
+    assert e["X"].sieger == [1, 2]
 
 
 def test_material_gruppen_und_faelle():
@@ -93,7 +94,7 @@ def test_material_marktchance_ohne_nichtstarter():
 def test_maßstab_als_sieger():
     d = _durchgaenge()
     e = _einlauf()
-    e["20261118R1C2"]["sieger"] = [1]
+    e["20261118R1C2"].sieger = [1]
     m = ea.material("20261118", _karte(), d, e)
     assert m["rennen"][1]["sieger"][0]["gruppe"] == "massstab"
     assert m["zaehlung"]["massstab"] == 1
@@ -285,7 +286,7 @@ def test_kandidaten_zeilen():
     d = _durchgaenge()
     d["20261118R1C2"]["kandidaten"][0].update(urteil_vor_pruefung="wette", pruefung="ARR falsch gelesen, gesenkt.")
     e = _einlauf()
-    e["20261118R1C1"]["starter"][2]["odds_final"] = float("nan")
+    e["20261118R1C1"].starter[2].endquote = None                    # NaN im Parquet: keine Endquote
     z = {(x["race_id"][-4:], x["no"]): x for x in ea.kandidaten_zeilen(ea.material("20261118", _karte(), d, e))}
     assert set(z) == {("R1C1", 3), ("R1C1", 2), ("R1C2", 2)}
     t = z[("R1C1", 3)]

@@ -21,7 +21,8 @@ SPALTEN = ["race_id", "saddle_no", "horse", "statut", "abfrage_zeit", "minuten_s
            "referenz_roh"]
 # tendenz: nombreIndicateurTendance (%-Änderung zum vorigen PMU-Stand); quote_stand: Zeit, zu der PMU die Quote
 # berechnet hat (dateRapport) – früh am Tag nur jede halbe Stunde; grosse_prise: PMU-Kennzeichen großer Einsatz;
-# referenz_quote: dernierRapportReference (wie odds_morning in pmu.py)
+# referenz_quote: dernierRapportReference – trotz des Namens keine Morgenquote: PMU setzt sie meist rund 30 min
+# (5–37 min) vor dem Start (Toto-Dateien 05./06.12.2026), sie entspricht also etwa der 30-min-Abfrage
 
 
 @dataclass
@@ -101,6 +102,7 @@ def abfrage(base, tag: date, race_id: str, reunion: int, course: int, minuten: i
     return len(zeilen)
 
 
+SCHATTEN_MIN = 2                 # nach dieser Abfrage läuft der Schattenmodus (Q15, geändert 06.12.2026)
 NACHLAUF_MIN = 5                 # Erfassung bleibt bis so viele Minuten nach dem letzten Start (Startverschiebungen)
 
 
@@ -137,9 +139,10 @@ class PMUQuelle:
 class Erfassung:
     """Toto-Abfragen eines Tages. rennen_setzen() übergibt die zu erfassenden Rennen der Karte, naechste() sagt, wann
     die nächste Abfrage fällig ist, schritt() führt die fälligen aus (Startzeiten vorher neu von PMU). Fehler werden
-    protokolliert und halten nichts auf."""
-    def __init__(self, base, tag: date, quelle=None, log=print):
-        self.base, self.tag, self.log = Path(base), tag, log
+    protokolliert und halten nichts auf. karte: liefert die aktuellen Kartendaten; dann folgt auf jede 2-min-Abfrage der
+    Schattenmodus (toto_schatten.rennen_schatten)."""
+    def __init__(self, base, tag: date, quelle=None, log=print, karte=None):
+        self.base, self.tag, self.log, self.karte = Path(base), tag, log, karte
         self.quelle = quelle if quelle is not None else PMUQuelle()
         self.rennen: dict[str, tuple[int, int, str]] = {}
         self.starts: dict[str, datetime] = {}
@@ -182,8 +185,19 @@ class Erfassung:
         for rid, m in p.faellig:
             reunion, course, _ = self.rennen[rid]
             try:
-                n += abfrage(self.base, self.tag, rid, reunion, course, m, self.starts[rid], jetzt, self.quelle)
+                k = abfrage(self.base, self.tag, rid, reunion, course, m, self.starts[rid], jetzt, self.quelle)
+                n += k
             except Exception as e:
+                k = 0
                 self.log(f"Toto: {rid} {m}-min-Abfrage nicht geholt ({type(e).__name__}: {e}).")
             self.erledigt.add((rid, m))
+            if k and m == SCHATTEN_MIN and self.karte is not None:
+                self._schatten(rid)
         return n
+
+    def _schatten(self, rid: str) -> None:
+        try:
+            import toto_schatten
+            toto_schatten.rennen_schatten(self.base, self.tag, rid, self.karte())
+        except Exception as e:                           # Schattenmodus darf die Erfassung nie aufhalten
+            self.log(f"Toto: {rid} Schattenmodus nicht gelaufen ({type(e).__name__}: {e}).")

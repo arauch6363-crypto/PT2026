@@ -23,13 +23,14 @@ from __future__ import annotations
 import json
 import re
 import warnings
-import zlib
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
 import einlauf
+import karte
+import tagesergebnis
 
 START_DATUM = "20261018"
 # Wettart: (PMU-Code, Plätze, Pool) – Couplé Placé: jedes der 3 Gewinnpaare bekommt ein eigenes Drittel des Pools;
@@ -45,8 +46,7 @@ KOMBI_C = {"couple_place": 0.77, "2sur4": 0.66}
 
 def _karte_feld(pfad: Path) -> pd.DataFrame:
     """Alle Starter (ohne Nichtstarter) mit Modell-Siegchance aus einer gespeicherten Karte."""
-    import racecard as rc
-    d = rc.json_lesen(pfad)
+    d = karte.laden(pfad)
     tag = str(d.get("date") or "").replace("-", "")
     rennen = d.get("races") or {}
     zeilen = []
@@ -77,11 +77,8 @@ def _parquets(ordner: Path, tage: set[str]) -> pd.DataFrame:
 def daten_laden(base: Path, ab: str | None = START_DATUM, bis: str | None = None) -> dict:
     """Feld (Modellchance), Toto-Endquote und Dividenden (NATIONAL, ohne NP/Rückzahlung) aller Karten im Zeitraum."""
     base = Path(base)
-    quellen: dict[str, list[Path]] = {}
-    for p in sorted((base / "racecards").rglob("racecard_*_daten.json*")):   # .json.gz zuletzt: zuerst versucht
-        m = re.fullmatch(r"racecard_(\d{8})_daten\.json(\.gz)?", p.name)
-        if m and (ab is None or m.group(1) >= ab) and (bis is None or m.group(1) <= bis):
-            quellen.setdefault(m.group(1), []).insert(0, p)
+    im_zeitraum = set(karte.tage(base / "racecards", ab, bis, rekursiv=True))
+    quellen = {t: q for t, q in karte.quellen(base / "racecards", rekursiv=True).items() if t in im_zeitraum}
     karten, teile = {}, []
     for tag, liste in quellen.items():
         for p in liste:
@@ -89,22 +86,18 @@ def daten_laden(base: Path, ab: str | None = START_DATUM, bis: str | None = None
                 teile.append(_karte_feld(p))
                 karten[tag] = p
                 break
-            except (OSError, EOFError, ValueError, zlib.error) as e:   # z. B. beschädigte .gz: Tag auslassen, nicht alles
+            except karte.LESEFEHLER as e:          # z. B. beschädigte .gz: nächste Quelle, sonst Tag auslassen
                 warnings.warn(f"{tag}: Karte {p.name} nicht lesbar ({type(e).__name__}: {e})", stacklevel=2)
     feld = pd.concat(teile, ignore_index=True) if teile else pd.DataFrame()
     tage = set(karten)
-    ru = _parquets(base / "parquet" / "pmu_runners", tage)
-    if len(ru):
-        nr = pd.Series(False, index=ru.index)
-        for c in ("status", "incident"):                       # Nichtstarter nach dem Bau der Karte
-            if c in ru:
-                nr |= ru[c].astype("string").str.upper().fillna("").eq("NON_PARTANT")
-        ru = ru.assign(race_id=ru["race_id"].astype(str), no=pd.to_numeric(ru["saddle_no"], errors="coerce"),
-                       odds=pd.to_numeric(ru["odds_final"], errors="coerce"), nr=nr)
-        ru = ru[["race_id", "no", "odds", "nr"]].dropna(subset=["race_id", "no"])
+    ru = pd.DataFrame([{"race_id": rid, "no": no, "odds": st.endquote, "nr": st.nichtstarter}   # Endquote, NR
+                       for t in sorted(tage) for rid, r in tagesergebnis.lesen(base, t).items()
+                       for no, st in r.starter.items()], columns=["race_id", "no", "odds", "nr"])
+    if len(feld) and len(ru):
+        ru["odds"] = pd.to_numeric(ru["odds"], errors="coerce")
         feld = feld.merge(ru.drop_duplicates(["race_id", "no"]), on=["race_id", "no"], how="left")
         feld["nr"] = feld["nr"].eq(True).fillna(False).to_numpy(dtype=bool)    # ohne pmu_runners-Zeile: kein NR
-    else:
+    elif len(feld):
         feld["odds"], feld["nr"] = np.nan, False
     dv = _parquets(base / "parquet" / "pmu_dividends", tage)
     if len(dv):

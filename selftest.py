@@ -1784,7 +1784,7 @@ def festkurse_aktualisieren_pruefen() -> None:
         out = Path(tmp) / "racecards" / f"racecard_{tag:%Y%m%d}.html"
         out.parent.mkdir(parents=True)
         rc.daten_pfad(out).write_text(_json.dumps(d, default=str), encoding="utf-8")
-        import durchgang as _dg                            # Durchgang des Tages: Urteile müssen das Neuschreiben überstehen
+        import durchgang as _dg, karte as _karte           # Durchgang des Tages: Urteile müssen das Neuschreiben überstehen
         (out.parent / f"durchgang_{tag:%Y%m%d}_1200.json").write_text(_json.dumps(_dg.zusammenfuehren(f"{tag}", [
             {"race_id": rid, "status": "bearbeitet", "kandidaten": [
                 {"no": r["runners"][0]["no"], "urteil": "wette", "fk": 3.0, "mq": 2.5}]}])), encoding="utf-8")
@@ -1798,7 +1798,7 @@ def festkurse_aktualisieren_pruefen() -> None:
         ok_dateien = (out.exists() and rc.daten_gz(rc.daten_pfad(out)).exists()        # Kartendaten komprimiert
                       and out.with_name(out.stem + "_markt.json").exists() == rc.MARKT_DATEI   # Marktdatei: aus
                       and out.with_name(out.stem + "_claude.json").exists() == rc.CLAUDE_BLIND)   # blinde Datei: aus
-        html_urteil = _dg.laden(out)["races"][rid]["runners"][0].get("claude") or {}
+        html_urteil = _karte.laden(out)["races"][rid]["runners"][0].get("claude") or {}
         ok_durchgang = (html_urteil.get("kennzeichen") == "NAP" and "claude" not in st[0]
                         and '"kennzeichen"' not in _json.dumps(neu))
     nr_df = pd.DataFrame([{"race_id": rid, "saddle_no": st[1]["no"], "status": "NON_PARTANT", "incident": None}])

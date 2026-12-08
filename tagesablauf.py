@@ -383,7 +383,8 @@ def morgen(base, tag: date | None = None, *, dashboard: bool = True, karte: bool
         try:
             if erf is None:
                 import toto as _toto
-                erf = _toto.Erfassung(base, tag, quelle=_toto_quelle, log=log)
+                erf = _toto.Erfassung(base, tag, quelle=_toto_quelle, log=log,
+                                      karte=lambda: _racecard.daten_lesen(sp))      # Schattenmodus nach 2 min
                 log("— Toto-Erfassung an —")
             erf.rennen_setzen(_toto_rennen(daten, aufgegeben), tz)
         except Exception as e:                           # Toto darf den Tag nie aufhalten

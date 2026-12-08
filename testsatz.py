@@ -11,7 +11,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # auch mit python3 -I aufrufbar
-from durchgang import URTEILE, _opt, laden, rennen_liste  # noqa: E402
+from durchgang import URTEILE, _opt  # noqa: E402
+from karte import laden, rennen  # noqa: E402
 
 GEWICHT_FEHLWETTE = 2.0     # Skill spielt, der Nutzer hätte nicht (je Einheit Abstand)
 GEWICHT_VERPASST = 1.0      # Skill spielt nicht, der Nutzer hätte (je Einheit Abstand)
@@ -82,7 +83,7 @@ KOPF = ("date", "generated", "festkurse_bahnen", "festkurse_stand")   # Kartenko
 
 def ausschnitt(daten: dict, race_id: str) -> dict:
     """Kartenausschnitt eines Rennens – genug für blatt.py (es liest je Rennen nur ``races``)."""
-    r = [x for x in rennen_liste(daten) if x.get("race_id") == race_id]
+    r = [x for x in rennen(daten) if x.get("race_id") == race_id]
     if not r:
         raise KeyError(race_id)
     return {**{k: daten[k] for k in KOPF if k in daten}, "races": r}

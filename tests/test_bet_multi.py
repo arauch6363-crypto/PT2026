@@ -48,6 +48,15 @@ def test_einsatz_nap_doppelt():
     assert bm.einsatz(10, 0.40, 6.0, 1000) == 35         # Kelly 0,28 → 35 € > 2 % 20 € → 35 €
 
 
+def test_bedarf_mit_echten_einsaetzen_nicht_grundeinsaetzen():
+    # Lauf 08.12.2026, Startbank 648,86: Grundeinsätze 4×5 + 2×10 ergaben „42,00“, abgebucht wurden 53,55
+    bets = [{"stake": 5, "p": 0.1168, "min_fk": 12.0, "url": "u"}, {"stake": 5, "p": 0.2515, "min_fk": 5.0, "url": "u"},
+            {"stake": 5, "p": 0.1584, "min_fk": 7.5, "url": "u"}, {"stake": 10, "p": 0.191, "min_fk": 6.5, "url": "u"},
+            {"stake": 10, "p": 0.216, "min_fk": 6.0, "url": "u"}, {"stake": 5, "p": 0.232, "min_fk": 6.5, "url": "u"},
+            {"stake": 5, "p": 0.5, "min_fk": 9.0, "url": None}]          # ohne Rennlink zählt nicht
+    assert bm.bedarf(bets, 648.86) == 53.55
+
+
 def _lauf(guthaben, stakes, gelesen=None):
     """Simuliert die Wettschleife: Rückgabe = Indizes der gedeckten (platzierten) Tipps."""
     k, platziert = bm.Kasse(guthaben), []

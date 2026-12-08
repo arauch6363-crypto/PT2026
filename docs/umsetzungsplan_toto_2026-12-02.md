@@ -5,8 +5,20 @@ dokumentiert nur. Umgesetzt wird erst nach Freigabe.
 
 **Stand 06.12.2026:** Arbeitspaket 1 (Erfassung) ist umgesetzt. Ergänzt um das Aufsetzen auf der Wettregel
 (Q26–Q30), den Quotenfall außerhalb der Regel (Q31–Q32, Q34) sowie das Erfolgskriterium und die gültige
-Einstellung in `wettregel.json` (Q33a–Q33c, Q35–Q37), alles vom Nutzer am 06.12.2026 entschieden. Nächster Schritt
-ist Arbeitspaket 2.
+Einstellung in `wettregel.json` (Q33a–Q33c, Q35–Q37), alles vom Nutzer am 06.12.2026 entschieden. Arbeitspaket 2
+(Schattenmodus mit Platzhaltern) ist ebenfalls am 06.12.2026 umgesetzt (`toto_schatten.py`), dabei hat der Nutzer
+den Entscheidungszeitpunkt auf 2 min vor dem Start gelegt und das Nachtragen der Ergebnisse gestrichen (Q38–Q39);
+danach die Merkmale ergänzt (Q40–Q41). Vor Arbeitspaket 3 wurde die Konzeption von Modell 1 und 2 noch einmal
+geprüft; der Nutzer hat am 06.12.2026 alle Punkte der Prüfung übernommen (Q42–Q49).
+
+**Stand 07.12.2026:** Nach dem Refactor in PR #310 (`wettregel.py`, `karte.py`, `tagesergebnis.py`) nachgezogen:
+Arbeitspaket 3 liest Ergebnisse und Karten-Werte über die neuen Module, und eine reine Einsatz-Änderung in
+`wettregel.json` setzt die Frist nicht neu in Gang (Q50–Q52, vom Nutzer am 07.12.2026 entschieden).
+Danach die ersten drei Toto-Tage (04.–06.12.) gegen Endquote und Einlauf geprüft (Q53–Q57, vom Nutzer am
+07.12.2026 übernommen), und nach Sichtung der ersten Schattendatei die Power-Siegchance genauer gemacht (Q58).
+
+**Stand 08.12.2026:** Modell 1 wird als Rang-Logit über die Plätze 1–3 trainiert (Q59). Nächster Schritt ist
+Arbeitspaket 3.
 
 ## Ziel
 
@@ -42,7 +54,7 @@ Toto-Endquote gespielt, und auf ihr aufsetzen (siehe „Aufsetzen auf der Wettre
   sieht: 168 Starter, 43 Sieger statt 24,5 erwartet, +40 %. Bei Festkurs ÷ Toto 1,25–1,6: 70 statt 60 Sieger, +1 %;
   stabil oder steigend: weniger Sieger als erwartet, −11 bis −13 %. Einschränkung: Gemessen bis zur Endquote, also
   einschließlich der letzten 5 min, die beim Wetten noch nicht bekannt sind. Das Signal bis 5 min vor dem Start ist
-  schwächer; wie stark, zeigen erst die Daten aus Arbeitspaket 1.
+  schwächer; wie stark, zeigen erst die Daten aus Arbeitspaket 1. (Seit Q38 ist der Entscheidungszeitpunkt 2 min.)
 
 ## Entscheidungen des Nutzers
 
@@ -51,39 +63,41 @@ Toto-Endquote gespielt, und auf ihr aufsetzen (siehe „Aufsetzen auf der Wettre
 | # | Entscheidung |
 |---|---|
 | Q1 | Quelle ist nur die PMU-API (`participants`). Alles zur Siegquote wird gespeichert: Quote, Tendenz, Favoriten-Kennzeichen, Pool-Umsatz, soweit geliefert. |
-| Q2 | Abfragen 60 / 30 / 15 / 5 / 2 min vor dem Start. Die Startzeit wird bei jeder Abfrage neu von PMU gelesen, weil sich Starts verschieben. Die Endquote kommt wie bisher aus den Ergebnissen (`odds_final`). Die 2-min-Abfrage dient nur der Auswertung. |
+| Q2 | Abfragen 60 / 30 / 15 / 5 / 2 min vor dem Start. Die Startzeit wird bei jeder Abfrage neu von PMU gelesen, weil sich Starts verschieben. Die Endquote kommt wie bisher aus den Ergebnissen (`odds_final`). ~~Die 2-min-Abfrage dient nur der Auswertung.~~ Die 2-min-Abfrage ist der Entscheidungszeitpunkt (Q38). |
 | Q3 | Nur Vollblut (pur-sang), nur Rennen mit Festkurs, keine Araber. |
 | Q4 | Die VM bleibt an Renntagen bis zum letzten Rennen plus 5 min an. Die Abfragen werden als weitere Schritte in die Warte- und Pause-Schleife von `tagesablauf.morgen` eingebaut, kein eigener Prozess. Die Pause-Logik überbrückt nur noch Lücken von mehr als 60 min. |
 | Q5 | Ablage in `<BASE>/toto/toto_JJJJMMTT.csv` (Google Drive über rclone), Langformat: race_id, Startnummer, Abfragezeit, Minuten vor Start, Toto-Quote, Rohfelder. Jede Abfrage hängt Zeilen an und schließt die Datei. |
 | Q6/Q23 | **Nur Toto aus der PMU-API erfassen.** Der Festkurs wird **nicht** neu abgefragt, und es gibt keinen Festkurs-Verlauf, weil der nicht von PMU kommt. Modell 1 nimmt den letzten bekannten Festkurs aus der Karte. |
-| Q24 | Fehlt eine frühe Abfrage (60/30/15 min), wird die Bewegung auf 0 gesetzt und ein Kennzeichen vermerkt. Fehlt die 5-min-Abfrage, gibt es keinen Schatteneintrag für das Rennen. Ist der Start schon näher als die fällige Abfrage, wenn die Schleife ihn bemerkt, wird die Abfrage übersprungen und nicht verspätet nachgeholt. |
+| Q24 | Fehlt eine frühere Abfrage (60/30/15/5 min, Q38), wird die Bewegung auf 0 gesetzt und ein Kennzeichen vermerkt. Fehlt die 2-min-Abfrage (Q38), gibt es keinen Schatteneintrag für das Rennen. Ist der Start schon näher als die fällige Abfrage, wenn die Schleife ihn bemerkt, wird die Abfrage übersprungen und nicht verspätet nachgeholt. |
 
 ### Modell 1: Markt-Siegchance
 
 | # | Entscheidung |
 |---|---|
-| Q7 | Bedingtes Logit auf Sieg ja/nein je Rennen, mit `log p_power` als festem Ausgangswert (wie `_clogit_offset`). Ausgabe: **Markt-Siegchance**, daraus die faire Quote mit Markt = 1 ÷ Markt-Siegchance. |
+| Q7 | Bedingtes Logit auf Sieg ja/nein je Rennen, mit `log p_power` als festem Ausgangswert (wie `_clogit_offset`). Ausgabe: **Markt-Siegchance**, daraus die faire Quote mit Markt = 1 ÷ Markt-Siegchance. Das Gewicht von `log p_power` ist nicht fest auf 1 (Q43). Trainiert als Rang-Logit über die Plätze 1–3 (Q59). |
 | Q11 | Nur eine Fassung, mit Festkurs. Das Konto bleibt lesbar, auch wenn keine Festkurswetten mehr möglich sind. |
-| Q23 | Merkmale: Value-Faktor, `log Festkurs` (letzter bekannter aus der Karte), `log Toto-Quote 5 min`, Toto-Verlauf 60→30→15→5 min. Kein Festkurs-Verlauf. |
+| Q23 | Merkmale: Value-Faktor, `log Festkurs` (letzter bekannter aus der Karte), `log Toto-Quote 2 min`, Toto-Verlauf 60→30→15→5→2 min (Q38), dazu PMU-Tendenz (Q40). Kein Festkurs-Verlauf. Geändert und ergänzt durch Q43 (`log p_power`), Q45 (Verlauf als 60→5 und 5→2 min, standardisiert), Q48 (`log Value-Faktor`) und Q49 (`log(sieg ÷ sieg_blind)`); PMU-Tendenz gestrichen (Q53), Bewegungen relativ zur Quotenhöhe (Q54). |
 | Q25 | Zusätzlich das Kennzeichen **`grosse_prise`** (siehe Modell 2). |
 | Q9 | Kein Anlernen mit Altdaten (`odds_final` als Ersatz). Trainiert wird nur auf echten Abfragen. |
+| Q40 | ~~**PMU-Tendenz auch in Modell 1**~~ (gestrichen durch Q53) (entschieden am 06.12.2026, ergänzt Q23): `tendenz_2`, die Änderung der Quote zum vorigen PMU-Stand bei der 2-min-Abfrage. Sie ähnelt der Bewegung 5→2 min, kann aber mehr sagen, falls PMU feiner rechnet als unsere Abfragen; ob sie bleibt, entscheidet die zeitliche Kreuzvalidierung (Q20). Bewusst **nicht** in Modell 1: Feldgröße und Uhrzeit (im bedingten Logit je Rennen für alle Starter gleich, kürzen sich heraus), Marktanteil (innerhalb eines Rennens nur 1 ÷ Toto 2 min mal einer Konstanten, also schon über `log Toto-Quote 2 min` drin) und Favoritenrang (grobe Fassung derselben Reihenfolge). |
 
 ### Modell 2: Endquote-Prognose
 
 | # | Entscheidung |
 |---|---|
-| Q8 | Ziel ist `log(Endquote ÷ Toto-Quote 5 min)`, die prognostizierte Endquote also Quote 5 min × exp(Prognose). Zuerst ein lineares Modell (Ridge), Boosting erst bei viel Daten. |
-| Q8 | Merkmale (Vorschlag): Log-Bewegungen 60→30, 30→15, 15→5 min; Marktanteil (1/Quote, je Rennen normiert) und Favoritenrang; Feldgröße, Pool-Umsatz; Uhrzeit, Bahnkategorie; Abstand Festkurs zu Toto zum Zeitpunkt 5 min; PMU-Tendenzfeld; Kennzeichen für fehlende Abfragen (Q24). |
-| Q25 | Merkmal **`grosse_prise`** (entschieden am 05.12.2026): 1, wenn PMU bei einer Abfrage bis einschließlich 5 min vor dem Start `grossePrise` für den Starter gemeldet hat, sonst 0. Quelle ist die Spalte `grosse_prise` der Toto-Datei (erfasst ab PR #296, vorher aus `rapport_roh`). Befund vom 04.12. (Pau, 8 Rennen): Bei allen 6 Pferden mit `grossePrise` lief die Quote danach wieder hoch, keines gewann. Eine Verkürzung durch einen einzelnen großen Einsatz ist eher Rauschen als spätes Geld. |
+| Q8 | Ziel ist `log(Endquote ÷ Toto-Quote 2 min)`, die prognostizierte Endquote also Quote 2 min × exp(Prognose) (Q38). Zuerst ein lineares Modell (Ridge), Boosting erst bei viel Daten. |
+| Q8 | Merkmale (Vorschlag): Log-Bewegungen 60→30, 30→15, 15→5, 5→2 min (Q38); Marktanteil (1/Quote, je Rennen normiert) und Favoritenrang; Feldgröße, Pool-Umsatz (liefert PMU nicht, entfällt); Uhrzeit (~~Bahnkategorie~~ gestrichen am 06.12.2026, nicht benötigt); Abstand Festkurs zu Toto zum Zeitpunkt 2 min; `log Toto-Quote 2 min` (Q41); PMU-Tendenzfeld; Kennzeichen für fehlende Abfragen (Q24). Ergänzt durch Q45 (standardisiert), Q47 (Normierung je Rennen) und Q42 (Sieger-Abschlag). |
+| Q25 | Merkmal **`grosse_prise`** (entschieden am 05.12.2026): 1, wenn PMU bei einer Abfrage bis einschließlich 2 min vor dem Start (Q38) `grossePrise` für den Starter gemeldet hat, sonst 0. Quelle ist die Spalte `grosse_prise` der Toto-Datei (erfasst ab PR #296, vorher aus `rapport_roh`). Befund vom 04.12. (Pau, 8 Rennen): Bei allen 6 Pferden mit `grossePrise` lief die Quote danach wieder hoch, keines gewann. Eine Verkürzung durch einen einzelnen großen Einsatz ist eher Rauschen als spätes Geld. Nicht bestätigt durch 04.–06.12., siehe Q56. |
+| Q41 | **`log Toto-Quote 2 min` auch in Modell 2** (entschieden am 06.12.2026, ergänzt Q8). Modell 2 ist eine Regression über alle Starter, nicht je Rennen; dort zählt die Höhe der Quote (Favoriten und Außenseiter bewegen sich am Schluss unterschiedlich). Bisher kam sie nur indirekt über Marktanteil und Favoritenrang hinein. Der Festkurs bleibt **kein** eigenes Merkmal: Mit dem Abstand Festkurs zu Toto (log Festkurs − log Toto 2 min) und `log Toto-Quote 2 min` steckt er schon vollständig drin. |
 
 ### Value und Schattenmodus
 
 | # | Entscheidung |
 |---|---|
-| Q12 | **Toto-Value** = Markt-Siegchance × prognostizierte Endquote − 1. Ein **Toto-Kandidat** hat mindestens +10 %. Protokolliert wird trotzdem jeder Starter, damit die Schwelle später aus den Daten gewählt werden kann. |
+| Q12 | **Toto-Value** = Markt-Siegchance × prognostizierte Endquote × Sieger-Abschlag − 1 (Sieger-Abschlag seit Q42). Ein **Toto-Kandidat** hat mindestens +10 %. Protokolliert wird trotzdem jeder Starter, damit die Schwelle später aus den Daten gewählt werden kann. |
 | Q13 | Den Einfluss des eigenen Einsatzes auf die Quote berücksichtigen wir vorerst nicht, weil die Pools groß genug sein sollten. |
-| Q14 | Platzhalter ab Tag 1, solange kein Modell trainiert ist: Modell 1 = Power-Siegchance, Modell 2 = „Endquote = Quote 5 min“. Die Platzhalter bleiben später die Vergleichsbasis. |
-| Q15 | Aufruf 5 min vor dem Start. Ablage in `<BASE>/toto/schatten/schatten_JJJJMMTT.csv`, eine Zeile je Starter mit allen Inputs, Markt-Siegchance, prognostizierter Endquote, Toto-Value, Kandidat ja/nein und Modellversion. Der Ergebnis-Abruf am nächsten Morgen ergänzt Endquote und Sieg ja/nein. |
+| Q14 | Platzhalter ab Tag 1, solange kein Modell trainiert ist: Modell 1 = Power-Siegchance (`sieg_blind`, Q49), Modell 2 = „Endquote = Quote 2 min“ (Q38), Sieger-Abschlag 1 (Q42). Die Platzhalter bleiben später die Vergleichsbasis. |
+| Q15 | Aufruf 2 min vor dem Start (Q38). Ablage in `<BASE>/toto/schatten/schatten_JJJJMMTT.csv`, eine Zeile je Starter mit allen Inputs, Markt-Siegchance, prognostizierter Endquote, Toto-Value, Kandidat ja/nein und Modellversion. ~~Der Ergebnis-Abruf am nächsten Morgen ergänzt Endquote und Sieg ja/nein.~~ Endquote und Sieg kommen beim Lesen aus `pmu_runners` dazu (Q39). |
 | Q17 | Keine Push-Meldung bei Toto-Kandidaten, solange der Schattenmodus läuft (Empfehlung übernommen, Antwort offen gelassen). |
 
 ### Aufsetzen auf der Wettregel (entschieden am 06.12.2026)
@@ -109,7 +123,7 @@ Die Wettregel erfasst ihn nicht, weil sie Value > 0 aus der fairen Quote verlang
 | # | Entscheidung |
 |---|---|
 | Q31 | **Strategie D = B ∪ C (ergänzt Q28):** die Regel-Picks mit Toto-Value ≥ 0 plus die Toto-Kandidaten außerhalb der Regel. So bleibt die Regel die Grundlage und die Fälle mit Quotenfall kommen dazu. Das Dashboard zeigt den Zusatz (D ohne B) getrennt, damit sichtbar ist, was er bringt. Das Erfolgskriterium aus Q30 gilt auch für D: bewährt erst, wenn D nach Festlegung der Regel mehr Gewinn bringt als A. |
-| Q32 | **Schwellen-Merkmal Quotenfall** in beiden Modellen (ergänzt Q23 und Q8): Kennzeichen `fall_125` (Festkurs der Karte ÷ Toto 5 min > 1,25) und `fall_160` (> 1,6), zusätzlich zu den linearen Log-Bewegungen, weil der Effekt laut Befund erst ab einer Schwelle einsetzt. Ob die Kennzeichen bleiben, entscheidet die zeitliche Kreuzvalidierung am Montag (Q20). Die Bremse aus Q20 dämpft den Effekt am Anfang; das ist gewollt. |
+| Q32 | **Schwellen-Merkmal Quotenfall** in beiden Modellen (ergänzt Q23 und Q8): Kennzeichen `fall_125` (Festkurs der Karte ÷ Toto 2 min > 1,25, Q38) und `fall_160` (> 1,6), zusätzlich zu den linearen Log-Bewegungen, weil der Effekt laut Befund erst ab einer Schwelle einsetzt. Ob die Kennzeichen bleiben, entscheidet die zeitliche Kreuzvalidierung am Montag (Q20). Die Bremse aus Q20 dämpft den Effekt am Anfang; das ist gewollt. Die Schwellen gelten seit Q46 relativ zum üblichen Abstand auf derselben Quotenhöhe. |
 | Q34 | **D und „höchstens 1 je Rennen“ (ergänzt Q31).** D folgt dem Haken der Regel: Ist er an, kommt ein Toto-Kandidat außerhalb der Regel nur in Rennen ohne B-Pick dazu, die Regel-Picks haben Vorrang. Ist er aus (Stand 06.12.2026), ist D die reine Vereinigung. |
 
 ### Erfolgskriterium und gültige Einstellung (entschieden am 06.12.2026)
@@ -123,11 +137,90 @@ Schattendaten gewählt wird, rückwirkend zu gut aus, genau wie eine dort gefund
 | # | Entscheidung |
 |---|---|
 | Q33a | **Regel und Schwellen bilden zusammen eine Einstellung mit Datum (ergänzt Q30).** Auch die Schwelle für B (Toto-Value ≥ 0) und die für den Toto-Kandidaten (+10 %, also C und der Zusatz in D) werden mit Datum festgehalten. Ehrlich bewertet wird nur ab dem Tag, an dem Regel oder Schwellen zuletzt geändert wurden. Rückwirkende Zahlen zeigt das Dashboard weiter, aber als „rückwirkend“ gekennzeichnet. |
-| Q33b | **Früher Anzeiger.** Erster Prüfstein ist, ob die Modelle ihre Platzhalter schlagen, gemessen auf allen Startern: Modell 1 im Log-Loss gegen Power-Siegchance und Endquote, Modell 2 im mittleren log-Fehler gegen „Endquote = Quote 5 min“ (Kennzahlen aus Q16). Schlägt ein Modell seinen Platzhalter **vier Wochen nach dem ersten Training** nicht, wird es überarbeitet, bevor auf den Gewinn gewartet wird. |
+| Q33b | **Früher Anzeiger.** Erster Prüfstein ist, ob die Modelle ihre Platzhalter schlagen, gemessen auf allen Startern: Modell 1 im Log-Loss ~~gegen Power-Siegchance und Endquote~~ gegen den Markt 2 min (Q44), Modell 2 im mittleren log-Fehler gegen „Endquote = Quote 2 min“ auf allen Startern und auf den Siegern (Q42) (Kennzahlen aus Q16). Schlägt ein Modell seinen Platzhalter **vier Wochen nach dem ersten Training** nicht, wird es überarbeitet, bevor auf den Gewinn gewartet wird. |
 | Q33c | **Prüfzeitraum vorher festgelegt.** Bewährt ist das Toto-Modell frühestens **12 Wochen** nach der Festlegung der gültigen Einstellung, und nur, wenn B oder D über diesen Zeitraum mehr Gewinn bringen als A **und** beide Modelle ihre Platzhalter schlagen (Q33b). Den t-Wert des Unterschieds zeigt das Dashboard, er ist aber keine Hürde. Jede Änderung an Regel oder Schwellen setzt die Frist neu in Gang. |
 | Q35 | **Ablage in `wettregel.json` im Repo.** Eine Liste von Einträgen mit `ab` (Datum, ab dem die Einstellung gilt), `filter` (die Dashboard-Einstellung, dieselben Felder wie `VORGABE` in `value_dashboard_template.html`) und `schwellen` (`toto_value_b`, `toto_kandidat`). Das Dashboard nimmt seine Vorgabe aus dem jüngsten Eintrag, ebenso Python; später liest auch der Wett-Agent die Datei. Die Frist aus Q33a/Q33c richtet sich nach `ab`. Änderungen sind über Git nachvollziehbar. |
 | Q36 | **Erster Eintrag ab Montag, 07.12.2026**, mit der heutigen Vorgabe (Modell-Rang ≤ 3 mit Haken „letzter Rang nur mit höchstem Kelly“, Value-Faktor ≥ 1,05, Value ≥ 0, „höchstens 1 je Rennen“ aus) und den Schwellen 0 und +10 %. Die 12-Wochen-Frist endet damit frühestens am **01.03.2027**. Alles vor dem 07.12. gilt als rückwirkend. |
-| Q37 | **Die Datei entsteht sofort (06.12.2026)**, damit die Festlegung nachweisbar vor den Daten liegt, die sie bewerten. Gelesen wird sie erst ab Arbeitspaket 4. Bis dahin bleibt `VORGABE` im Dashboard stehen, und ein Test (`tests/test_wettregel.py`) prüft, dass sie mit dem jüngsten Eintrag übereinstimmt. |
+| Q37 | **Die Datei entsteht sofort (06.12.2026)**, damit die Festlegung nachweisbar vor den Daten liegt, die sie bewerten. ~~Gelesen wird sie erst ab Arbeitspaket 4. Bis dahin bleibt `VORGABE` im Dashboard stehen, und ein Test (`tests/test_wettregel.py`) prüft, dass sie mit dem jüngsten Eintrag übereinstimmt.~~ Seit PR #310 liest `wettregel.py` die Datei schon (Wett-Agent, Karte, Einsatz), und das Dashboard nimmt seine Vorgabe aus dem jüngsten Eintrag; `VORGABE` im Template ist nur noch der Rückfall (siehe Q52). |
+| Q50 | **Eine reine Einsatz-Änderung setzt die Frist nicht neu in Gang (ergänzt Q33a, Q33c; entschieden am 07.12.2026).** Fristauslösend sind nur Änderungen an der Auswahl (`filter` ohne `st`) und an den `schwellen`. Die Strategien A–D rechnen mit 1 Einheit je Wette, der Einsatz (`st`, `einsatz`) berührt den Vergleich also nicht. Der Eintrag ab 08.12.2026 (Einsatz wie der Wett-Agent, `st: "agent"`) ändert nur den Einsatz; maßgeblich bleibt der 07.12.2026, die 12-Wochen-Frist endet weiter frühestens am **01.03.2027**. Das Dashboard bestimmt das `ab`-Datum der Frist daher als jüngsten Eintrag, dessen Auswahl oder Schwellen sich vom vorigen unterscheiden. |
+
+### Entscheidungszeitpunkt und Ergebnisse (entschieden am 06.12.2026, bei Arbeitspaket 2)
+
+| # | Entscheidung |
+|---|---|
+| Q38 | **Entscheidungszeitpunkt 2 min statt 5 min (ändert Q2, Q8, Q14, Q15, Q23, Q24, Q25, Q32).** Der Schattenmodus läuft nach der 2-min-Abfrage, sie ist die Bezugsquote beider Modelle (Toto 2 min, Abstand zum Festkurs, `fall_125`/`fall_160`, Platzhalter von Modell 2). Begründung des Nutzers: 2 min reichen normalerweise zum Wetten, und die Bewegung 5→2 min ist ein potenziell nützliches Merkmal (`bew_5_2`). Die 5-min-Abfrage wird damit eine frühere Abfrage wie 60/30/15 (fehlt sie: Bewegung 0 und Kennzeichen `fehlt_5`). Fehlt die 2-min-Abfrage, gibt es keine Schattenzeile. |
+| Q39 | **Kein Nachtragen von Endquote und Sieg in die Schattendatei (ändert Q15).** Beides steht schon in `<BASE>/parquet/pmu_runners/JJJJMMTT.parquet` (`odds_final`, `finish_pos`). Training (Arbeitspaket 3) und Dashboard (Arbeitspaket 4) holen es beim Lesen über `race_id` und Startnummer dazu, wie das Value-Dashboard schon heute. So gibt es eine einzige Quelle und keinen zusätzlichen Schritt im Morgenablauf. Seit PR #310 über `tagesergebnis.lesen()` (Q51). |
+
+### Prüfung der Modellkonzeption vor Arbeitspaket 3 (vom Nutzer übernommen am 06.12.2026)
+
+Anlass: Vor dem Training wurde geprüft, ob Modell 1 und 2 im Hinblick auf das Ziel optimal geplant sind. Die
+Grundarchitektur bleibt: Zerlegung in Siegchance und Auszahlung, bedingtes Logit mit Offset, Training auf allen
+Startern (Q29), Ridge vor Boosting, Ziel `log(Endquote ÷ Toto-Quote 2 min)`. Drei Punkte hätten den Toto-Value zu
+hoch ausgewiesen oder eine Hürde gesetzt, die nichts prüft (Q42–Q44), die übrigen sind kleiner (Q45–Q49). Alle
+Änderungen liegen vor dem ersten Training und vor dem `ab`-Datum der gültigen Einstellung (07.12.2026, Q36).
+
+| # | Entscheidung |
+|---|---|
+| Q42 | **Sieger-Abschlag (ändert Q12, ergänzt Q8, Q16, Q33b).** Ausgezahlt wird nur die Endquote der Sieger, und die fällt in den letzten 2 min eher stärker als die der Verlierer (spätes Geld gewinnt öfter, siehe Befund „Quotenfall“). Markt-Siegchance × Endquote-Prognose überschätzt den erwarteten Gewinn daher, am stärksten bei Startern mit spätem Geld, also bei den Zusatzfällen von D. Richtig ist die erwartete Endquote **im Siegfall**. Deshalb: **Toto-Value = Markt-Siegchance × Endquote-Prognose × Sieger-Abschlag − 1.** Der Sieger-Abschlag ist ein Faktor, geschätzt nur auf den Siegern der Trainingsdaten als Ø von Endquote ÷ Endquote-Prognose (arithmetisch, damit auch die Verzerrung durch exp der log-Prognose abgedeckt ist), zur 1 hin gebremst mit 20 gedachten Siegern bei 1. Er gehört zu Modell 2, wird mit ihm jeden Montag neu geschätzt und in `m2_vN.json` eingefroren; die Schattendatei bekommt eine eigene Spalte. Solange Modell 2 nicht trainiert ist, ist er 1. Weil er Teil des Modells ist, wie dessen Gewichte, ist er keine Änderung der Einstellung im Sinne von Q33a und setzt die Frist nicht neu in Gang. Der Fehler von Modell 2 (Q16, Q33b) wird zusätzlich auf den Siegern gemessen, dort mit Abschlag: Die Endquote der Verlierer spielt für den Gewinn keine Rolle, die Kennzahl über alle Starter wird aber von Außenseitern bestimmt, die sich am stärksten bewegen. |
+| Q43 | **Gewicht der Power-Siegchance frei (ergänzt Q7, Q20, Q23).** Mit `log p_power` als festem Offset kann Modell 1 die Toto-Quote dazunehmen, Power aber nie schwächer gewichten. Verbindet man ein eigenes Modell mit dem Markt, liegt dessen bestes Gewicht in der Regel deutlich unter 1. Sonst glaubt Modell 1 dort zu sehr der Power, wo Power und Toto weit auseinanderliegen, und genau dort entstehen Toto-Kandidaten. Deshalb geht `log p_power` zusätzlich als Merkmal ein. Koeffizient 0 heißt Gewicht 1, die Bremse aus Q20 zieht also weiter zum Platzhalter, die Daten dürfen das Gewicht aber senken. |
+| Q44 | **Hürde für Modell 1 ist der Markt 2 min (ändert Q33b, ergänzt Q16, Q21).** Gegen Power allein gewinnt jedes Modell, das die Toto-Quote kennt; gegen den Markt der Endquote ist der Vergleich unfair, weil die Endquote die letzten 2 min schon enthält. Maßgeblich ist der **Markt 2 min**: 1 ÷ Toto-Quote 2 min, je Rennen normiert. Nur wenn Modell 1 ihn schlägt, kann ein positiver Toto-Value echt sein. Der Markt 2 min ist zweite Vergleichsgröße in der Kreuzvalidierung von Arbeitspaket 3 und im Dashboard (Log-Loss des Siegers je Rennen), und er ist die Hürde des frühen Anzeigers (Q33b). Power und Markt der Endquote werden weiter gezeigt, der Markt der Endquote nur als obere Marke. Weil die Bremse zum Platzhalter zieht, kann Modell 1 den Markt 2 min in den ersten Wochen verfehlen; maßgeblich ist der Stand vier Wochen nach dem ersten Training. |
+| Q45 | **Weniger und standardisierte Merkmale, feste Strafe am Anfang (ändert Q20, ergänzt Q8, Q23).** Modell 1 hätte 11–15 Koeffizienten bei 40–50 Siegern nach der ersten Woche. Eine Strafe, die per Kreuzvalidierung aus 1–3 Wochen gewählt wird, ist Zufall. Deshalb: (1) Alle Merkmale beider Modelle werden vor der Strafe standardisiert (Mittelwert und Streuung aus den Trainingsdaten, im Modell eingefroren); `_clogit_offset` tut das nicht, sonst würden Kennzeichen und Log-Quoten unterschiedlich stark gebremst. Der Achsenabschnitt von Modell 2 wird nicht bestraft. (2) Der Toto-Verlauf geht in Modell 1 vorerst nur als zwei Bewegungen ein: 60→5 min (Summe der drei frühen Bewegungen, fehlende zählen 0 wie in Q24) und 5→2 min. Die frühen Abfragen sind wegen `quote_stand` teils veraltet (PMU rechnet früh am Tag nur jede halbe Stunde). Modell 2 behält die vier Einzelbewegungen, weil es je Starter lernt und mehr Daten hat. (3) Bis 6 Wochen Daten gibt es eine feste Strafe statt der Kreuzvalidierung, bemessen auf etwa eine Woche Daten: nach einer Woche etwa zur Hälfte zum Platzhalter gebremst, danach immer schwächer. Der genaue Wert wird in Arbeitspaket 3 festgelegt und im Modell vermerkt. Ab 6 Wochen wählt die zeitliche Kreuzvalidierung die Strafe jeden Montag neu (Q20). Die rollierende Prüfung gegen Platzhalter und Markt 2 min (Q21, Q44) läuft unabhängig davon ab der zweiten Woche: Jede Woche wird mit Gewichten aus allen Wochen davor vorhergesagt. |
+| Q46 | **Quotenfall relativ zur Quotenhöhe (ändert Q32).** Bei den Regel-Picks mit Toto < 4 lag der Festkurs im Schnitt 41 % über der Endquote. Ein typischer Favorit überschreitet die Schwelle 1,25 also auch ohne spätes Geld, `fall_125` wäre fast ein Favoriten-Kennzeichen. Die Zahl stammt aus den Regel-Picks, deren Auswahl hohe Festkurse begünstigt, ist also eher eine Obergrenze. Deshalb wird der übliche Abstand je Quotenhöhe gemessen: eine Gerade `log(Festkurs ÷ Toto 2 min)` auf `log Toto-Quote 2 min` über alle Starter der Trainingsdaten, im Modell eingefroren. `fall_125` und `fall_160` sind 1, wenn Festkurs ÷ Toto 2 min mehr als das 1,25- bzw. 1,6-Fache des üblichen Verhältnisses auf dieser Quotenhöhe beträgt. Gilt in beiden Modellen. Die rohen Kennzeichen aus `merkmale()` bleiben in der Schattendatei zum Vergleich; das erste Training zeigt die Steigung der Geraden und den Anteil der Favoriten (Toto 2 min < 4) mit rohem `fall_125`. |
+| Q47 | **Modell 2 je Rennen normiert (ergänzt Q8).** Im Toto ist Σ 1 ÷ Quote je Rennen durch den PMU-Abzug praktisch festgelegt (bis auf Rundung und Mindestquote). Einzelne Ridge-Prognosen halten das nicht ein. Nach der Prognose werden die Endquote-Prognosen eines Rennens deshalb so skaliert, dass Σ 1 ÷ Endquote-Prognose gleich Σ 1 ÷ Toto-Quote 2 min ist (über die Starter mit 2-min-Quote). Der Sieger-Abschlag (Q42) wird auf den normierten Prognosen geschätzt. |
+| Q48 | **`log Value-Faktor` statt Value-Faktor (ergänzt Q23).** Der Value-Faktor ist exp(k · Score), linear wirkt erst sein Logarithmus. Fehlt er (kein Value-Modell), zählt Value-Faktor 1, also log 0. |
+| Q49 | **Offset bleibt `sieg_blind`, Schichten als ein Merkmal (ergänzt Q7, Q14, Q23).** Der Offset ist die Power-Siegchance `sieg_blind`, also Power vor Value-Faktor, Kommentar- und Prognose-Schicht. Das ist vertretbar, weil die Prognose-Schicht über die cote probable schon Marktwissen enthält, das über das Toto ohnehin hereinkommt. Die Kommentar-Schicht ginge dabei aber verloren. Deshalb kommt `log(sieg ÷ sieg_blind)` als ein Merkmal dazu: die gesamte Korrektur der Modell-Siegchance durch Value-Faktor und Schichten, mit eigenem Koeffizienten. Mit Arbeitspaket 3 wird das Glossar berichtigt: Der Platzhalter ist die Power-Siegchance, nicht die Modell-Siegchance, und bei Endquote-Prognose, Schattenmodus und Platzhalter steht noch 5 min statt 2 min (Q38). |
+
+### Nach dem Refactor in PR #310 (entschieden am 07.12.2026)
+
+| # | Entscheidung |
+|---|---|
+| Q51 | **Lesen über die neuen Module (ergänzt Q39, Q27, Q49).** Endquote, Sieger (inkl. totem Rennen) und Nichtstarter holt das Training über `tagesergebnis.lesen(base, tag)` (`Rennen`, `Starter.endquote`, `Starter.pos`), nicht mit eigenem Parquet-Lesen. Karten-Werte, die nicht in der Schattendatei stehen, holt es über `karte.py` mit `race_id` und Startnummer. Das betrifft vor allem die Modell-Siegchance `sieg` für das Merkmal `log(sieg ÷ sieg_blind)` (Q49): `merkmale()` schreibt nur `p_power` (= `sieg_blind`) und `vf`. Zusätzlich schreibt `merkmale()` ab Arbeitspaket 3 `p_modell` (`sieg`) in die Schattendatei, damit die Schattenzeile alle Merkmale von Modell 1 enthält; für die Tage davor kommt `sieg` aus der Karte. |
+| Q52 | **Arbeitspaket 4 baut auf `wettregel.py` auf (ändert Q35, Q37).** Die Wettregel wird nur noch über `wettregel.py` ausgewertet (Auswahl, Modell-Tipps, Einsatz). Arbeitspaket 4 liest Schwellen und das fristauslösende `ab`-Datum (Q50) dort und baut keine eigene Kopie. |
+
+### Befund der ersten Toto-Tage (04.–06.12.2026, entschieden am 07.12.2026)
+
+Abgleich der Toto-Dateien vom 04., 05. und 06.12.2026 mit Endquote und Einlauf von PMU: 35 Rennen, 391 Starter,
+35 Sieger. Das ist zu wenig für belastbare Aussagen; Festkurs, Power und Value-Faktor waren beim Abgleich nicht
+verfügbar, `fk_toto_2`, `fall_125`/`fall_160`, `log p_power`, `log Value-Faktor` und `log(sieg ÷ sieg_blind)` sind
+also ungeprüft.
+
+- **Die letzten 2 min tragen viel.** Die Bewegung Toto 2 min → Endquote streut stärker (sd 0,23 in log) als die
+  Bewegung 5→2 min (0,14). Die Quote der Sieger fällt danach im Schnitt um 8 %, die der Verlierer steigt um 9 %; der
+  Markt zur Endquote sagt Sieger klar besser voraus als der Markt 2 min (z = −2,5). Die Endquote ist kein Merkmal,
+  sie ist beim Wetten unbekannt; der Befund bestätigt aber den Sieger-Abschlag (Q42) und die Hürde Markt 2 min (Q44).
+  Sieger: Endquote ÷ Toto 2 min im Schnitt 0,95.
+- **Spätbewegung hängt an der Quotenhöhe.** Mittlere Bewegung 2 min → Endquote (log): Toto 2 min ≤ 4: +0,02;
+  4–8: −0,04; 8–15: +0,04; 15–30: +0,11; > 30: +0,25. Ein lineares Modell 2 erklärt 19 % der Streuung, fast nur über
+  `log Toto-Quote 2 min` (bestätigt Q41) und `bew_5_2` (Korrelation 0,24, die Bewegung setzt sich fort).
+  Sieger je Quotenhöhe: ≤ 4: 4 statt 7,5 erwartet, 4–8: 21 statt 13,9, > 30: 0 statt 1,2.
+- **Die Bewegung 60→5 min hängt an der Quotenhöhe** (Korrelation 0,53 mit `log Toto-Quote 2 min`), weil Außenseiter
+  den ganzen Tag steigen.
+- **`tendenz_2` sagt nichts:** Korrelation mit der Bewegung 5→2 min nur 0,21, oft 0 trotz 10 % Bewegung; in
+  Modell 1 z = −0,4, mit der Spätbewegung Korrelation 0,04.
+- **`grosse_prise`:** 30 Starter, 5 Sieger statt 2,9 erwartet, also das Gegenteil des Befunds vom 04.12. (Q25).
+- **`referenz_quote` ist keine Morgenquote:** PMU setzt sie 5–37 min, meist rund 30 min vor dem Start; sie entspricht
+  etwa der 30-min-Abfrage und ist kein eigenes Merkmal.
+- **`quote_stand`:** bei 60 und 30 min im Schnitt 7 min alt (höchstens 15), bei 15, 5 und 2 min unter 0,5 min
+  (bestätigt Q45 (2)).
+
+| # | Entscheidung |
+|---|---|
+| Q53 | **`tendenz_2` kein Merkmal mehr (ändert Q40).** Es geht in keines der beiden Modelle ein. `merkmale()` schreibt die Spalte weiter in die Schattendatei, damit sie später noch einmal geprüft werden kann. |
+| Q54 | **Toto-Bewegungen relativ zur Quotenhöhe (ergänzt Q45, Q46).** Wie beim Quotenfall (Q46) wird je Bewegung (Modell 1: 60→5 und 5→2 min; Modell 2: die vier Einzelbewegungen) eine Gerade auf `log Toto-Quote 2 min` über alle Starter der Trainingsdaten geschätzt und im Modell eingefroren. Merkmal ist die Abweichung von dieser Geraden. Fehlende Abfragen zählen weiter 0 (Q24), vor dem Abzug der Geraden. Das erste Training zeigt die Steigungen. |
+| Q55 | **Rückgriff auf `rapport_roh` in `merkmale()` (ergänzt Q25).** Fehlt die Spalte `grosse_prise` oder ist `tendenz` leer (Dateien vor PR #296, z. B. 04.12.2026), liest `merkmale()` `grossePrise` und `nombreIndicateurTendance` aus `rapport_roh`. Umgesetzt am 07.12.2026. |
+| Q56 | **Befund zu `grosse_prise` abgeschwächt (ändert Q25).** Der Befund vom 04.12. (keines der 6 Pferde gewann) ist durch 04.–06.12. nicht bestätigt (5 von 30 gewannen, 2,9 erwartet). Das Kennzeichen bleibt Merkmal, ohne Erwartung an die Richtung. |
+| Q57 | **`referenz_quote` kein Merkmal.** Sie wird weiter erfasst, ist aber etwa die Quote 30 min vor dem Start; der Kommentar in `toto.py` ist berichtigt. |
+| Q58 | **Power-Siegchance genauer und Rückfall je Starter (ergänzt Q43, Q49; entschieden am 07.12.2026 nach Sichtung von `schatten_20261207.csv`).** Die Karte schreibt `sieg` und `sieg_blind` mit 4 statt 3 Nachkommastellen; bei Außenseitern (0,005) verfälschte die Rundung `log p_power` und `log(sieg ÷ sieg_blind)` um bis zu ±10 %, und ein auf 0 gerundetes `sieg_blind` stellte bisher das ganze Rennen still auf `sieg` um. `merkmale()` fällt jetzt je Starter auf `sieg` zurück und schreibt die Quelle in die neue Spalte `p_quelle` (`blind`, `sieg`, `fehlt`); Arbeitspaket 3 kann Zeilen ohne `blind` erkennen. Schattendateien bis 07.12.2026 bleiben bei 3 Stellen und ohne `p_quelle`. |
+
+### Modell 1 als Rang-Logit (entschieden am 08.12.2026)
+
+Anlass: Das Power-Modell lernt auf den Platzanteil und wird erst danach auf den Sieg geeicht; Modell 1 lernt nur auf
+Sieg ja/nein. Nach einer Woche hätte es etwa 45 Sieg-Ereignisse, zu wenig für die Koeffizienten der Toto-Merkmale. Der
+Platzanteil selbst als Ziel bräuchte wieder einen Eichschritt auf den Sieg, der nur aus den Siegern geschätzt wird.
+
+| # | Entscheidung |
+|---|---|
+| Q59 | **Modell 1 als Rang-Logit über die Plätze 1–3 (ergänzt Q7, Q20, Q45).** Das bedingte Logit wird in Stufen geschätzt: Stufe 1 der Sieger unter allen Startern, Stufe 2 der Zweite unter den übrigen, Stufe 3 der Dritte unter dem Rest. Alle Stufen teilen Koeffizienten und Ausgangswert `log p_power`, der je Stufe unter den verbliebenen Startern neu normiert wird; `_clogit_offset` nimmt die Stufen als zusätzliche „Rennen“. Die Koeffizienten liegen damit direkt auf der Skala der Siegchance, ein Eichschritt entfällt; nach einer Woche etwa 135 statt 45 Ereignisse. **Stufengewichte gedämpft** (Vorgabe Sieg 1, Zweiter 0,5, Dritter 0,25), weil Toto-Signale den Sieg stärker vorhersagen können als Platz 2 oder 3 (spätes Geld im Siegpool, um Platz 3 wird oft weniger hart geritten) und sonst der Quotenfall verwässert würde. Die reine Sieg-Fassung läuft in der rollierenden Prüfung (Q45) als Vergleich mit; gewertet wird immer nur der Log-Loss des Siegers (Q44). Ab 6 Wochen entscheidet die zeitliche Kreuzvalidierung, ob die Plätze bleiben und wie stark sie zählen. Plätze über `tagesergebnis.lesen()` (`Starter.pos`, Q51); tote Rennen auf einer Stufe teilen das Ereignis. Modell 2 bleibt unverändert (es lernt ohnehin auf allen Startern). |
 
 ### Training
 
@@ -135,15 +228,15 @@ Schattendaten gewählt wird, rückwirkend zu gut aus, genau wie eine dort gefund
 |---|---|
 | Q10/Q18 | Keine Mindestmengen. Das **erste Training läuft nach einer Woche** gesammelter Daten. Danach **automatisch jeden Montag** in `tagesablauf.morgen`, direkt nach dem Value-Dashboard und vor der Rennkarte. |
 | Q18 | Jede Version wird eingefroren abgelegt (`<BASE>/toto/modelle/m1_vN.json`, `m2_vN.json`). Die Schattendatei vermerkt, welche Version lief. |
-| Q20 | Am Anfang gibt es wenig Daten (etwa 40 bis 50 Rennen nach einer Woche), deshalb werden die Modelle kräftig zum Platzhalter hin gebremst: Modell 1 mit L2-Strafe um `log p_power`, Modell 2 mit Ridge zur Null-Bewegung. Die Strafe wird jeden Montag über eine zeitliche Kreuzvalidierung neu gewählt. Trainiert wird immer auf allen bisherigen Daten. |
+| Q20 | Am Anfang gibt es wenig Daten (etwa 40 bis 50 Rennen nach einer Woche), deshalb werden die Modelle kräftig zum Platzhalter hin gebremst: Modell 1 mit L2-Strafe um `log p_power`, Modell 2 mit Ridge zur Null-Bewegung. Die Strafe wird jeden Montag über eine zeitliche Kreuzvalidierung neu gewählt (seit Q45 erst ab 6 Wochen Daten, davor feste Strafe auf standardisierten Merkmalen). Trainiert wird immer auf allen bisherigen Daten. |
 | Q22 | Schlägt das Training fehl, bleibt die alte Version aktiv und es kommt die Push-Meldung „Toto-Training fehlgeschlagen“. Bei Erfolg kommt eine kurze Meldung mit Version und Anzahl Rennen. |
 
 ### Dashboard
 
 | # | Entscheidung |
 |---|---|
-| Q18/Q21 | Das Training wird im Value-Dashboard gezeigt, wie die bisherigen Modelltrainings: Anzahl Rennen, Koeffizienten mit Standardfehler, gewählte Strafe, Fit in der Kreuzvalidierung gegen den Platzhalter. |
-| Q16 | Ein neuer Abschnitt **Toto-Schattenmodus** im bestehenden Value-Dashboard erscheint erst, wenn beide Modelle trainiert sind (ab etwa Woche 2). Er zeigt, kumuliert je Tag: Gewinn bei 1 Einheit je Toto-Kandidat zur echten Endquote; den Fehler von Modell 2 (mittlere Abweichung in log) gegen den Platzhalter; den Log-Loss von Modell 1 gegen Markt (Endquote) und Power. Die echte Bewertung kommt nur aus dem Schattenmodus, weil dort jede Woche eine eingefrorene Version läuft. |
+| Q18/Q21 | Das Training wird im Value-Dashboard gezeigt, wie die bisherigen Modelltrainings: Anzahl Rennen, Koeffizienten mit Standardfehler, gewählte Strafe, Fit in der Kreuzvalidierung gegen den Platzhalter und, bei Modell 1, gegen den Markt 2 min (Q44); dazu der Sieger-Abschlag (Q42) und die Gerade des üblichen Abstands Festkurs ↔ Toto (Q46). |
+| Q16 | Ein neuer Abschnitt **Toto-Schattenmodus** im bestehenden Value-Dashboard erscheint erst, wenn beide Modelle trainiert sind (ab etwa Woche 2). Er zeigt, kumuliert je Tag: Gewinn bei 1 Einheit je Toto-Kandidat zur echten Endquote; den Fehler von Modell 2 (mittlere Abweichung in log) gegen den Platzhalter, auf allen Startern und auf den Siegern (Q42); den Log-Loss von Modell 1 gegen Markt 2 min (Q44), Markt (Endquote) und Power. Die echte Bewertung kommt nur aus dem Schattenmodus, weil dort jede Woche eine eingefrorene Version läuft. |
 
 ## Begriffe (für `GLOSSARY.md`, bei der Umsetzung)
 
@@ -154,7 +247,13 @@ Q19 wurde offen gelassen. Die Empfehlung gilt, bis der Nutzer etwas anderes sagt
 - **Quotenverlauf**: die Toto-Quoten eines Starters zu den festen Abfragezeitpunkten
 - **Markt-Siegchance**: die Ausgabe von Modell 1. _Avoid_: „faire Quote mit Markt“, weil „faire Quote“ im Glossar schon 1 ÷ Modell-Siegchance heißt
 - **Endquote-Prognose**: die Ausgabe von Modell 2
-- **Toto-Value**: Markt-Siegchance × Endquote-Prognose − 1. _Avoid_: Value ohne Zusatz
+- **Toto-Value**: Markt-Siegchance × Endquote-Prognose × Sieger-Abschlag − 1 (Q42). _Avoid_: Value ohne Zusatz
+- **Sieger-Abschlag**: der Faktor, um den die Endquote der Sieger im Schnitt unter der Endquote-Prognose liegt;
+  Teil von Modell 2 (Q42). _Avoid_: Korrekturfaktor, Late-Money-Faktor
+- **Markt 2 min**: die Siegchance nach der Toto-Quote 2 min vor dem Start, 1 ÷ Quote je Rennen normiert; Hürde
+  für Modell 1 (Q44). _Avoid_: Marktchance (die Chance nach der Endquote)
+- **Power-Siegchance**: die Siegchance nach dem Power-Modell vor Value-Faktor und Schichten (`sieg_blind`);
+  Offset von Modell 1 und Platzhalter (Q49). _Avoid_: Modell-Siegchance (die enthält Value-Faktor und Schichten)
 - **Toto-Kandidat**: ein Starter mit Toto-Value von mindestens +10 %
 - **Wettregel**: die jeweils gültige Filtereinstellung des Value-Dashboards, nach der Value-Wetten gewählt werden.
   Sie ist austauschbar und wird mit Datum festgehalten. _Avoid_: Strategie ohne Zusatz
@@ -165,19 +264,38 @@ Q19 wurde offen gelassen. Die Empfehlung gilt, bis der Nutzer etwas anderes sagt
    (PMU `participants`) und dem Anhängen an `toto_JJJJMMTT.csv`. Den Zeitplan berechnet eine reine Funktion aus
    den Startzeiten und der Uhrzeit, damit er testbar bleibt. Einbau in `tagesablauf.morgen` (Schleife bis zum
    letzten Rennen, Pause-Logik angepasst). Tests mit gefälschter Uhr und gefälschter PMU-Antwort.
-2. **Schattenmodus mit Platzhaltern**: Merkmalsbau aus dem Quotenverlauf, Aufruf bei der 5-min-Abfrage,
-   `schatten_JJJJMMTT.csv`. Ergänzung von Endquote und Sieg in `tagesablauf.ergebnisse_holen`. Die Schattenzeilen
+2. **Schattenmodus mit Platzhaltern** (**umgesetzt** in `toto_schatten.py`: `merkmale()`, `bewerten()`,
+   `rennen_schatten()` nach der 2-min-Abfrage in `toto.Erfassung`; der Pool-Umsatz fehlt, weil PMU ihn in
+   `participants` nicht liefert): Merkmalsbau aus dem Quotenverlauf, Aufruf bei der 2-min-Abfrage (Q38),
+   `schatten_JJJJMMTT.csv`. ~~Ergänzung von Endquote und Sieg in `tagesablauf.ergebnisse_holen`.~~ (entfällt, Q39) Die Schattenzeilen
    müssen über `race_id` und Startnummer mit den Dashboard-Zeilen verknüpfbar sein (Q27). Der Merkmalsbau liefert
    auch die Kennzeichen `fall_125` und `fall_160` (Q32) und ist eine reine Funktion, die Arbeitspaket 3 für das
    Training wiederverwendet.
 3. **Training**: `toto_modell.py` (Modell 1 als bedingtes Logit mit Offset, Modell 2 als Ridge, zeitliche
    Kreuzvalidierung für die Strafe, Versionen einfrieren). Montagslauf in `tagesablauf.morgen`, erster Lauf nach
-   7 Tagen Daten.
+   7 Tagen Daten. Dazu aus der Prüfung vom 06.12.2026 (Q42–Q49):
+   - Modell 1 als Rang-Logit über die Plätze 1–3 mit gedämpften Stufengewichten, reine Sieg-Fassung als Vergleich
+     in der rollierenden Prüfung (Q59).
+   - Modell 1 mit `log p_power` als zusätzlichem Merkmal (Q43), `log Value-Faktor` (Q48), `log(sieg ÷ sieg_blind)`
+     (Q49) und dem Verlauf als 60→5 und 5→2 min (Q45).
+   - Modell 2 mit Normierung je Rennen (Q47) und Sieger-Abschlag (Q42), beide in `m2_vN.json`.
+   - Alle Merkmale standardisiert, Mittelwerte und Streuungen eingefroren; feste Strafe bis 6 Wochen Daten, danach
+     Kreuzvalidierung (Q45). Rollierende Prüfung ab der zweiten Woche gegen Platzhalter und Markt 2 min (Q44).
+   - Quotenfall-Kennzeichen relativ zum üblichen Abstand Festkurs ↔ Toto auf derselben Quotenhöhe, Gerade im Modell
+     eingefroren (Q46).
+   - `toto_schatten.bewerten()` lädt die jüngste Version und schreibt Sieger-Abschlag und die Kennzeichen aus Q46
+     zusätzlich in die Schattendatei.
+   - Der erste Lauf zeigt außerdem, wie groß die beiden Hauptprobleme sind: Ø log(Endquote ÷ Toto 2 min) bei Siegern
+     gegen alle Starter (Q42) und Log-Loss des Markts 2 min gegen Power (Q44).
+   - Glossar berichtigen (Q49) und die Begriffe Sieger-Abschlag, Markt 2 min und Power-Siegchance aufnehmen.
+   - Endquote und Sieger über `tagesergebnis.lesen()`, fehlende Karten-Werte (`sieg`) über `karte.py`;
+     `merkmale()` schreibt zusätzlich `p_modell` (Q51);
+     Zeilen mit `p_quelle` ≠ `blind` (Q58) gesondert behandeln.
 4. **Dashboard**: Trainingsteil sowie der Abschnitt Toto-Schattenmodus in `value_bets.py` und
    `value_dashboard_template.html`. Der Abschnitt nutzt den eingestellten Filter (`auswahl()`) als Wettregel und
    zeigt die Strategien A, B, C und D (Q28, Q31, Q34), dazu die gültige Einstellung mit Datum (Q30, Q33a). Die
-   Vorgabe des Dashboards und die Schwellen kommen aus `wettregel.json` (Q35), die doppelte `VORGABE` im Template
-   fällt weg. Gezeigt werden außerdem: Zahlen vor dem `ab`-Datum als „rückwirkend“, der t-Wert des Unterschieds zu A,
+   Vorgabe des Dashboards kommt seit PR #310 schon aus `wettregel.json`; die Schwellen und das fristauslösende
+   `ab`-Datum (ohne reine Einsatz-Änderungen, Q50) liest der Abschnitt über `wettregel.py` (Q52). Gezeigt werden außerdem: Zahlen vor dem `ab`-Datum als „rückwirkend“, der t-Wert des Unterschieds zu A,
    die Fristen aus Q33b (vier Wochen nach dem ersten Training) und Q33c (12 Wochen, frühestens 01.03.2027).
    Strategie A lässt sich vorziehen, weil sie nur vorhandene Daten braucht.
 
@@ -192,15 +310,15 @@ Umsetzung berührt diesen Ablauf an drei Stellen:
 |---|---|
 | Schleife in `tagesablauf.morgen` (Abfragen bis zum letzten Rennen, geänderte Pause-Logik) | hoch: hier laufen Karte, Festkurse und der Start des Durchgangs |
 | Training am Montag nach dem Dashboard und vor der Karte | mittel: Karte kommt zu spät, wenn das Training zu lange dauert |
-| Ergebnisse holen und Dashboard (Endquote nachtragen, neuer Abschnitt) | gering: es kommt nur etwas dazu |
+| Dashboard (neuer Abschnitt; das Nachtragen der Endquote entfällt, Q39) | gering: es kommt nur etwas dazu |
 
 Diese Schutzmaßnahmen gelten für alle Arbeitspakete:
 
 1. **Ein Schalter für alles Neue:** Mit der Umgebungsvariablen `PT2026_TOTO=0` (bzw. in `~/.pt2026.env`) ist jeder
    Toto-Teil aus: keine Abfragen, kein Schattenaufruf, kein Training, kein Dashboard-Abschnitt. Die Pause-Logik
    arbeitet dann wie heute. Wenn am ersten Tag etwas hakt, wird nur der Schalter umgelegt, ohne Code zurückzunehmen.
-2. **Fehler bleiben eingekapselt:** Jede Toto-Abfrage, jeder Schattenaufruf, das Training und das Nachtragen der
-   Endquote laufen in eigenem `try/except`. Ein Fehler wird ins Protokoll geschrieben (bei Training: Push-Meldung),
+2. **Fehler bleiben eingekapselt:** Jede Toto-Abfrage, jeder Schattenaufruf und das Training laufen in eigenem
+   `try/except` (das Nachtragen der Endquote entfällt, Q39). Ein Fehler wird ins Protokoll geschrieben (bei Training: Push-Meldung),
    hält aber nie Karte, Festkurse, Durchgang, Ergebnisse oder Dashboard auf.
 3. **Der bisherige Ablauf hat Vorrang:** Sind ein Festkurs-Schritt und eine Toto-Abfrage gleichzeitig fällig, kommt
    der Festkurs-Schritt zuerst, einschließlich Start des Durchgangs. Wird eine Toto-Abfrage dadurch zu spät, entfällt
@@ -235,7 +353,11 @@ Arbeitspaket weiter. Bei Problemen wird `PT2026_TOTO=0` gesetzt.
 - Schwelle für den Toto-Kandidaten (+10 %) aus den Schattendaten neu wählen. Jede neue Schwelle ist ein neuer
   Eintrag in `wettregel.json` und setzt die Frist neu in Gang (Q33a, Q33c).
 - Schwelle für Strategie B (Toto-Value ≥ 0) aus den Schattendaten wählen (Q28), ebenso als neuer Eintrag.
-- Schwellen der Quotenfall-Kennzeichen (1,25 und 1,6) aus den Toto-Abfragen neu wählen, sobald genug Daten da
-  sind; der Befund beruht auf der Endquote, nicht auf Toto 5 min (Q32).
+- Schwellen der Quotenfall-Kennzeichen (1,25 und 1,6, seit Q46 relativ zum üblichen Abstand) aus den
+  Toto-Abfragen neu wählen, sobald genug Daten da sind; der Befund beruht auf der Endquote, nicht auf Toto 2 min
+  (Q32, Q38, Q46).
+- Sieger-Abschlag je Favoritenrang oder Bewegung statt eines einzigen Faktors, sobald genug Sieger da sind (Q42).
+- In Modell 1 wieder die vier Einzelbewegungen statt 60→5 min, falls die Kreuzvalidierung es ab 6 Wochen trägt
+  (Q45).
 - Einfluss des eigenen Einsatzes, falls doch kleine Pools gespielt werden (Q13).
 - Wechsel von Ridge zu Boosting bei Modell 2, sobald genug Daten da sind.

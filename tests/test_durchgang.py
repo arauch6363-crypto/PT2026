@@ -11,6 +11,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import durchgang as dg  # noqa: E402
+import karte as kartenspeicher  # noqa: E402
 import value_bets as vb  # noqa: E402
 from test_value_bets import _zufallspool  # noqa: E402
 
@@ -140,7 +141,7 @@ def test_markieren_html(tmp_path):
     p = _schreiben(tmp_path, "durchgang_20261112_1400.json", [_rennen("20261112R1C2", (1, "wette", 3.0, 2.5))])
     aus = tmp_path / "markiert.html"
     assert dg.markieren(karte, aus, tpl, [p]) == 1
-    d = dg.laden(aus)
+    d = kartenspeicher.laden(aus)
     assert d["races"]["20261112R1C2"]["runners"][0]["claude"]["kennzeichen"] == "NAP"
 
 

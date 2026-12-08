@@ -61,6 +61,7 @@ import pmu
 import rtr_arr
 import speedfig
 import standardzeiten
+import tagesergebnis
 import tempo_delta
 import timeform_ratings
 import uebersetzen
@@ -75,7 +76,7 @@ TREND_MIN_STARTS = 5            # so viele Starts in 30 Tagen braucht der Trend
 VORLIEBEN_JT_TAGE = 730         # Jockey-/Trainer-Vorlieben: letzte zwei Jahre
 GEGNER_LAEUFE = LETZTE_LAEUFE   # für so viele der letzten Läufe werden die Gegner verfolgt (alle Gegner je Lauf)
 # A/E Platz: Platz = 1.–2. bei bis zu PLATZ_GRENZE Startern, sonst 1.–3.; erwartet nach Harville mit Korrektur
-PLATZ_GRENZE = 7
+PLATZ_GRENZE = tagesergebnis.PLATZ_GRENZE     # eine Quelle: tagesergebnis.bezahlte_plaetze
 HARVILLE_L2, HARVILLE_L3 = 0.8, 0.65   # Stauchung p^λ für Platz 2 und 3 (Lo / Bacon-Shone)
 POP_MIN_LAEUFE = 5              # Population für €/L+: nur Personen/Linien mit so vielen Läufen
 POP_MIN_PFERDE = 3              # Population für max Val+: nur Linien mit so vielen 3-jährigen Nachkommen
@@ -3182,14 +3183,19 @@ def run(base: Path, tag=None, out: Path | None = None, *, nur_flach: bool = True
 
 
 def tipps_setzen(daten: dict) -> None:
-    """Tipps je Veranstaltung (value_bets.tipps_setzen: Top 4 nach Kelly-Anteil, höchstens einer je Rennen) –
-    nach jedem Holen der Festkurse neu, weil sie vom Festkurs abhängen."""
+    """Tipps je Veranstaltung (value_bets.tipps_setzen: Top 4 nach Kelly-Anteil, höchstens einer je Rennen) und
+    Modell-Tipps (wettregel.markieren) – nach jedem Holen der Festkurse neu, weil sie vom Festkurs abhängen."""
     try:
         import value_bets
         n = value_bets.tipps_setzen(daten)
         print(f"Tipps je Veranstaltung: {n}")
     except Exception as e:                                 # Tipps dürfen die Karte nie verhindern
         print(f"Tipps nicht gesetzt: {e}")
+    try:                                                   # Modell-Tipps der Karte entscheidet wettregel.py
+        import wettregel
+        print(f"Modell-Tipps (Wettregel): {wettregel.markieren(daten)}")
+    except Exception as e:
+        print(f"Modell-Tipps nicht markiert: {e}")
 
 
 def festkurse_uebernehmen(daten: dict, pfad: Path) -> set:
@@ -3262,20 +3268,11 @@ def daten_vorhanden(sp: Path) -> bool:
     return daten_gz(sp).exists() or Path(sp).exists()
 
 
-def json_lesen(pfad: Path) -> dict:
-    """JSON-Datei lesen, auch gzip-komprimiert (Endung .gz)."""
-    import gzip
-    pfad = Path(pfad)
-    if pfad.suffix == ".gz":
-        with gzip.open(pfad, "rt", encoding="utf-8") as f:
-            return json.load(f)
-    return json.loads(pfad.read_text(encoding="utf-8"))
-
-
 def daten_lesen(sp: Path) -> dict:
-    """Kartendaten lesen: …_daten.json.gz, sonst (ältere Tage) …_daten.json."""
+    """Kartendaten lesen: …_daten.json.gz, sonst (ältere Tage) …_daten.json (Lesen: karte.laden)."""
+    import karte
     gz = daten_gz(sp)
-    return json_lesen(gz if gz.exists() else Path(sp))
+    return karte.laden(gz if gz.exists() else Path(sp))
 
 
 KARTE_HTML_TAGE = 7    # Karten-HTML älterer Tage löschen (karten_aufraeumen); die Kartendaten (.gz) bleiben

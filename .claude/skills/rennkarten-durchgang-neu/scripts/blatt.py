@@ -11,13 +11,15 @@ Aufruf (aus einem beliebigen Ordner, Karte als Argument):
 """
 from __future__ import annotations
 
-import json
 import sys
 from datetime import date
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[4]))   # Repo-Hauptordner, auch mit python3 -I
+import karte  # noqa: E402  (Kartenspeicher: Karten finden und lesen)
 
 # Bodenangabe → Bodengruppe der Karte (wie rtr_arr.GOING_MAP: Bon souple zählt zu Fast, Très souple zu Slow; die
-# PSF-Zustände standard/lente/rapide stehen in älteren Daten ohne „PSF“). Eigene Kopie, weil der Skill in claude.ai
-# ohne das Repo läuft.
+# PSF-Zustände standard/lente/rapide stehen in älteren Daten ohne „PSF“).
 GRUPPE = {"lourd": "Very slow", "très lourd": "Very slow", "tres lourd": "Very slow", "collant": "Very slow",
           "très souple": "Slow", "tres souple": "Slow", "souple": "Slow", "bon souple": "Fast", "bon": "Fast",
           "bon léger": "Very fast", "bon leger": "Very fast", "léger": "Very fast", "leger": "Very fast",
@@ -33,23 +35,11 @@ DIST_TOL = 200               # Meter für „ähnliche Distanz“ beim Referenzl
 
 
 def laden(pfad: str) -> dict:
-    if pfad.endswith(".json.gz"):                        # komprimierte Kartendaten racecard_JJJJMMTT_daten.json.gz
-        import gzip
-        with gzip.open(pfad, "rt", encoding="utf-8") as f:
-            return json.load(f)
-    with open(pfad, encoding="utf-8") as f:
-        if pfad.endswith(".json"):
-            return json.load(f)
-        for zeile in f:
-            s = zeile.strip()
-            if s.startswith("const DATA ="):
-                return json.loads(s[len("const DATA ="):].rstrip(";").strip())
-    raise SystemExit("Keine Daten gefunden (weder JSON noch 'const DATA =' in der HTML-Karte).")
-
-
-def rennen_liste(d: dict) -> list[dict]:
-    rs = d.get("races") or []
-    return list(rs.values()) if isinstance(rs, dict) else rs
+    """Kartendaten über den Kartenspeicher des Repos (karte.py)."""
+    try:
+        return karte.laden(pfad)
+    except ValueError as e:
+        raise SystemExit(f"Keine Daten gefunden (weder JSON noch 'const DATA =' in der HTML-Karte): {e}")
 
 
 def gruppe(going: str | None) -> str | None:
@@ -201,7 +191,7 @@ def merkzettel(d: dict) -> None:
 def uebersicht(d: dict) -> None:
     print(f"Karte {d.get('date')} · erzeugt {d.get('generated')} · Festkurse {d.get('festkurse_bahnen') or d.get('festkurse_stand')}")
     merkzettel(d)
-    for r in rennen_liste(d):
+    for r in karte.rennen(d):
         k = [z for z in kennzahlen(r) if ist_kandidat(z)]
         if not k:
             continue
@@ -762,7 +752,7 @@ def main(argv: list[str]) -> None:
     if not filter_:
         uebersicht(d)
         return
-    for r in rennen_liste(d):
+    for r in karte.rennen(d):
         rid, kurs = r["race_id"][-4:].upper(), (r.get("course") or "").upper()
         if not any(f == rid or f in kurs for f in filter_):
             continue
