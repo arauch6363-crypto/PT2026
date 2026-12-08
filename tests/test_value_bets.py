@@ -209,7 +209,10 @@ def _zufallspool(tmp_path, tage=4, seed=7):
                                sieg_schatten=round(s * rnd.uniform(0.6, 1.6), 4) if t % 2 else None)
                        for i, s in enumerate(sieg)]
             rid = f"{d}R1C{c}"
-            rennen.append(_rennen(rid, runners))
+            rennen.append({**_rennen(rid, runners),               # Rennart/Altersklasse fest, ohne Zufall (Folge bleibt)
+                           "type": [None, "Handicap", "Conditions", "Claimer", "Handicap", "Group 3"][c - 1],
+                           "age": ["DEUX_ANS", "TROIS_ANS", "TROIS_ANS_ET_PLUS", None, "QUATRE_ANS_ET_PLUS",
+                                   "TROIS_ANS"][(c + t) % 6]})
             reihe = list(range(1, n + 1))
             rnd.shuffle(reihe)
             if t < tage - 1 or c < 6:          # letzter Tag: ein Rennen ohne Einlauf
@@ -276,6 +279,15 @@ def test_html_simulation_gleich_python(tmp_path):
                (vb.FilterConfig(minw=0.1, mode="none", max_rang=2, grenzrang_kelly=True, je_veranstaltung=3), "level10", "ew"),
                (vb.FilterConfig(minw=0.0, mode="none", max_rang=3, grenzrang_kelly=True, eins_je_rennen=True,
                                 je_rennen_nach="mrang"), "kelly4", "sieg")]
+    faelle += [(vb.FilterConfig(minw=0.0, mode="none", n_min=8), "kelly8", "sieg"),
+               (vb.FilterConfig(minw=0.0, mode="none", n_min=6, n_max=10), "level10", "ew"),
+               (vb.FilterConfig(minw=0.0, mode="none", n_max=9, eins_je_rennen=True), "kelly4", "sieg"),
+               (vb.FilterConfig(minw=0.0, mode="none", rennarten=("Handicap",)), "kelly8", "sieg"),
+               (vb.FilterConfig(minw=0.0, mode="none", rennarten=("Conditions", "Group 3")), "level10", "ew"),
+               (vb.FilterConfig(minw=0.0, mode="none", rennarten=()), "level10", "sieg"),
+               (vb.FilterConfig(minw=0.0, mode="none", altersklassen=("3yo", "3yo+")), "kelly8", "sieg"),
+               (vb.FilterConfig(minw=0.0, mode="none", altersklassen=("2yo",), rennarten=("Handicap", "Claimer"),
+                                n_min=7), "level10", "ew")]
     for nach in ("kelly", "wert", "vf", "mrang"):          # „höchstens 1 je Rennen“ nach jedem Maß
         faelle += [(vb.FilterConfig(minw=0.0, mode="none", eins_je_rennen=True, je_rennen_nach=nach), "kelly8", "sieg"),
                    (vb.FilterConfig(minw=0.1, mode="none", max_rang=3, je_veranstaltung=3, eins_je_rennen=True,
@@ -587,37 +599,6 @@ def test_schattenversion(tmp_path):
     assert list(vb.simulate(pool, vb.FilterConfig(chance="karte_schatten_tage", **f)).bets_df["no"]) == [1]
 
 
-def test_kombiblick_js(tmp_path):
-    import shutil
-    import subprocess
-    import sys
-    if not shutil.which("node"):
-        pytest.skip("node fehlt")
-    sys.path.insert(0, str(Path(__file__).parent))
-    import kombi
-    import kombi_fall
-    kombi_fall.bauen(tmp_path, tage=8)
-    v = kombi.vorwaertstest(tmp_path, n_sim=2000, log=lambda *a: None)
-    daten = vb.dashboard_daten(pd.DataFrame(), v)
-    assert daten["kombi"]["spalten"] == kombi.VORWAERTS_SPALTEN and len(daten["kombi"]["zeilen"]) == len(v)
-    t = vb.TEMPLATE.read_text(encoding="utf-8")
-    sim = t[t.index("// SIM-START"):t.index("// SIM-END")]
-    js = (sim + f"\nconst rows = zeilen({json.dumps(daten['kombi'])});\n"
-          "console.log(JSON.stringify(['couple_place', '2sur4'].flatMap(a => ['modell', 'schatten'].map(q => kombiBlick(rows, a, q, 0.2)))));")
-    (tmp_path / "kombi.js").write_text(js, encoding="utf-8")
-    ergebnisse = json.loads(subprocess.run(["node", str(tmp_path / "kombi.js")], capture_output=True, text=True,
-                                           check=True).stdout)
-    for (art, quelle), k in zip([(a, q) for a in ("couple_place", "2sur4") for q in ("modell", "schatten")], ergebnisse):
-        s = v[v["settled"] & (v["art"] == art) & (v["quelle"] == quelle) & (v["ew"] >= 0.2 - 1e-9)]
-        g = k["gesamt"]
-        assert g["tickets"] == len(s) and g["treffer"] == int(s["treffer"].sum())
-        assert g["erw_modell"] == pytest.approx(s["p_modell"].sum()) and g["erw_publikum"] == pytest.approx(s["p_publikum"].sum())
-        if len(s):
-            assert g["roi"] == pytest.approx(s["div"].sum() / len(s) - 1)
-            assert g["abschlag"] == pytest.approx(s["treffer"].sum() / s["p_modell"].sum() - 1)
-            assert sum(w["tickets"] for w in k["wochen"]) == len(s)
-
-
 def test_kombi_chancen_summen():
     import kombi
     import einlauf
@@ -629,114 +610,6 @@ def test_kombi_chancen_summen():
     for art, s in soll.items():
         assert sum(ch[art].values()) == pytest.approx(s, abs=1e-3), art
     assert all(k == kombi.kombi_schluessel(k.split("-"), False) for k in ch["drilling"])
-
-
-def _kombi_pool(tmp_path):
-    import kombi
-    import kombi_fall
-    kombi_fall.bauen(tmp_path, tage=4, rennen=6)
-    f = kombi.daten_laden(tmp_path, ab=None)["feld"]
-    fk = pd.to_numeric(f["fk_karte"])
-    return f.assign(wert=f["p"] * fk - 1, fair=1 / f["p"], wert_sh=f["p_sh"] * fk - 1, fair_sh=1 / f["p_sh"], fk_sieg=fk,
-                    settled=True, race="R1C" + f["race_id"].str[-1], course="X")
-
-
-def test_kombi_dashboard_js(tmp_path):
-    import shutil
-    import subprocess
-    import sys
-    import itertools
-    if not shutil.which("node"):
-        pytest.skip("node fehlt")
-    sys.path.insert(0, str(Path(__file__).parent))
-    import kombi
-    pool = _kombi_pool(tmp_path)
-    kw = kombi.dashboard_daten(tmp_path, pool, ab=None, n_sim=2000, log=lambda *a: None)
-    assert kw["rennen"] and all(set(r["div"]) == set(kombi.DASH_ARTEN) for r in kw["rennen"].values())
-    t = vb.TEMPLATE.read_text(encoding="utf-8")
-    sim = t[t.index("// SIM-START"):t.index("// SIM-END")]
-    pj = {"spalten": list(pool.columns), "zeilen": json.loads(pool.to_json(orient="values"))}
-    regeln = ("voll", "gold", "st_vf", "st_f1", "st_fw")
-    filter_ = [{"art": a, "chance": "karte", "regel": rg, "steuer": True, "neg": ng, "mr_min": 0, "mr_max": 1, "mr_bis": 0}
-               for a in kombi.DASH_ARTEN for rg in regeln for ng in (False, True)]
-    filter_ += [{"art": a, "chance": "karte", "regel": rg, "steuer": True, "neg": True, "mr_min": lo, "mr_max": hi, "mr_bis": mb}
-                for a in ("zwilling", "dreier") for rg in ("voll", "st_vf", "st_f1")
-                for lo, hi, mb in ((0, 1, 2), (0.1, 0.6, 0), (0, 0.5, 3))]
-    filter_ += [{"art": a, "chance": "karte", "regel": "voll", "steuer": True, "neg": True, "mr_min": 0, "mr_max": 1,
-                 "mr_bis": 0, "fkt": kl} for a in ("zwilling", "drilling")
-                for kl in ([False, True, True, True, False], [True, True, False, True, True])]
-    assert any(R["c"]["karte"]["neg"] for R in kw["rennen"].values() if "karte" in R["c"])   # Rahmen mit Value < 0
-    assert any(R["c"]["karte"].get("f1") not in R["c"]["karte"]["no"] for R in kw["rennen"].values()
-               if "karte" in R["c"])                    # Steller faire Quote Nr. 1 auch ohne Rahmen in den Chancen
-    js = (sim + f"\nconst pool = zeilen({json.dumps(pj)}), KW = {json.dumps(kw)};\n"
-          f"console.log(JSON.stringify({json.dumps(filter_)}.map(f => kombiSim(pool, KW, f).kpi)));")
-    (tmp_path / "kb.js").write_text(js, encoding="utf-8")
-    erg = json.loads(subprocess.run(["node", str(tmp_path / "kb.js")], capture_output=True, text=True, check=True).stdout)
-    for f, k in zip(filter_, erg):                         # Nachrechnung in Python
-        n, ordnung = kombi.DASH_ARTEN[f["art"]][1], kombi.DASH_ARTEN[f["art"]][2]
-        tickets = treffer = 0
-        aus = 0.0
-        for rid, g in pool.groupby("race_id"):
-            R = kw["rennen"].get(rid)
-            if not R or f["art"] not in R["div"] or "karte" not in R["c"]:
-                continue
-            C = R["c"]["karte"]
-            schwelle = kombi.VF_GOLD if f["regel"] == "gold" else kombi.VF_SILBER
-            q = g[g["no"].isin(C["no"]) & (pd.to_numeric(g["vf"]) >= schwelle - 1e-9)
-                  & (f["neg"] | ~g["no"].isin(C["neg"]))]
-            if f["mr_min"] > 0 or f["mr_max"] < 1:
-                mk = q["no"].map(lambda n: C["mrk"][str(n)])
-                q = q[(mk >= f["mr_min"] - 1e-9) & (mk <= f["mr_max"] + 1e-9)]
-            if "fkt" in f and not all(f["fkt"]):
-                kl = q["no"].map(lambda n: vb.fkt_klasse(C["fz"][str(n)]))
-                q = q[kl.map(lambda k: k is not None and not pd.isna(k) and f["fkt"][int(k)])]
-            if f["mr_bis"]:
-                q = q.assign(_mr=q["no"].map(lambda n: C["mr"][str(n)])).sort_values(["_mr", "no"]).head(f["mr_bis"])
-            q = q.sort_values(["vf", "no"], ascending=[False, True])
-            stl = {"st_vf": int(q["no"].iloc[0]) if len(q) else None, "st_f1": C.get("f1"),
-                   "st_fw": C.get("fw")}.get(f["regel"])
-            if f["regel"].startswith("st_") and stl is None:
-                continue
-            menge = set(int(x) for x in q["no"]) | ({int(stl)} if stl is not None else set())
-            if len(menge) < n:
-                continue
-            nos = sorted(menge)
-            ks = [kombi.kombi_schluessel(c, ordnung) for c in
-                  (itertools.permutations(nos, n) if ordnung else itertools.combinations(nos, n))
-                  if stl is None or stl in c]
-            div = dict(R["div"][f["art"]])
-            tickets += len(ks)
-            treffer += sum(k_ in div for k_ in ks)
-            aus += sum(div.get(k_, 0) for k_ in ks)
-        assert k["tickets"] == tickets and k["treffer"] == treffer, f
-        assert k["auszahlung"] == pytest.approx(aus, abs=0.01)
-        assert k["gewinn"] == pytest.approx(aus - 1.05 * tickets, abs=0.02)
-    assert any(k["tickets"] for k in erg)
-    t_ = {(f["art"], f["regel"], f["neg"]): k["tickets"] for f, k in zip(filter_, erg)
-          if not f["mr_bis"] and f["mr_min"] == 0 and f["mr_max"] == 1 and "fkt" not in f}
-    f_ = [k["tickets"] for f, k in zip(filter_, erg) if "fkt" in f]
-    assert f_[0] <= t_[("zwilling", "voll", True)] and 0 < f_[1] < t_[("zwilling", "voll", True)]   # FK↔Toto-Klassen
-    assert t_[("zwilling", "gold", False)] < t_[("zwilling", "voll", False)]   # nur Gold: weniger Kombinationen
-    assert t_[("zwilling", "st_vf", False)] < t_[("zwilling", "voll", False)]  # Steller: weniger Kombinationen
-    assert t_[("zwilling", "voll", True)] > t_[("zwilling", "voll", False)]    # mit Value < 0: mehr Kombinationen
-    m_ = {(f["art"], f["regel"], f["mr_min"], f["mr_max"], f["mr_bis"]): k["tickets"] for f, k in zip(filter_, erg) if f["neg"] and "fkt" not in f}
-    assert m_[("zwilling", "voll", 0, 1, 2)] < m_[("zwilling", "voll", 0, 1, 0)]   # höchstens 2 Rahmen-Pferde
-    assert m_[("dreier", "voll", 0, 1, 2)] == 0                                    # Dreier braucht 3 Pferde
-    R0 = next(R["c"]["karte"] for R in kw["rennen"].values() if "karte" in R["c"] and R["c"]["karte"]["no"])
-    assert set(R0["mr"]) == set(R0["mrk"]) == {str(n) for n in R0["no"]}
-
-
-def test_kombi_liste_js(tmp_path):
-    import shutil
-    import subprocess
-    if not shutil.which("node"):
-        pytest.skip("node fehlt")
-    t = vb.TEMPLATE.read_text(encoding="utf-8")
-    sim = t[t.index("// SIM-START"):t.index("// SIM-END")]
-    (tmp_path / "kl.js").write_text(sim + "\nconsole.log(JSON.stringify([kombiListe([1,4,7],3,true).length,"
-                                    "kombiListe([1,4,7,9],3,false),kombiListe([2,5,8],2,false)]));", encoding="utf-8")
-    a, b, c = json.loads(subprocess.run(["node", str(tmp_path / "kl.js")], capture_output=True, text=True, check=True).stdout)
-    assert a == 6 and b == ["1-4-7", "1-4-9", "1-7-9", "4-7-9"] and c == ["2-5", "2-8", "5-8"]
 
 
 def test_nichtstarter_ohne_einsatz(tmp_path):
@@ -1036,3 +909,29 @@ def test_grenzrang_kelly_wie_wett_agent():
     assert sorted(vb.auswahl(pool(8.0), f)["no"]) == [1, 4, 7]
     assert sorted(vb.auswahl(pool(8.0), vb.FilterConfig(minw=0.0, mode="none", max_rang=3))["no"]) == [1, 4, 7]
     assert sorted(vb.auswahl(pool(4.0), vb.FilterConfig(minw=0.0, mode="none", max_rang=3))["no"]) == [1, 4, 7]
+
+
+def test_rennart_altersklasse_und_starterzahl(tmp_path):
+    pool = _zufallspool(tmp_path)
+    assert set(pool["rennart"].dropna()) == {"Handicap", "Conditions", "Claimer", "Group 3"}
+    assert pool["rennart"].isna().any()                                # Rennen ohne Rennart
+    assert set(pool["alter_kl"].dropna()) == {"2yo", "3yo", "3yo+", "4yo+"}
+    ohne = vb.auswahl(pool, vb.FilterConfig(minw=0.0, mode="none"))
+    ha = vb.auswahl(pool, vb.FilterConfig(minw=0.0, mode="none", rennarten=("Handicap",)))
+    assert len(ha) and (ha["rennart"] == "Handicap").all() and len(ha) == (ohne["rennart"] == "Handicap").sum()
+    assert vb.auswahl(pool, vb.FilterConfig(minw=0.0, mode="none", rennarten=())).empty
+    ak = vb.auswahl(pool, vb.FilterConfig(minw=0.0, mode="none", altersklassen=("3yo+", "4yo+")))
+    assert len(ak) == ohne["alter_kl"].isin(["3yo+", "4yo+"]).sum() > 0
+    n = vb.auswahl(pool, vb.FilterConfig(minw=0.0, mode="none", n_min=7, n_max=10))
+    assert len(n) == ohne["n"].between(7, 10).sum() > 0
+
+
+def test_altersklasse_aus_karte_sonst_aus_den_altern():
+    assert vb.altersklasse_von({"age": "TROIS_ANS_ET_PLUS", "runners": []}) == "3yo+"
+    assert vb.altersklasse_von({"age": "DEUX_ANS"}) == "2yo"
+    r = lambda *alter: {"age": None, "runners": [{"no": i, "age": a} for i, a in enumerate(alter)]}
+    assert vb.altersklasse_von(r(3, 3, 3)) == "3yo"
+    assert vb.altersklasse_von(r(3, 4, 6)) == "3yo+"
+    assert vb.altersklasse_von(r(4, 7)) == "4yo+"
+    assert vb.altersklasse_von(r()) is None
+    assert vb.rennart_von({"type": "Handicap"}) == "Handicap" and vb.rennart_von({}) is None

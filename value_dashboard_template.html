@@ -82,6 +82,23 @@ p { margin: 0; }
 .seg.fkt { grid-template-columns: repeat(5, minmax(0, 1fr)); margin: 4px 0 2px; }
 .seg.fkt button { font-size: 12px; min-height: 40px; }
 .bereich .hinweis_b { font-size: 11px; color: var(--text2); margin: 2px 2px 0; }
+.mehrfach { font-size: 14px; }
+.mehrfach > summary { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 44px;
+  cursor: pointer; list-style: none; }
+.mehrfach > summary::-webkit-details-marker { display: none; }
+.mehrfach .wahl { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 170px; height: 40px;
+  padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text);
+  font-size: 14px; overflow: hidden; }
+.mehrfach .wahl span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mehrfach .wahl::after { content: ""; flex: none; width: 7px; height: 7px; border-right: 1.5px solid var(--text2);
+  border-bottom: 1.5px solid var(--text2); transform: translateY(-2px) rotate(45deg); }
+.mehrfach[open] .wahl::after { transform: translateY(2px) rotate(-135deg); }
+.mehrfach .liste { display: flex; flex-direction: column; margin: 2px 0 6px; border: 1px solid var(--line2); border-radius: 8px;
+  padding: 2px 10px; }
+.mehrfach .liste label { display: flex; align-items: center; gap: 10px; min-height: 40px; cursor: pointer; }
+.mehrfach .liste label.alle { border-bottom: 1px solid var(--line2); font-weight: 500; }
+.mehrfach .liste input { width: 20px; height: 20px; accent-color: var(--accent); flex: none; }
+.mehrfach .liste .anz { margin-left: auto; color: var(--text2); font-size: 12px; }
 .knoepfe { display: flex; gap: 8px; margin-top: 8px; }
 .knopf { flex: 1; min-height: 44px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--text);
   font: inherit; font-weight: 500; cursor: pointer; }
@@ -233,6 +250,19 @@ button.wz { min-height: 44px; cursor: pointer; }
       <p class="hinweis_b">FK ÷ Toto: &lt; 0,45 · 0,45–0,65 · 0,65–1,39 · 1,39–2,03 · &gt; 2,03</p>
     </div>
     <label class="feld" title="Value-Faktor der Karte (eigenes Modell: 1 = neutral, goldener Rahmen ab etwa 1,15); 0 = ohne Filter. Karten ohne Faktor fallen bei aktivem Filter heraus">Value-Faktor ab <input type="number" id="vf" min="0" max="2" step="0.05" inputmode="decimal"></label>
+    <div class="bereich" title="Starter im Rennen (ohne Nichtstarter) von … bis; ganz rechts (20+) = ohne Obergrenze">
+      <div class="kopf_b"><span>Starter im Rennen</span><span class="num" id="nv_txt"></span></div>
+      <div class="regler" data-von="nv" data-bis="nb" data-plus="1"><div class="spur"></div><div class="fuell"></div>
+        <input type="range" id="nv" min="2" max="20" step="1" aria-label="Starter von">
+        <input type="range" id="nb" min="2" max="20" step="1" aria-label="Starter bis">
+        <div class="skala_b num"><span>2</span><span>8</span><span>14</span><span>20+</span></div></div>
+    </div>
+    <details class="mehrfach" data-feld="ra" title="Rennart der Karte; Mehrfachauswahl. Alle an = ohne Filter, sonst fallen Rennen ohne Rennart heraus">
+      <summary>Rennart <span class="wahl"><span id="ra_txt"></span></span></summary><div class="liste" id="ra_liste"></div>
+    </details><input type="hidden" id="ra">
+    <details class="mehrfach" data-feld="ak" title="Altersklasse des Rennens: Rennen für 2-Jährige, 3-Jährige, 3-Jährige und ältere, 4-Jährige und ältere; Mehrfachauswahl. Alle an = ohne Filter">
+      <summary>Altersklasse <span class="wahl"><span id="ak_txt"></span></span></summary><div class="liste" id="ak_liste"></div>
+    </details><input type="hidden" id="ak">
     <label class="feld" title="nur das Pferd mit dem höchsten Kelly-Anteil seines Rennens (verglichen mit allen Startern)">Höchster Kelly je Rennen <input type="checkbox" id="tk"></label>
     <label class="feld" title="nur das Pferd mit dem höchsten Wert (Value) seines Rennens (verglichen mit allen Startern)">Höchster Wert je Rennen <input type="checkbox" id="tw"></label>
     <div class="knoepfe"><button type="button" class="knopf" id="zurueck">Auf Vorgabe zurück</button>
@@ -300,75 +330,6 @@ button.wz { min-height: 44px; cursor: pointer; }
   <label class="suche">Pferd <input type="search" id="suche" placeholder="Suche …"></label>
   <div class="liste" id="liste"></div>
 </div>
-
-<section id="kb_bereich" style="display:flex;flex-direction:column;gap:16px;margin-top:12px;padding-top:16px;border-top:2px solid var(--line)">
-  <header>
-    <h1>Kombiwetten</h1>
-    <p class="stand">Darüber: Siegwetten. Hier die Kombi aller Pferde mit silbernem oder goldenem Rahmen (Value-Faktor ≥ 1,05
-      bzw. ≥ 1,10), 1 € je Kombination, gegen die PMU-Dividenden. 1 Pferd: keine Kombiwette · 2 Pferde: Zwilling, Platzzwilling, 2 aus 4 · ab 3: alle. Mit Steller nur die Kombinationen, in denen er steht.</p>
-  </header>
-  <div class="seg" role="group" aria-label="Kombiwette" id="kb_art"></div>
-  <p class="klein" id="kb_art_text"></p>
-  <section class="strategie" aria-label="Filter Kombiwetten">
-    <button type="button" id="kb_strat_knopf" aria-expanded="false" aria-controls="kb_blatt">
-      <span><span class="t1" id="kb_strat_titel">Qualifikation</span><span class="t2" id="kb_strat_text"></span></span>
-      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke-width="1.5" stroke-linecap="round"><path d="M2 4h7M12 4h2M2 12h2M7 12h7"/><circle cx="10.5" cy="4" r="1.5"/><circle cx="5.5" cy="12" r="1.5"/></svg>
-    </button>
-    <div class="blatt" id="kb_blatt" hidden>
-      <label class="feld" title="faire Quote für die Steller „faire Quote Nr. 1“ und „mit Value“ und für „erwartet Modell“">Faire Quote
-        <select id="kb_chance"><option value="karte">Karte</option><option value="schatten">Schatten</option></select></label>
-      <label class="feld" title="Welche Pferde in die Kombination kommen: Pferde mit Rahmen (Value-Faktor ≥ 1,05 silbern, ≥ 1,10 golden); mit Steller steht dieser in jeder Kombination">Regel
-        <select id="kb_regel"><option value="voll">Vollkombi Silber + Gold</option><option value="gold">Vollkombi nur Gold</option>
-          <option value="st_vf">Steller höchster Value-Faktor</option><option value="st_f1">Steller faire Quote Nr. 1</option>
-          <option value="st_fw">Steller beste faire Quote mit Value</option></select></label>
-      <div class="bereich" title="Modell-Rang im ganzen Feld, relativ: 0 = Modell-Favorit … 1 = letzter; gilt für die Pferde mit Rahmen, nicht für Steller">
-        <div class="kopf_b"><span>Modell-Rang relativ</span><span class="num" id="kb_mrrv_txt"></span></div>
-        <div class="regler" data-von="kb_mrrv" data-bis="kb_mrrb"><div class="spur"></div><div class="fuell"></div>
-          <input type="range" id="kb_mrrv" min="0" max="1" step="0.1" aria-label="Modell-Rang relativ von">
-          <input type="range" id="kb_mrrb" min="0" max="1" step="0.1" aria-label="Modell-Rang relativ bis">
-          <div class="skala_b num"><span>0</span><span>0,5</span><span>1</span></div></div>
-      </div>
-      <label class="feld" title="höchstens so viele Pferde mit Rahmen: die vom Modell am besten eingeschätzten unter den Rahmen-Pferden (nach den übrigen Filtern); 0 = alle; Steller kommen zusätzlich dazu">Modell-Rang bis (unter Rahmen) <input type="number" id="kb_mr" min="0" max="10" step="1" inputmode="numeric"></label>
-      <div class="bereich" title="Abweichung des Festkurses vom Toto-Stand beim Abruf der Festkurse: ln(FK ÷ Toto), in Standardabweichungen um den Mittelwert (Mittel −0,047, Std 0,377 aus 10 Karten 23.11.–02.12.). Mehrfachauswahl; alle an = ohne Filter, sonst fallen Pferde ohne Toto-Stand heraus">
-      <div class="kopf_b"><span>Festkurs ↔ Toto</span><span class="klein" id="kb_fkt_txt"></span></div>
-      <div class="seg fkt" id="kb_fkt_knoepfe" data-feld="kb_fkt" role="group" aria-label="Festkurs gegen Toto"></div><input type="hidden" id="kb_fkt">
-      <p class="hinweis_b">FK ÷ Toto: &lt; 0,45 · 0,45–0,65 · 0,65–1,39 · 1,39–2,03 · &gt; 2,03</p>
-    </div>
-      <label class="feld" title="auch Pferde mit Rahmen (Value-Faktor ≥ 1,05), deren Value gegen den Festkurs unter 0 liegt">auch Value &lt; 0 <input type="checkbox" id="kb_neg"></label>
-      <label class="feld" title="5 % Wettsteuer auf den Einsatz wie bei den Siegwetten">5 % Steuer <input type="checkbox" id="kb_steuer"></label>
-      <div class="knoepfe"><button type="button" class="knopf" id="kb_zurueck">Auf Vorgabe zurück</button>
-        <button type="button" class="knopf primaer" id="kb_fertig">Fertig</button></div>
-    </div>
-  </section>
-  <article class="card" id="kb_k_treffer"></article>
-  <p class="hinweis" id="kb_hinweis"></p>
-  <h2>Regeln im Vergleich</h2>
-  <p class="klein">Dieselbe Wettart, alle Regeln für Pferde mit Rahmen (Silber ≥ 1,05, Gold ≥ 1,10 Value-Faktor). Antippen übernimmt die Zeile.</p>
-  <div class="tabelle" id="kb_vergleich"></div>
-  <h2>Woche für Woche</h2>
-  <div class="tabelle" id="kb_wochen"></div>
-  <h2>Bank &amp; Ergebnis</h2>
-  <div class="kacheln" id="kb_kacheln"></div>
-  <article class="card diagramm">
-    <div class="kopf bl"><h3>Treffer kumuliert</h3><span class="klein">echt gegen erwartet</span></div>
-    <div id="kb_c_treffer"></div>
-    <p class="info" id="kb_i_treffer"></p>
-    <div class="legende"><span><i style="border-color:var(--accent)"></i>echt</span>
-      <span><i class="dash" style="border-color:var(--orange)"></i>erwartet Festkurs</span>
-      <span><i class="dot" style="border-color:var(--model)"></i>erwartet Modell</span></div>
-  </article>
-  <article class="card diagramm">
-    <div class="kopf bl"><h3>Bank im Verlauf</h3><span class="klein">am Ende jedes Renntags · Start 1.000 €</span></div>
-    <div id="kb_c_bank"></div>
-    <p class="info" id="kb_i_bank"></p>
-  </article>
-  <button type="button" class="knopf gross" id="kb_rennen_knopf" aria-expanded="false" aria-controls="kb_rennen"></button>
-  <div class="tabelle" id="kb_rennen" hidden><div class="liste" id="kb_liste"></div></div>
-  <p class="fussnote">Kombiwetten: Dreier = Trio Ordre (alle Reihenfolgen der Pferde: 3 Pferde = 6 €), Zwilling = Couplé
-    Gagnant, Drilling = Trio (4 Pferde = 4 €), Platzzwilling = Couplé Placé (zwei unter den ersten drei), 2 aus 4 = Deux sur
-    Quatre. Nur Rennen, in denen die Wettart abgerechnet ist (NATIONAL). Erwartet: Summe der Chancen der gespielten
-    Kombinationen aus gezogenen Einläufen – Modell aus der fairen Chance, Festkurs aus 1/Festkurs der Karte.</p>
-</section>
 
 <p class="fussnote">Kurse = Festkurse zum Stand der Karte (festkurse_stand), keine Endkurse · unter etwa 30 Wetten kaum
   belastbar · Wert über 3 deutet oft auf einen Kursfehler hin · je Bein 5 % Steuer · Zeitraum Woche: Bank ab Wochenbeginn.
@@ -470,6 +431,10 @@ function auswahl(pool, f) {
         && !(r.mrang_rk >= f.mr_rang_min - TOL && r.mrang_rk <= f.mr_rang_max + TOL)) return false;
     if (f.min_faktor && !(r.vf >= f.min_faktor - TOL)) return false;   // Value-Faktor der Karte
     if (!fktPasst(f.fkt_klassen, r.fkt_z)) return false;              // Festkurs ↔ Toto (Klassen)
+    if (f.n_min && !(r.n >= f.n_min)) return false;                   // Starter im Rennen von …
+    if (f.n_max && !(r.n <= f.n_max)) return false;                   // … bis
+    if (f.rennarten && !f.rennarten.includes(r.rennart)) return false;          // Rennart (Mehrfachauswahl)
+    if (f.altersklassen && !f.altersklassen.includes(r.alter_kl)) return false; // Altersklasse (Mehrfachauswahl)
     if (topK && !topK(r)) return false;                              // höchster Kelly-Anteil im Rennen
     if (topW && !topW(r)) return false;                              // höchster Wert im Rennen
     return true;
@@ -690,124 +655,6 @@ function wochenBlick(sel, abzug = TOTO_ABZUG) {
   return {schwelle: (1 + STEUER) / (1 - abzug), abzug, wochen: out};
 }
 
-// Kombiwetten-Vorwärtstest: je Woche und gesamt Tickets (1 € je Paar mit Erwartungswert ≥ Schwelle), Treffer gegen
-// die Erwartung von Modell und Publikum, Abschlag = Treffer ÷ erwartet Modell − 1, ROI
-function _kombiWerte(r) {
-  const n = r.length, t = r.filter(x => x.treffer).length, em = _summe(r.map(x => x.p_modell)),
-        ep = _summe(r.map(x => x.p_publikum)), rk = _summe(r.map(x => x.div || 0));
-  return {tickets: n, rennen: new Set(r.map(x => x.race_id)).size, treffer: t, erw_modell: em, erw_publikum: ep,
-          abschlag: em > 0 ? t / em - 1 : null, roi: n ? rk / n - 1 : null};
-}
-function kombiBlick(rows, art, quelle, schwelle) {
-  const r = (rows || []).filter(x => x.settled && x.art === art && x.quelle === quelle && x.ew >= schwelle - 1e-9);
-  const wo = {};
-  for (const x of r) (wo[isoWoche(x.date).key] = wo[isoWoche(x.date).key] || []).push(x);
-  const wochen = Object.keys(wo).sort().map(k => ({woche: k, ...isoWoche(wo[k][0].date), ..._kombiWerte(wo[k])}));
-  return {wochen, gesamt: _kombiWerte(r)};
-}
-
-// Kombi-Bereich: alle Pferde mit Rahmen (Value-Faktor ≥ 1,05 silbern bzw. ≥ 1,10 golden, wie Racecard und
-// Modell-Tipps), 1 € je Kombination; nur Rennen, in denen die Wettart abgerechnet ist (Dividenden aus
-// kombi.dashboard_daten). Dreier = Reihenfolge zählt (alle Permutationen), sonst alle Kombinationen.
-// Regeln (f.regel): voll = Vollkombi Silber + Gold · gold = Vollkombi nur Gold · st_vf = Steller höchster Value-Faktor
-// · st_f1 = Steller faire Quote Nr. 1 · st_fw = Steller beste faire Quote mit Wert ≥ 0; mit Steller nur die
-// Kombinationen, in denen er steht (er kommt auch ohne Rahmen dazu); ★ in der Rennliste = Steller.
-const KB_VF_SILBER = 1.05, KB_VF_GOLD = 1.10;
-const KB_REGELN = [['voll', 'Vollkombi Silber + Gold'], ['gold', 'Vollkombi nur Gold'], ['st_vf', 'Steller höchster Value-Faktor'],
-                   ['st_f1', 'Steller faire Quote Nr. 1'], ['st_fw', 'Steller beste faire Quote mit Value']];
-const KOMBI_ARTEN = {dreier: {n: 3, ord: true}, zwilling: {n: 2, ord: false}, drilling: {n: 3, ord: false},
-                     platzzwilling: {n: 2, ord: false}, '2sur4': {n: 2, ord: false}};
-function kombiListe(nos, n, ord) {     // nos aufsteigend; Schlüssel wie kombi.kombi_schluessel
-  const out = [], wahl = [];
-  const rek = start => {
-    if (wahl.length === n) { out.push(wahl.join('-')); return; }
-    for (let i = ord ? 0 : start; i < nos.length; i++) {
-      if (wahl.includes(nos[i])) continue;
-      wahl.push(nos[i]); rek(i + 1); wahl.pop();
-    }
-  };
-  rek(0);
-  return out;
-}
-function _kombiSumme(rs) {
-  const s = k => _summe(rs.map(r => r[k] || 0));
-  const ein = s('einsatz'), st = s('steuer'), aus = s('auszahlung'), mf = rs.filter(r => r.p_fk !== null);
-  return {rennen: rs.length, tickets: s('tickets'), treffer: s('treffer'), rennen_treffer: rs.filter(r => r.treffer > 0).length,
-          einsatz: ein, steuer: rhu(st, 2), auszahlung: rhu(aus, 2), gewinn: rhu(aus - ein - st, 2),
-          roi: ein ? (aus - ein - st) / ein : null, erw_modell: s('p_modell'),
-          erw_fk: mf.length ? _summe(mf.map(r => r.p_fk)) : null,
-          edge: mf.length && _summe(mf.map(r => r.p_fk)) > 0 ? _summe(mf.map(r => r.p_modell_fk)) / _summe(mf.map(r => r.p_fk)) : null};
-}
-function kombiSim(pool, KW, f, start = 1000) {
-  const A = KOMBI_ARTEN[f.art], chance = f.chance === 'schatten' ? 'schatten' : 'karte';
-  const je = {};
-  for (const r of chanceWaehlen(pool, chance).filter(r => r.settled)) (je[r.race_id] = je[r.race_id] || []).push(r);
-  const cmp = (a, b) => a < b ? -1 : a > b ? 1 : 0;
-  const ids = Object.keys(je).sort((a, b) => cmp(je[a][0].date, je[b][0].date) || cmp(a, b));
-  const st = f.steuer ? STEUER : 0, races = [], tickets = [];
-  for (const rid of ids) {
-    const R = ((KW || {}).rennen || {})[rid];
-    if (!R || !R.div || !R.div[f.art] || !R.c || !R.c[chance]) continue;
-    const C = R.c[chance];
-    const regel = f.regel || 'voll', schwelle = regel === 'gold' ? KB_VF_GOLD : KB_VF_SILBER;
-    // Pferde mit Rahmen laut Karte; mit Value < 0 (C.neg) nur mit Option „auch Value < 0“ (f.neg)
-    const zeile = n => je[rid].find(r => r.no === n) || {};
-    const vfVon = n => { const v = (C.vf || {})[n]; return v === undefined ? zeile(n).vf : v; };
-    const neg = C.neg || [];
-    // Modell-Rang relativ im ganzen Feld (f.mr_min … f.mr_max), dann höchstens f.mr_bis Pferde: die vom Modell am
-    // besten eingeschätzten unter den übrigen Rahmen-Pferden (0 = alle)
-    const mrk = n => (C.mrk || {})[n], mr = n => (C.mr || {})[n] ?? 99;
-    const relAn = (f.mr_min ?? 0) > 0 || (f.mr_max ?? 1) < 1;
-    let q = C.no.filter(n => zeile(n).nr !== true && vfVon(n) >= schwelle - 1e-9 && (f.neg || !neg.includes(n))
-      && (!relAn || (mrk(n) >= (f.mr_min ?? 0) - 1e-9 && mrk(n) <= (f.mr_max ?? 1) + 1e-9))
-      && fktPasst(f.fkt, (C.fz || {})[n]));
-    if (f.mr_bis > 0) q = q.sort((a, b) => (mr(a) - mr(b)) || (a - b)).slice(0, f.mr_bis);
-    q = q.map(n => ({no: n, vf: vfVon(n)})).sort((a, b) => (b.vf - a.vf) || (a.no - b.no));
-    // Steller (muss in jeder Kombination stehen, bei Dreier an beliebiger Stelle)
-    const f1 = C.f1 === null || C.f1 === undefined ? null : C.f1;
-    let stl = null;
-    if (regel === 'st_vf') stl = q.length ? q[0].no : null;
-    else if (regel === 'st_f1') stl = f1;
-    else if (regel === 'st_fw') stl = C.fw === null || C.fw === undefined ? null : C.fw;
-    if (regel.startsWith('st_') && stl === null) continue;
-    const menge = new Set(q.map(r => r.no));
-    if (stl !== null) menge.add(stl);
-    if (menge.size < A.n) continue;
-    const nos = [...menge].sort((a, b) => a - b), div = Object.fromEntries(R.div[f.art]);
-    const pm = (C.m || {})[f.art] || {}, pf = R.f ? (R.f[f.art] || {}) : null, r0 = je[rid][0];
-    const ks = kombiListe(nos, A.n, A.ord).filter(k => stl === null || k.split('-').map(Number).includes(stl));
-    const name = n => zeile(n).horse || (C.nm || {})[n] || (n === f1 ? C.f1n || '' : n === C.fw ? C.fwn || '' : '');
-    const t = ks.map(k => ({date: r0.date, race_id: rid, kombi: k, div: div[k] || 0, treffer: (div[k] || 0) > 0,
-                            p_modell: pm[k] || 0, p_fk: pf ? (pf[k] || 0) : null}));
-    tickets.push(...t);
-    const aus = _summe(t.map(x => x.div));
-    races.push({date: r0.date, race_id: rid, race: r0.race, course: r0.course,
-                pferde: nos.map(n => `${n === stl ? '★ ' : ''}${n} ${name(n)}`.trim()
-                  + (vfVon(n) >= KB_VF_GOLD - 1e-9 ? ' (Gold)' : vfVon(n) >= KB_VF_SILBER - 1e-9 ? ' (Silber)' : '')
-                  + (neg.includes(n) ? ' (Value < 0)' : '')).join(', '),
-                steller: stl,
-                n_pferde: nos.length, tickets: ks.length, einsatz: ks.length, steuer: rhu(st * ks.length, 2),
-                auszahlung: rhu(aus, 2), profit: rhu(aus - ks.length - st * ks.length, 2),
-                treffer: t.filter(x => x.treffer).length, gewinner: t.filter(x => x.treffer).map(x => x.kombi).join(' · '),
-                einlauf: R.div[f.art].map(x => x[0]).join(' · '),
-                p_modell: _summe(t.map(x => x.p_modell)), p_fk: pf ? _summe(t.map(x => x.p_fk)) : null,
-                p_modell_fk: pf ? _summe(t.map(x => x.p_modell)) : null});
-  }
-  let bank = start;
-  const days = [...new Set(races.map(r => r.date))].sort().map(tag => {
-    const rs = races.filter(r => r.date === tag), k = _kombiSumme(rs);
-    bank = rhu(bank + k.gewinn, 2);
-    return {date: tag, ...k, bank};
-  });
-  const wo = {};
-  for (const r of races) (wo[isoWoche(r.date).key] = wo[isoWoche(r.date).key] || []).push(r);
-  const wochen = Object.keys(wo).sort().map(k => ({woche: k, ...isoWoche(wo[k][0].date), ..._kombiSumme(wo[k])}));
-  const kpi = {..._kombiSumme(races), tage: days.length, start_bank: start, bank,
-               hinweis: !races.length ? 'keine Kombiwette bei diesem Filter'
-                 : races.length < 30 ? 'Stichprobe klein (< 30 Rennen)' : null};
-  return {races, tickets, days, wochen, kpi};
-}
-
 function _mtKpis(sel) {
   return {...modellToto(sel || []), toto_fehlt: (sel || []).filter(r => r.toto_end === null || r.toto_end === undefined).length};
 }
@@ -913,7 +760,7 @@ function claudeAuswertung(pool, variant = 'level50', wettart = 'sieg', bank = 10
 }
 // SIM-END
 
-if (typeof module !== 'undefined') module.exports = {fktKlasse, simulieren, claudeAuswertung, rhu, wochenBlick, isoWoche, kombiBlick, kombiSim, kombiListe, totoErgebnis, totoVerlauf};
+if (typeof module !== 'undefined') module.exports = {fktKlasse, simulieren, claudeAuswertung, rhu, wochenBlick, isoWoche, totoErgebnis, totoVerlauf};
 </script>
 <script>
 (function () {
@@ -948,7 +795,7 @@ if (typeof module !== 'undefined') module.exports = {fktKlasse, simulieren, clau
   const AEND = DATA.aenderungen || [];
   const aendTag = Object.fromEntries(AEND.map(a => [a.date, a.text]));
   let wochen = [...new Set(mitErg.map(d => isoWoche(d).key))].sort();
-  // Datumsbereich: filtert alle Auswertungen (Tipp-Strategie, Claude-Tipps, Kombiwetten); leer = ohne Grenze
+  // Datumsbereich: filtert alle Auswertungen (Tipp-Strategie, Claude-Tipps); leer = ohne Grenze
   const isoD = d => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
   function datumAnwenden() {
     const von = ($('d_von').value || '').replace(/-/g, ''), bis = ($('d_bis').value || '').replace(/-/g, '');
@@ -963,8 +810,8 @@ if (typeof module !== 'undefined') module.exports = {fktKlasse, simulieren, clau
   // ---- Strategie (Vorgabe = Tipp-Strategie der Karte)
   // Vorgabe = Modell-Regel der Karte und des Wett-Agenten: Modell-Rang ≤ 3, Value-Faktor ≥ 1,05, Value ≥ 0;
   // Rang 1–2 alle, Rang 3 nur mit dem höchsten Kelly-Anteil der gefilterten im Rennen
-  const VORGABE = {...{st: 'kelly8', wa: 'sieg', chance: 'karte', minw: '0', mk: '0', jv: '0', ejr: '', mr: '3', rk: true, fkv: '1', fkb: '50', fkrv: '0', fkrb: '1', mrrv: '0', mrrb: '1', fkt: '11111', vf: '1.05', tk: false, tw: false}, ...((DATA && DATA.vorgabe) || {})};   // jüngster Eintrag aus wettregel.json (value_bets)
-  const FELDER = Object.keys(VORGABE), ZAHLEN = ['minw', 'mk', 'jv', 'mr', 'fkv', 'fkb', 'fkrv', 'fkrb', 'mrrv', 'mrrb', 'vf'];
+  const VORGABE = {...{st: 'kelly8', wa: 'sieg', chance: 'karte', minw: '0', mk: '0', jv: '0', ejr: '', mr: '3', rk: true, fkv: '1', fkb: '50', fkrv: '0', fkrb: '1', mrrv: '0', mrrb: '1', fkt: '11111', vf: '1.05', nv: '2', nb: '20', ra: '', ak: '', tk: false, tw: false}, ...((DATA && DATA.vorgabe) || {})};   // jüngster Eintrag aus wettregel.json (value_bets)
+  const FELDER = Object.keys(VORGABE), ZAHLEN = ['minw', 'mk', 'jv', 'mr', 'fkv', 'fkb', 'fkrv', 'fkrb', 'mrrv', 'mrrb', 'vf', 'nv', 'nb'];
   const EINSATZ = {agent: 'wie Wett-Agent', kelly8: '⅛ Kelly', kelly4: '¼ Kelly', kelly2: '½ Kelly', kelly1: '1/1 Kelly', level10: '10 € fest', level50: '50 € fest', level1p: '1 % der Bank'};
   // Claude-Tipps: eigene Einsatz-Variante und Wettart (im Browser gemerkt)
   const C_VORGABE = {c_st: 'level50', c_wa: 'sieg'};
@@ -975,7 +822,7 @@ if (typeof module !== 'undefined') module.exports = {fktKlasse, simulieren, clau
   }
   const HAKEN = ['rk', 'tk', 'tw'];
   const JE_RENNEN_TEXT = {kelly: 'Kelly', wert: 'Value', vf: 'Value-Faktor', mrang: 'Modell-Rang'};
-  const setzeFelder = w => { for (const k of FELDER) $(k)[HAKEN.includes(k) ? 'checked' : 'value'] = w[k]; };
+  const setzeFelder = w => { for (const k of FELDER) $(k)[HAKEN.includes(k) ? 'checked' : 'value'] = w[k]; mehrfachZeigen(); };
   const leseFelder = () => Object.fromEntries(FELDER.map(k => [k, HAKEN.includes(k) ? $(k).checked : $(k).value]));
   // Festkurs-Regler: ganz links (1) = ohne Untergrenze, ganz rechts (50) = ohne Obergrenze → 0 im Filter
   const FK_REGLER_MAX = 50;
@@ -995,6 +842,41 @@ if (typeof module !== 'undefined') module.exports = {fktKlasse, simulieren, clau
         feld.value = n.map(x => x ? '1' : '0').join(''); feld.dispatchEvent(new Event('input')); }; });
     }
   }
+  // Starter-Regler: ganz links (2) = ohne Untergrenze, ganz rechts (20) = ohne Obergrenze → 0 im Filter
+  const N_REGLER_MIN = 2, N_REGLER_MAX = 20;
+  const nVon = w => zahl(w.nv) > N_REGLER_MIN ? Math.floor(zahl(w.nv)) : 0;
+  const nBis = w => zahl(w.nb) > 0 && zahl(w.nb) < N_REGLER_MAX ? Math.floor(zahl(w.nb)) : 0;
+  // Rennart, Altersklasse: Mehrfachauswahl im versteckten Feld – '' = alle (ohne Filter), '!' = keine, sonst 'a|b'
+  const ALTERSKLASSEN = ['2yo', '3yo', '3yo+', '4yo+'];
+  const ALTER_TEXT = {'2yo': '2-Jährige', '3yo': '3-Jährige', '3yo+': '3-Jährige und ältere', '4yo+': '4-Jährige und ältere'};
+  const mfLesen = v => v === '' || v === undefined || v === null ? null : v === '!' ? [] : String(v).split('|');
+  function mfOptionen(feld) {                              // Werte aus allen Daten, häufigste zuerst (Alter fest sortiert)
+    const spalte = feld === 'ra' ? 'rennart' : 'alter_kl', anz = {};
+    for (const r of poolAlle) if (r[spalte] !== null && r[spalte] !== undefined) anz[r[spalte]] = (anz[r[spalte]] || 0) + 1;
+    const werte = feld === 'ak' ? [...ALTERSKLASSEN.filter(k => anz[k]), ...Object.keys(anz).filter(k => !ALTERSKLASSEN.includes(k)).sort()]
+      : Object.keys(anz).sort((a, b) => anz[b] - anz[a] || a.localeCompare(b));
+    return werte.map(k => [k, anz[k] || 0]);
+  }
+  const mfName = (feld, k) => feld === 'ak' ? `${k} (${ALTER_TEXT[k] || k})` : k;
+  const mfText = (feld, v) => { const s = mfLesen(v); return s === null ? null : `${feld === 'ra' ? 'Rennart' : 'Alter'} ${s.length ? s.join(', ') : 'keine'}`; };
+  function mehrfachZeigen() {
+    for (const el of document.querySelectorAll('details.mehrfach')) {
+      const feld = el.dataset.feld, opt = mfOptionen(feld), sel = mfLesen($(feld).value);
+      const an = k => sel === null || sel.includes(k);
+      $(feld + '_txt').textContent = sel === null ? 'alle' : sel.length ? sel.join(', ') : 'keine';
+      $(feld + '_liste').innerHTML = `<label class="alle"><input type="checkbox" data-alle="1"${sel === null ? ' checked' : ''}>alle</label>`
+        + opt.map(([k, n]) => `<label><input type="checkbox" data-k="${esc(k)}"${an(k) ? ' checked' : ''}>${esc(mfName(feld, k))}`
+          + `<span class="anz num">${n}</span></label>`).join('');
+      $(feld + '_liste').querySelectorAll('input').forEach(c => { c.onchange = () => {
+        let v;
+        if (c.dataset.alle) v = c.checked ? '' : '!';
+        else {
+          const neuSel = [...$(feld + '_liste').querySelectorAll('input[data-k]')].filter(x => x.checked).map(x => x.dataset.k);
+          v = neuSel.length === opt.length ? '' : neuSel.length ? neuSel.join('|') : '!';
+        }
+        $(feld).value = v; mehrfachZeigen(); $(feld).dispatchEvent(new Event('input')); }; });
+    }
+  }
   function strategie(w) {
     const gleich = FELDER.every(k => ZAHLEN.includes(k) ? zahl(w[k]) === zahl(VORGABE[k]) : w[k] === VORGABE[k]);
     const jv = Math.max(0, Math.floor(zahl(w.jv)));
@@ -1006,6 +888,8 @@ if (typeof module !== 'undefined') module.exports = {fktKlasse, simulieren, clau
       zahl(w.fkrv) > 0 || zahl(w.fkrb) < 1 ? `FK-Rang ${nf(zahl(w.fkrv), 1)}–${nf(Math.min(1, zahl(w.fkrb)), 1)}` : null,
       zahl(w.mrrv) > 0 || zahl(w.mrrb) < 1 ? `Modell-Rang rel. ${nf(zahl(w.mrrv), 1)}–${nf(Math.min(1, zahl(w.mrrb)), 1)}` : null,
       fktText(w.fkt), zahl(w.vf) > 0 ? `Value-Faktor ≥ ${nf(zahl(w.vf), 2)}` : null,
+      nVon(w) || nBis(w) ? `Starter ${nVon(w) || N_REGLER_MIN}–${nBis(w) || N_REGLER_MAX + '+'}` : null,
+      mfText('ra', w.ra), mfText('ak', w.ak),
       w.tk ? 'höchster Kelly je Rennen' : null, w.tw ? 'höchster Wert je Rennen' : null,
       w.chance === 'schatten' ? 'Schatten' : null]
       .filter(Boolean).join(' · ');
@@ -1296,7 +1180,8 @@ if (typeof module !== 'undefined') module.exports = {fktKlasse, simulieren, clau
                fk_min: fkVon(w), fk_max: fkBis(w),
                fk_rang_min: Math.min(1, Math.max(0, zahl(w.fkrv))), fk_rang_max: Math.min(1, Math.max(0, zahl(w.fkrb))),
                mr_rang_min: Math.min(1, Math.max(0, zahl(w.mrrv))), mr_rang_max: Math.min(1, Math.max(0, zahl(w.mrrb))),
-               fkt_klassen: fktLesen(w.fkt),
+               fkt_klassen: fktLesen(w.fkt), n_min: nVon(w), n_max: nBis(w),
+               rennarten: mfLesen(w.ra), altersklassen: mfLesen(w.ak),
                min_faktor: Math.max(0, zahl(w.vf)), top_kelly_rennen: !!w.tk, top_wert_rennen: !!w.tw, claude: cl};
     const START = 1000;
     const res = simulieren(pool, F, cl ? cSt : w.st, START, cl ? cWa : w.wa);
@@ -1332,164 +1217,6 @@ if (typeof module !== 'undefined') module.exports = {fktKlasse, simulieren, clau
     pickListe();
   }
 
-  // ---- Kombiwetten (eigener Filter; Vollkombi der qualifizierten Pferde, 1 € je Kombination)
-  const KW = DATA.kombi_wetten || {};
-  const KB_ARTEN = [['dreier', 'Dreier'], ['zwilling', 'Zwilling'], ['drilling', 'Drilling'], ['platzzwilling', 'Platzzw.'], ['2sur4', '2 aus 4']];
-  const KB_TEXT = {dreier: 'Dreier: die ersten drei in der richtigen Reihenfolge – alle Reihenfolgen der Pferde (3 Pferde = 6 Kombinationen).',
-    zwilling: 'Zwilling: die ersten zwei, Reihenfolge egal (3 Pferde = 3 Kombinationen).',
-    drilling: 'Drilling: die ersten drei, Reihenfolge egal (4 Pferde = 4 Kombinationen).',
-    platzzwilling: 'Platzzwilling: zwei unter den ersten drei (3 Pferde = 3 Kombinationen).',
-    '2sur4': '2 aus 4: zwei unter den ersten vier (3 Pferde = 3 Kombinationen).'};
-  const KB_VORGABE = {kb_chance: 'karte', kb_regel: 'voll', kb_mrrv: '0', kb_mrrb: '1', kb_mr: '2', kb_fkt: '11111', kb_neg: false, kb_steuer: true};
-  const KB_FELDER = Object.keys(KB_VORGABE), KB_HAKEN = ['kb_steuer', 'kb_neg'], KB_TEXTF = ['kb_chance', 'kb_regel'];
-  const KB_NAME = Object.fromEntries(KB_REGELN);
-  let kbArt = 'dreier';
-  try { const a = localStorage.getItem('vd-kb-art'); if (KOMBI_ARTEN[a]) kbArt = a; } catch (e) {}
-  const kbSetze = w => { for (const k of KB_FELDER) $(k)[KB_HAKEN.includes(k) ? 'checked' : 'value'] = w[k]; };
-  const kbLese = () => Object.fromEntries(KB_FELDER.map(k => [k, KB_HAKEN.includes(k) ? $(k).checked : $(k).value]));
-  function kbVergleich(f) {
-    const zeile = ([rg, name]) => {
-      const k = kombiSim(pool, KW, {...f, regel: rg}, 1000).kpi;
-      const an = f.regel === rg;
-      return `<button type="button" class="wz${an ? ' an' : ''}" data-rg="${rg}" aria-pressed="${an}">`
-        + `<span>${name} <span class="n">· ${k.rennen}</span></span><span>${k.treffer} / ${nf(k.erw_fk, 1)}</span>`
-        + `<span class="${klasse(k.gewinn)}">${sg(k.gewinn ?? 0, 0)} €</span>`
-        + `<span class="${klasse(k.roi)}">${ok(k.roi) ? sg(100 * k.roi, 0) + ' %' : '–'}</span></button>`;
-    };
-    $('kb_vergleich').innerHTML = '<div class="wz kopfz"><span>Regel · Rennen</span><span>Treffer / erw.</span><span>Gewinn</span><span>ROI</span></div>'
-      + KB_REGELN.map(zeile).join('');
-    for (const b of $('kb_vergleich').querySelectorAll('button.wz')) b.onclick = () => { $('kb_regel').value = b.dataset.rg; kbNeu(); };
-  }
-  function kbTrefferKarte(k, t) {
-    const v = _summe(t.filter(x => ok(x.p_fk)).map(x => x.p_fk * (1 - x.p_fk))), z = v > 0 && ok(k.erw_fk) ? (k.treffer - k.erw_fk) / Math.sqrt(v) : null;
-    const max = Math.max(k.treffer, k.erw_fk || 0, k.erw_modell, 1) * 1.3;
-    const p = !ok(z) ? pille('–') : z >= 2 ? pille('mehr als erwartet', 'stark') : z <= -2 ? pille('weniger als erwartet', 'warn') : pille('im Rahmen');
-    $('kb_k_treffer').innerHTML = `<div class="kopf"><h3>Treffer gegen Festkurs-Erwartung</h3>${p}</div>`
-      + (k.tickets ? `<div class="zahl"><span class="w num">${k.treffer}</span><span class="klein">Treffer · erwartet Festkurs `
-        + `<span class="num">${nf(k.erw_fk, 1)}</span> · Modell <span class="num">${nf(k.erw_modell, 1)}</span> · z <span class="num">${sg(z)}</span></span></div>`
-        + `<div class="skala"><div class="spur"></div><div class="balken" style="width:${(k.treffer / max * 100).toFixed(1)}%"></div>`
-        + (ok(k.erw_fk) ? `<div class="strich" style="left:${(k.erw_fk / max * 100).toFixed(1)}%"></div>` : '') + '</div>'
-        + '<div class="ticks"><span>Balken: Treffer</span><span>Strich: Festkurs-Erwartung</span></div>'
-        : '<p class="leer">Keine Kombiwette bei diesem Filter.</p>')
-      + '<p class="klein">Treffen die Kombinationen öfter, als der Festkurs erwartet? Dann weiß das Modell mehr als der Markt. '
-      + `Edge (Σ Modell ÷ Σ Festkurs) <span class="num">${nf(k.edge, 2)}</span>.</p>`;
-  }
-  function kbWochen(S) {
-    const zeile = (name, o) => `<div class="wz"><span>${name} <span class="n">· ${o.rennen}</span></span>`
-      + `<span>${o.treffer} / ${nf(o.erw_fk, 1)}</span><span class="${klasse(o.gewinn)}">${sg(o.gewinn, 0)} €</span>`
-      + `<span class="${klasse(o.roi)}">${ok(o.roi) ? sg(100 * o.roi, 0) + ' %' : '–'}</span></div>`;
-    $('kb_wochen').innerHTML = '<div class="wz kopfz"><span>Woche · Rennen</span><span>Treffer / erw.</span><span>Gewinn</span><span>ROI</span></div>'
-      + (S.wochen.length ? S.wochen.map(x => zeile('KW ' + x.kw, x)).join('') + zeile('Gesamt', S.kpi)
-        : '<p class="leer">keine Kombiwette bei diesem Filter</p>');
-  }
-  function kbKacheln(k) {
-    const z = (t, w, u, kl = '') => `<div class="kachel"><div class="t">${t}</div><div class="w num ${kl}">${w}</div><div class="u">${u}</div></div>`;
-    $('kb_kacheln').innerHTML = [
-      z('Bank', eur(k.bank), `Start ${eur(k.start_bank)}`),
-      z('Gewinn · ROI', `${sg(k.gewinn ?? 0, 0)} €`, k.tickets ? `ROI ${sg(100 * k.roi)} %` : 'ROI –', klasse(k.gewinn)),
-      z('Rennen / Tage', `${k.rennen} / ${k.tage}`, `${k.tickets} Kombinationen`),
-      z('Einsatz', eur(k.einsatz), `Steuer ${eur(k.steuer, 2)} · Auszahlung ${eur(k.auszahlung)}`),
-      z('Treffer', String(k.treffer), `in ${k.rennen_treffer} von ${k.rennen} Rennen`),
-      z('Treffer erwartet', `${nf(k.erw_modell, 1)} / ${nf(k.erw_fk, 1)}`, 'Modell / Festkurs'),
-      `<div class="kachel ganz"><div><div class="t">Edge</div><div class="u">Σ Chance Modell ${nf(k.erw_modell, 1)} ÷ `
-        + `Σ Chance Festkurs ${nf(k.erw_fk, 1)}</div></div><div class="num" style="font-size:22px;font-weight:500">${nf(k.edge, 2)}</div></div>`,
-    ].join('');
-  }
-  function kbTrefferChart(t) {
-    const box = $('kb_c_treffer'), n = t.length;
-    if (!n) { box.innerHTML = '<p class="leer">Keine Kombiwette bei diesem Filter.</p>'; $('kb_i_treffer').textContent = ''; return; }
-    const e = [0], fk = [0], m = [0];
-    t.forEach((r, i) => { e.push(e[i] + (r.treffer ? 1 : 0)); fk.push(fk[i] + (r.p_fk || 0)); m.push(m[i] + (r.p_modell || 0)); });
-    let top = Math.max(2, Math.ceil(Math.max(e[n], fk[n], m[n]) * 1.1));
-    top += top % 2;
-    const X0 = 30, X1 = 296, sx = i => X0 + i / n * (X1 - X0), sy = v => Y1 - v / top * YH;
-    let echt = `M${r1(sx(0))} ${r1(sy(0))}`;
-    for (let i = 1; i <= n; i++) if (e[i] !== e[i - 1] || i === n) echt += ` L${r1(sx(i))} ${r1(sy(e[i - 1]))} L${r1(sx(i))} ${r1(sy(e[i]))}`;
-    const enden = [[e[n], String(e[n]), 'var(--accent)'], [m[n], nf(m[n], 1), 'var(--model)'], [fk[n], nf(fk[n], 1), 'var(--orange)']]
-      .map(([v, tt, c]) => ({y: sy(v) + 4, t: tt, c})).sort((a, c) => a.y - c.y);
-    for (let i = 1; i < 3; i++) enden[i].y = Math.max(enden[i].y, enden[i - 1].y + 11);
-    const dn = n > 400 ? Math.ceil(n / 400) : 1, idx = [...Array(n + 1).keys()].filter(i => i % dn === 0 || i === n);
-    box.innerHTML = `<svg viewBox="0 0 ${VB} 160" role="img" aria-label="Treffer kumuliert über ${n} Kombinationen: ${e[n]} echt">`
-      + linie(Y0) + linie(Y0 + YH / 2) + linie(Y1, 'var(--zero)')
-      + `<path d="${pfad(idx.map(i => [sx(i), sy(fk[i])]))}" style="fill:none;stroke:var(--orange);stroke-width:1.5;stroke-dasharray:5 4"/>`
-      + `<path d="${pfad(idx.map(i => [sx(i), sy(m[i])]))}" style="fill:none;stroke:var(--model);stroke-width:1.5;stroke-dasharray:2 3"/>`
-      + `<path d="${echt}" style="fill:none;stroke:var(--accent);stroke-width:2;stroke-linejoin:round"/>`
-      + text(24, Y0 + 4, String(top)) + text(24, Y0 + YH / 2 + 4, String(top / 2)) + text(24, Y1 + 4, '0')
-      + enden.map(x => text(300, x.y, x.t, 'start', x.c)).join('') + cursor + '</svg><div class="xachse num"></div>';
-    achse(box.querySelector('.xachse'), [...new Set([1, Math.ceil(n / 2), n])].map(i => [sx(i), i === n ? 1 : 0.5, i === n ? `${n} Kombis` : String(i)]));
-    zeiger(box, n + 1, sx, i => i ? `nach ${i} Kombinationen (${fdk(t[i - 1].date)} ${t[i - 1].kombi}): ${e[i]} Treffer · `
-      + `erwartet Festkurs ${nf(fk[i], 1)} · Modell ${nf(m[i], 1)}` : 'Start', $('kb_i_treffer'), 'Antippen zeigt die Werte.');
-  }
-  function kbBankChart(d, start) {
-    const box = $('kb_c_bank');
-    const P = [[start, 'Start', `Start: Bank ${eur(start, 2)}`],
-      ...d.map(x => [x.bank, fdk(x.date), `${fd(x.date)}: Bank ${eur(x.bank, 2)} · Tag ${sg(x.gewinn, 2)} € · ${x.rennen} Rennen, ${x.tickets} Kombis`])];
-    if (P.length < 2) { box.innerHTML = '<p class="leer">Keine Kombiwette bei diesem Filter.</p>'; $('kb_i_bank').textContent = ''; return; }
-    const v = P.map(p => p[0]), lo = Math.min(...v), hi = Math.max(...v), pad = Math.max(10, (hi - lo) * 0.12);
-    const yMin = lo - pad, yMax = hi + pad, L = P.length - 1, X0 = 40, X1 = 322;
-    const bx = i => X0 + i / L * (X1 - X0), by = w => Y0 + (yMax - w) / (yMax - yMin) * YH;
-    const pts = v.map((w, i) => [bx(i), by(w)]), yS = by(start), ticks = [[start, yS]];
-    for (const w of [hi, lo]) if (ticks.every(([, y]) => Math.abs(by(w) - y) > 14)) ticks.push([w, by(w)]);
-    box.innerHTML = `<svg viewBox="0 0 ${VB} 160" role="img" aria-label="Bank Kombiwetten von ${nf(start, 0)} auf ${nf(v[L], 0)} Euro">`
-      + linie(Y1) + linie(yS, 'var(--zero)', '4 4')
-      + `<path d="${pfad(pts)} L${X1} ${Y1} L${X0} ${Y1} Z" style="fill:var(--accent);opacity:.08"/>`
-      + `<path d="${pfad(pts)}" style="fill:none;stroke:var(--accent);stroke-width:2;stroke-linejoin:round;stroke-linecap:round"/>`
-      + (P.length <= 40 ? pts.map(([x, y]) => `<circle cx="${r1(x)}" cy="${r1(y)}" r="3" style="fill:var(--accent)"/>`).join('') : '')
-      + ticks.map(([w, y]) => text(34, y + 3.5, nf(w, 0))).join('') + cursor + '</svg><div class="xachse num"></div>';
-    achse(box.querySelector('.xachse'), wenige(P.length).map(i => [bx(i), i / L, P[i][1]]));
-    zeiger(box, P.length, bx, i => P[i][2], $('kb_i_bank'), 'Antippen zeigt die Werte.');
-  }
-  let kbLetzte = [];
-  function kbListe() {
-    $('kb_liste').innerHTML = kbLetzte.length ? kbLetzte.slice().reverse().map(r => `<div class="pick"><div style="min-width:0">`
-      + `<div class="n">${fdk(r.date)} · ${esc(r.race)}${r.course ? ' ' + esc(r.course) : ''}</div>`
-      + `<div class="u">${esc(r.pferde)} · ${r.tickets} Kombis</div>`
-      + `<div class="u">Einlauf ${esc(r.einlauf)}${r.treffer ? ' · ✔ ' + esc(r.gewinner) : ''}</div></div>`
-      + `<div class="r"><div class="num ${klasse(r.profit)}">${sg(r.profit, 2)} €</div>`
-      + `<div class="u">${r.treffer ? 'Auszahlung ' + eur(r.auszahlung, 2) : 'kein Treffer'}</div></div></div>`).join('')
-      : '<p class="leer">Keine Kombiwette bei diesem Filter.</p>';
-  }
-  function kbKnopf() {
-    const zu = $('kb_rennen').hidden;
-    $('kb_rennen_knopf').textContent = zu ? `Alle ${kbLetzte.length} Kombi-Rennen ansehen` : 'Kombi-Rennen ausblenden';
-    $('kb_rennen_knopf').setAttribute('aria-expanded', String(!zu));
-  }
-  function kbNeu() {
-    fktZeigen();
-    if (!KW.rennen || !Object.keys(KW.rennen).length) { $('kb_bereich').style.display = 'none'; return; }
-    const w = kbLese(), gleich = KB_FELDER.every(k => KB_HAKEN.includes(k) || KB_TEXTF.includes(k) ? w[k] === KB_VORGABE[k] : zahl(w[k]) === zahl(KB_VORGABE[k]));
-    segment($('kb_art'), KB_ARTEN, kbArt, a => { kbArt = a; try { localStorage.setItem('vd-kb-art', a); } catch (e) {} kbNeu(); });
-    $('kb_art_text').textContent = KB_TEXT[kbArt];
-    const f = {art: kbArt, chance: w.kb_chance, regel: w.kb_regel, steuer: w.kb_steuer, neg: w.kb_neg,
-               mr_min: Math.min(1, Math.max(0, zahl(w.kb_mrrv))), mr_max: Math.min(1, Math.max(0, zahl(w.kb_mrrb))),
-               mr_bis: Math.max(0, Math.floor(zahl(w.kb_mr))), fkt: fktLesen(w.kb_fkt)};
-    $('kb_strat_titel').textContent = gleich ? 'Qualifikation' : 'Eigene Qualifikation';
-    $('kb_strat_text').textContent = [KB_NAME[f.regel], f.regel === 'gold' ? 'Value-Faktor ≥ 1,10' : 'Value-Faktor ≥ 1,05',
-      f.mr_min > 0 || f.mr_max < 1 ? `Modell-Rang rel. ${nf(f.mr_min, 1)}–${nf(f.mr_max, 1)}` : null,
-      f.mr_bis ? `höchstens ${f.mr_bis} nach Modell-Rang` : null, fktText(w.kb_fkt),
-      f.neg ? 'auch Value < 0' : 'Value ≥ 0', f.chance === 'schatten' ? 'Schatten' : null,
-      f.steuer ? '5 % Steuer' : 'ohne Steuer', '1 € je Kombination'].filter(Boolean).join(' · ');
-    const S = kombiSim(pool, KW, f, 1000);
-    kbVergleich(f);
-    kbTrefferKarte(S.kpi, S.tickets);
-    $('kb_hinweis').textContent = S.kpi.hinweis || '';
-    kbWochen(S);
-    kbKacheln(S.kpi);
-    kbTrefferChart(S.tickets);
-    kbBankChart(S.days, 1000);
-    kbLetzte = S.races;
-    kbKnopf();
-    kbListe();
-  }
-  kbSetze(KB_VORGABE);
-  for (const id of KB_FELDER) $(id).addEventListener('input', kbNeu);
-  const kbBlatt = offen => { $('kb_blatt').hidden = !offen; $('kb_strat_knopf').setAttribute('aria-expanded', String(offen)); };
-  $('kb_strat_knopf').onclick = () => kbBlatt($('kb_blatt').hidden);
-  $('kb_fertig').onclick = () => kbBlatt(false);
-  $('kb_zurueck').onclick = () => { kbSetze(KB_VORGABE); reglerZeigen(); kbNeu(); };
-  $('kb_rennen_knopf').onclick = () => { $('kb_rennen').hidden = !$('kb_rennen').hidden; kbKnopf(); };
-  kbNeu();
-
   setzeFelder(VORGABE);
   // Doppel-Schieberegler (von/bis auf einer Spur): Griffe schieben sich gegenseitig, Füllung und Text nachführen
   const REGLER = [...document.querySelectorAll('.regler')].map(el => [el, $(el.dataset.von), $(el.dataset.bis)]);
@@ -1502,17 +1229,17 @@ if (typeof module !== 'undefined') module.exports = {fktKlasse, simulieren, clau
       const offen = el.dataset.offen;                                // Enden = ohne Grenze (Festkurs)
       $(v.id + '_txt').textContent = offen
         ? `${a <= lo ? 'ohne' : nf(a, 1)} – ${z >= hi ? '∞' : nf(z, 1)}`
-        : `${nf(a, 1)} – ${nf(z, 1)}`;
+        : el.dataset.plus ? `${a} – ${z >= hi ? hi + '+' : z}`              // ganze Zahlen, rechtes Ende offen (Starter)
+          : `${nf(a, 1)} – ${nf(z, 1)}`;
     }
   }
   for (const [, v, b] of REGLER) {
-    const nach = v.closest('#kb_blatt') ? () => kbNeu() : () => {};   // Kombi-Felder rechnen vor dem Angleichen
-    v.addEventListener('input', () => { if (+v.value > +b.value) { b.value = v.value; nach(); } reglerZeigen(); });
-    b.addEventListener('input', () => { if (+b.value < +v.value) { v.value = b.value; nach(); } reglerZeigen(); });
+    v.addEventListener('input', () => { if (+v.value > +b.value) b.value = v.value; reglerZeigen(); });
+    b.addEventListener('input', () => { if (+b.value < +v.value) v.value = b.value; reglerZeigen(); });
   }
   for (const id of FELDER) $(id).addEventListener('input', neu);
   reglerZeigen();
-  const datumNeu = () => { datumAnwenden(); neu(); kbNeu(); };
+  const datumNeu = () => { datumAnwenden(); neu(); };
   for (const id of ['d_von', 'd_bis']) $(id).addEventListener('change', datumNeu);
   $('d_alle').onclick = () => { $('d_von').value = ''; $('d_bis').value = ''; datumNeu(); };
   datumAnwenden();
