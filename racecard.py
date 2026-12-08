@@ -342,6 +342,80 @@ def boden_manuell_anwenden(races: pd.DataFrame, manuell: dict[str, str],
     return r
 
 
+MERKZETTEL_DATEI = Path(__file__).with_name("merkzettel.json")   # im Repo, auf GitHub editierbar
+
+
+def pferd_norm(name) -> str:
+    """Pferdename zum Vergleichen: ohne Akzente, groß, Sonderzeichen als Leerzeichen ('Zachari' = 'ZACHARI')."""
+    s = unicodedata.normalize("NFKD", str(name or "")).encode("ascii", "ignore").decode()
+    return re.sub(r"\s+", " ", re.sub(r"[^A-Z0-9 ]", " ", s.upper())).strip()
+
+
+def _merk_datum(wert, feld: str, pferd: str) -> date | None:
+    w = str(wert or "").strip()
+    if not w:
+        return None
+    try:
+        return pd.to_datetime(w, dayfirst=not w[:4].isdigit()).date()
+    except (ValueError, TypeError):
+        print(f"Merkzettel: {pferd}: {feld} {w!r} unverständlich – ignoriert.")
+        return None
+
+
+def merkzettel_laden(datei: Path | None = None, tag: date | None = None) -> list[dict]:
+    """Einträge aus merkzettel.json, die für die Karte von `tag` gelten: gemerkt vor `tag` (der Lauf, nach dem das
+    Pferd gemerkt wurde, zählt nicht) und `bis` leer oder nicht überschritten. Je Eintrag pferd_n (pferd_norm),
+    vater_n (leer = jeder Vater), notiz, gemerkt. Fehlt die Datei oder ist sie kaputt: []."""
+    f = Path(datei) if datei else MERKZETTEL_DATEI
+    if not f.exists():
+        return []
+    try:
+        d = json.loads(f.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        print(f"Merkzettel: {f.name} nicht lesbar ({e}) – nicht verwendet.")
+        return []
+    out = []
+    for e in d.get("pferde") or []:
+        if not isinstance(e, dict) or not pferd_norm(e.get("pferd")):
+            continue
+        name = str(e["pferd"]).strip()
+        gemerkt, bis = _merk_datum(e.get("gemerkt"), "gemerkt", name), _merk_datum(e.get("bis"), "bis", name)
+        if tag is not None and ((gemerkt and gemerkt >= tag) or (bis and bis < tag)):
+            continue
+        out.append({"pferd": name, "pferd_n": pferd_norm(name), "vater_n": pferd_norm(e.get("vater")),
+                    "notiz": str(e.get("notiz") or "").strip(),
+                    "gemerkt": gemerkt.isoformat() if gemerkt else None})
+    return out
+
+
+def merkzettel_anwenden(daten: dict, eintraege: list[dict]) -> list[dict]:
+    """Starter der Karte mit Eintrag im Merkzettel markieren: x["merk"] = {notiz, gemerkt} (alte Markierungen werden
+    vorher entfernt, so passt ein zweiter Lauf zum aktuellen Merkzettel). daten["merkzettel"] = Liste der Treffer
+    (Rennen, Startnummer, Pferd, Notiz, nr = Nichtstarter), nach Startzeit. Rückgabe: diese Liste."""
+    treffer = []
+    for rid, r in (daten.get("races") or {}).items():
+        for x in r.get("runners") or []:
+            x.pop("merk", None)
+            n, v = pferd_norm(x.get("horse")), pferd_norm(x.get("sire"))
+            e = next((e for e in eintraege if e["pferd_n"] == n and (not e["vater_n"] or e["vater_n"] == v)), None)
+            if e is None:
+                continue
+            x["merk"] = {"notiz": e["notiz"], "gemerkt": e["gemerkt"]}
+            treffer.append({"race_id": rid, "reunion": r.get("reunion"), "race_no": r.get("race_no"),
+                            "time": r.get("time"), "course": r.get("course"), "no": x.get("no"),
+                            "horse": x.get("horse"), "notiz": e["notiz"], "gemerkt": e["gemerkt"],
+                            "nr": bool(x.get("nr"))})
+    treffer.sort(key=lambda t: (str(t["time"] or ""), t["reunion"] or 0, t["race_no"] or 0))
+    daten["merkzettel"] = treffer
+    if treffer:
+        print("Merkzettel – heute am Start: " + "; ".join(
+            f"{t['horse']} ({t['course']} R{t['reunion']}C{t['race_no']} {t['time']}, Nr. {t['no']}"
+            + (", Nichtstarter" if t["nr"] else "") + ")" for t in treffer))
+    elif eintraege:
+        print(f"Merkzettel: {len(eintraege)} Pferd(e) vorgemerkt, heute keins am Start.")
+    return treffer
+
+
 def going_anzeige(k: str | None) -> str | None:
     """'VERY SLOW' -> 'Very slow'"""
     if not k:
@@ -3082,6 +3156,7 @@ def run(base: Path, tag=None, out: Path | None = None, *, nur_flach: bool = True
         elif wettstar.anhaengen(daten, None if festkurse is True else festkurse, tag=tag,
                                 rennen=offen if uebernommen else None):
             wettstar.stand_merken(daten, datetime.now(pmu.PARIS).strftime("%H:%M"))
+    merkzettel_anwenden(daten, merkzettel_laden(tag=tag))
     tipps_setzen(daten)
     if pmod and pmod.get("wert"):                         # Vorwärts-Test: Value-Faktoren der Karte protokollieren
         try:
@@ -3338,6 +3413,7 @@ def festkurse_aktualisieren(base: Path, tag=None, out: Path | None = None, *, fe
                 st.pop(races[k].get("course"), None)
             if _kurse(daten) != kurse_vorher:                # Stand nur bei neuen Kursen: sonst bliebe die Karte
                 wettstar.stand_merken(daten, jetzt)          # gleich und muss nicht neu geschrieben werden
+    merkzettel_anwenden(daten, merkzettel_laden(tag=tag))   # Merkzettel immer aktuell, auch nachträglich ergänzt
     tipps_setzen(daten)
     if any((x.get("power") or {}).get("wert") is not None for r in daten["races"].values() for x in r["runners"]):
         try:

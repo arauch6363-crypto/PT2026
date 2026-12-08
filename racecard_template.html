@@ -95,6 +95,17 @@ input{color:inherit}
     </sc-for>
   </div>
   <div style="display:grid;gap:8px;margin-top:14px">
+    <sc-if value="{{ merk.has }}" hint-placeholder-val="{{ false }}">
+    <div style="background:#F3E9CF;border:1px solid #D9A43A;border-radius:10px;padding:8px 12px">
+      <div style="font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#161512;margin-bottom:4px">★ Merkzettel heute</div>
+      <sc-for list="{{ merk.rows }}" as="mk" hint-placeholder-count="1">
+        <button onClick="{{ mk.pick }}" title="{{ mk.notiz }}" style="width:100%;border:0;background:{{ mk.bg }};color:#161512;display:block;padding:6px;cursor:pointer;text-align:left;border-radius:6px;opacity:{{ mk.op }}">
+          <span style="font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block"><span style="font-family:'Spline Sans Mono',monospace;font-size:11px;color:#57534B;margin-right:6px">R{{ mk.r }}C{{ mk.c }} {{ mk.time }}</span><b style="margin-right:4px">{{ mk.no }}</b><span style="font-weight:700;font-stretch:80%;text-transform:uppercase;text-decoration:{{ mk.strike }}">{{ mk.horse }}</span> <span style="font-size:11px;color:#57534B">{{ mk.course }}</span></span>
+          <span style="display:block;font-size:11.5px;color:#57534B;line-height:1.3;margin-top:1px">{{ mk.notiz }}</span>
+        </button>
+      </sc-for>
+    </div>
+    </sc-if>
     <div style="background:var(--tip-bg);color:var(--tip-fg);border-radius:10px;overflow:hidden">
       <button onClick="{{ toggleTips }}" style="width:100%;border:0;background:none;color:inherit;display:flex;align-items:center;gap:10px;padding:10px 12px;min-height:48px;cursor:pointer;text-align:left">
         <span style="font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#D9A43A;width:68px;flex:none">Tipps R{{ race.reunion }}</span>
@@ -266,6 +277,7 @@ input{color:inherit}
               <sc-if value="{{ r.isTip }}" hint-placeholder-val="{{ false }}"><span title="{{ r.tipTip }}" style="font-size:9.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;background:var(--tip-bg);color:var(--tip-gold);border-radius:3px;padding:2px 5px">Tipp {{ r.tipRang }} · {{ r.tipEinsatz }}</span></sc-if>
               <sc-if value="{{ r.cIs }}" hint-placeholder-val="{{ false }}"><span title="{{ r.cTip }}" style="font-size:9.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;background:{{ r.cBg }};color:{{ r.cFg }};border-radius:3px;padding:2px 5px;white-space:nowrap">{{ r.cTxt }}</span></sc-if>
             </div>
+            <sc-if value="{{ r.hasMerk }}" hint-placeholder-val="{{ false }}"><div style="font-size:11.5px;line-height:1.35;margin-top:4px;padding:4px 7px;border-left:3px solid #D9A43A;background:#F3E9CF;border-radius:0 4px 4px 0;color:#161512"><b style="font-size:9.5px;letter-spacing:.07em;text-transform:uppercase;margin-right:5px">★ Merkzettel</b>{{ r.merkTxt }}</div></sc-if>
             <div title="{{ r.karTip }}" style="font-family:'Spline Sans Mono',monospace;font-size:11px;color:#57534B;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ r.karTxt }} · <span style="color:{{ r.valFg }}">{{ r.valTxt }}</span> · <span style="color:{{ r.pauseFg }}">{{ r.pauseTxt }}</span></div>
             <div style="font-size:12px;color:#57534B;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">J {{ r.jName }}<span title="{{ r.jTrTip }}" style="color:{{ r.jTrFg }};font-size:10px;margin-left:2px">{{ r.jTr }}</span> · T {{ r.tName }}<span title="{{ r.tTrTip }}" style="color:{{ r.tTrFg }};font-size:10px;margin-left:2px">{{ r.tTr }}</span></div>
             <div style="font-family:'Spline Sans Mono',monospace;font-size:11px;color:#8C877C;margin-top:2px;display:flex;flex-wrap:wrap;align-items:center;gap:0 4px"><span>{{ r.meta }}</span></div>
@@ -1278,7 +1290,7 @@ class Component extends DCLogic {
       ticks: tickVals.map(v => ({ pos: pos(v), label: v })), tickPos: tickVals.map(pos), kpiOpen: false, closeKpi: () => this.setState({ kpi: null }),
       aemOpen: false, closeAem: () => this.setState({ aem: null }), pvOpen: false, closePv: () => this.setState({ pv: null }),
     };
-    if (!idx) return { ...base, dateLabel: s.leer ? 'Race Card' : '', tips: { chips: [], rows: [] }, ct: { has: false, chips: [], rows: [] }, loading: true, ready: false, meetings: [], raceChips: [], runners: [], sorts: [], tabs: [] };
+    if (!idx) return { ...base, dateLabel: s.leer ? 'Race Card' : '', tips: { chips: [], rows: [] }, merk: { has: false, rows: [] }, ct: { has: false, chips: [], rows: [] }, loading: true, ready: false, meetings: [], raceChips: [], runners: [], sorts: [], tabs: [] };
     const race = idx.races[s.raceId], rd = s.races[s.raceId], prm = idx.params;
 
     const meetings = idx.meetings.map(m => { const on = m.reunion === s.meeting;
@@ -1337,7 +1349,11 @@ class Component extends DCLogic {
     };
     const WD = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'], MO = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
     const dd0 = new Date(idx.date + 'T12:00:00');
-    const common = { ...base, loading: false, ready: true, tips, tipsOpen: s.tipsOpen, tipsRot: s.tipsOpen ? 90 : 0,
+    const merkL = idx.merkzettel || [];
+    const merk = { has: merkL.length > 0, rows: merkL.map(t => ({ r: t.reunion, c: t.race_no, time: t.time || '', no: t.no, horse: t.horse,
+      course: t.course ? tc(t.course) + (t.nr ? ' · Nichtstarter' : '') : '', notiz: t.notiz || '', strike: t.nr ? 'line-through' : 'none', op: t.nr ? .6 : 1,
+      bg: t.race_id === s.raceId ? 'rgba(217,164,58,.35)' : 'transparent', pick: () => { if (idx.races[t.race_id]) { this.setState({ meeting: t.reunion }); this.pickRace(t.race_id); } } })) };
+    const common = { ...base, loading: false, ready: true, merk, tips, tipsOpen: s.tipsOpen, tipsRot: s.tipsOpen ? 90 : 0,
       ct, ctOpen: s.ctOpen, ctRot: s.ctOpen ? 90 : 0, toggleCt: () => this.setState(x => ({ ctOpen: !x.ctOpen })),
       toggleTips: () => this.setState(x => ({ tipsOpen: !x.tipsOpen })),
       bankStr: String(bank), onBank: e => { const v = Math.round(parseFloat(String(e.target.value).replace(/\./g, '').replace(',', '.'))); if (v > 0) { store.set('rc-bank-' + idx.date, String(v)); store.set('rc-bank', String(v)); this.setState({ bank: v }); } },
@@ -1415,12 +1431,13 @@ class Component extends DCLogic {
         while ((m7 = re7.exec(fs7)) && formTop.length < 7) { const c = m7[1];
           formTop.push(c === '1' ? { c, bg: C.green, fg: C.onGreen, bd: C.green } : (c === '2' || c === '3') ? { c, bg: C.mid, fg: C.ink, bd: C.mid } : { c, bg: 'transparent', fg: C.ink2, bd: C.line }); }
         const kzTop = (x.badges || []).filter(b => !(x.cgd && ['C', 'D', 'CD'].includes(b))).map(b => ({ t: b, ff: 'Archivo,sans-serif', fg: b === 'BF' ? C.bad : C.ink, bg: b === 'BF' ? C.badBg : C.soft, pad: '3px', tip: BADGE[b] }));
+        if (x.merk) kzTop.unshift({ t: '★ Merk', ff: 'Archivo,sans-serif', fg: C.ink, bg: C.gold, pad: '3px', tip: 'Merkzettel' + (x.merk.gemerkt ? ' (gemerkt ' + x.merk.gemerkt + ')' : '') + ': ' + (x.merk.notiz || '') });
         if (x.cgd) kzTop.push({ t: x.cgd, ff: "'Spline Sans Mono',monospace", fg: C.ink, bg: 'transparent', pad: '0', tip: 'Bilanz vor heute je Buchstabe: C = Kurs, G = Bodengruppe, D = Distanzgruppe · groß = schon gewonnen, klein = platziert, · = gelaufen ohne Platz, ◦ = noch nie gelaufen' });
         const D = x.draw_stat, bd = D && x.draw != null && D.dev != null;
         return { karTxt: 'K ' + (KA.runs ? KA.runs + '/' + KA.wins + '/' + KA.places : '–'), valTxt: 'V ' + (va != null ? kurz(va) : '–'),
           valFg: rkTone(x.rating_rank, x.rating_n), pauseTxt: 'P ' + (x.days ?? '–'), pauseFg: x.days > 60 ? C.bad : C.ink,
           karTip: 'K = Karriere Starts/Siege/Plätze · V = Valeur aufs heutige Gewicht bereinigt' + (x.rating != null ? ' (roh ' + kurz(x.rating) + ')' : '') + ', Farbe nach Rang im Feld · P = Tage seit dem letzten Lauf (rot ab 60)',
-          formTop, kzTop, hasBoxDev: !!bd, boxDevTxt: bd ? sgn(D.dev, 2) + (D.sig ? '✱' : '') : '',
+          formTop, kzTop, hasMerk: !!x.merk, merkTxt: x.merk ? (x.merk.notiz || 'Auf dem Merkzettel') + (x.merk.gemerkt ? ' · gemerkt ' + x.merk.gemerkt : '') : '', hasBoxDev: !!bd, boxDevTxt: bd ? sgn(D.dev, 2) + (D.sig ? '✱' : '') : '',
           boxDevFg: bd && D.sig ? (D.dev > 0 ? C.good : C.bad) : C.ink3, boxDevBg: bd && D.sig ? (D.dev > 0 ? C.goodBg : C.badBg) : 'transparent', boxDevPad: bd && D.sig ? '3px' : '0',
           boxDevTip: bd ? 'Box ' + x.draw + ': Ø-Wert ' + fx(D.mean, 2) + ', Abweichung ' + sgn(D.dev, 2) + ' (z ' + sgn(D.z, 1) + ') aus ' + D.n + ' Läufen' + (D.sig ? ' – signifikant' : '') : '' }; })(),
       meta: kurz(x.weight) + ' kg · Box ' + (x.draw ?? '–'), draw: x.draw ?? '–', days: x.days ?? '–', daysFg: x.days > 60 ? C.bad : C.ink,

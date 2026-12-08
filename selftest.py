@@ -3267,6 +3267,30 @@ def racecard_pruefen() -> None:
            and all(rc.rtr_arr.boden_gruppe(v) for v in bd["bahnen"].values()),
            "boden_manuell.json: Liste der möglichen Angaben = GOING_MAP (Gras), alle Bahnen gültig")
 
+    # Merkzettel (merkzettel.json): Pferd am Namen (und Vater) erkennen, erst nach dem Merk-Datum, bis-Datum beachten
+    with _tf.TemporaryDirectory() as td:
+        f = Path(td) / "m.json"
+        f.write_text(_json.dumps({"pferde": [
+            {"pferd": "Zachari", "vater": "Anodin", "notiz": "unglücklich", "gemerkt": "2026-12-08"},
+            {"pferd": "ÉTÉ-INDIEN", "notiz": "", "gemerkt": "2026-12-01", "bis": "2026-12-05"},
+            {"pferd": "Zukunft", "gemerkt": "2026-12-10"}, {"pferd": ""}]}), encoding="utf-8")
+        e8, e9 = rc.merkzettel_laden(f, _date(2026, 12, 8)), rc.merkzettel_laden(f, _date(2026, 12, 9))
+        pruefe([e["pferd"] for e in e8] == [] and [e["pferd"] for e in e9] == ["Zachari"]
+               and [e["pferd_n"] for e in rc.merkzettel_laden(f, _date(2026, 12, 3))] == ["ETE INDIEN"],
+               "Merkzettel: gilt erst nach dem Merk-Datum und bis zum bis-Datum, leere Namen übergangen")
+        f.write_text("{kaputt", encoding="utf-8")
+        pruefe(rc.merkzettel_laden(f, _date(2026, 12, 9)) == [], "Merkzettel: kaputte Datei -> nicht verwendet")
+    dm = {"races": {"20261209R1C2": {"reunion": 1, "race_no": 2, "time": "14:05", "course": "DEAUVILLE", "runners": [
+        {"no": 3, "horse": "ZACHARI", "sire": "ANODIN"}, {"no": 4, "horse": "ZACHARI", "sire": "FRANKEL"},
+        {"no": 5, "horse": "ANDERER", "merk": {"notiz": "alt"}}]}}}
+    tm = rc.merkzettel_anwenden(dm, e9)
+    xs = dm["races"]["20261209R1C2"]["runners"]
+    pruefe(len(tm) == 1 and tm[0]["no"] == 3 and dm["merkzettel"] == tm and xs[0]["merk"]["notiz"] == "unglücklich"
+           and "merk" not in xs[1] and "merk" not in xs[2],
+           "Merkzettel: Starter markiert (Vater trennt Namensvettern), alte Markierung entfernt")
+    mz = _json.loads(rc.MERKZETTEL_DATEI.read_text(encoding="utf-8"))
+    pruefe(all(rc.pferd_norm(e.get("pferd")) for e in mz["pferde"]), "merkzettel.json lesbar, jeder Eintrag mit Pferd")
+
     seite = rc.html(d)
     pruefe(seite.startswith("<!doctype html>") and "/*__DATA__*/null" not in seite, "HTML mit eingesetzten Daten")
 

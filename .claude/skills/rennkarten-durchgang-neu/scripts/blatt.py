@@ -191,8 +191,16 @@ def drittel(rang: int, n: int) -> str:
     return "vorderes Drittel" if a < 1 / 3 else "mittleres Drittel" if a < 2 / 3 else "hinteres Drittel"
 
 
+def merkzettel(d: dict) -> None:
+    """Pferde vom Merkzettel des Nutzers (merkzettel.json im Repo), die heute laufen – egal ob Kandidat."""
+    for t in d.get("merkzettel") or []:
+        print(f"★ MERKZETTEL: {t.get('time')} {str(t.get('race_id'))[-4:]} {t.get('course')} · {t.get('no')} {t.get('horse')}"
+              + (" (Nichtstarter)" if t.get("nr") else "") + f" – {t.get('notiz') or 'vorgemerkt'}")
+
+
 def uebersicht(d: dict) -> None:
     print(f"Karte {d.get('date')} · erzeugt {d.get('generated')} · Festkurse {d.get('festkurse_bahnen') or d.get('festkurse_stand')}")
+    merkzettel(d)
     for r in rennen_liste(d):
         k = [z for z in kennzahlen(r) if ist_kandidat(z)]
         if not k:
@@ -660,6 +668,8 @@ def blatt(z: dict, r: dict, top_kg: float, titel: str = "") -> None:
     val = "–" if z["value"] is None else f"{z['value'] * 100:+.0f} %"
     print(f"\n### {titel}{x['no']} {x['horse']} – FK {zahl(z['fk'])} · Modell {pct(z['p'], 1)} · Modell-Rang {z['rang']}/{z['n']} ({drittel(z['rang'], z['n'])}) · "
           f"Value {val}" + (f" · {toto(x)}" if toto(x) else ""))
+    if x.get("merk"):
+        print(f"- ★ Merkzettel des Nutzers (gemerkt {x['merk'].get('gemerkt') or '–'}): {x['merk'].get('notiz') or 'vorgemerkt'}")
     print("- Auslöser: " + (" · ".join(ausloeser(z, r)) or "keine"))
     print(f"- Pferd: {x.get('age')}j {x.get('sex')}, {starts_im_feld(x, r)}, {x.get('wins')} S, {x.get('places')} P · "
           f"{x.get('weight')} kg (Höchstgewicht {top_kg}) · Marke {zahl(x.get('rating'))} · Box {x.get('draw')} · Laufstil {x.get('style_label')} · "
