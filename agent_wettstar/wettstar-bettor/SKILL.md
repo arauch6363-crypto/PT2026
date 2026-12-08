@@ -27,7 +27,10 @@ Gilt nur im Auftrag laut Agent-Systemprompt (dessen Sicherheitsregeln haben Vorr
 Das Skript wettet in der Reihenfolge von bets.json, solange das Guthaben Einsatz + 5 % Steuer deckt. Ab dem ersten
 nicht gedeckten Tipp wettet es nichts mehr (auch keine späteren kleineren Einsätze) und endet mit Exit-Code 2.
 Gerechnet wird mit dem kleineren Wert aus eigener Abbuchung und Anzeige im Seitenkopf; ist das Guthaben vor einer Wette
-nach drei Versuchen nicht lesbar, zählt die eigene Rechnung (Startguthaben minus eigene Wetten). bets.json deshalb in Payload-Reihenfolge schreiben, nicht vorab kürzen.
+auf der Rennseite nicht lesbar (auch nach einmal neu laden), ist die Anmeldung meist nicht angekommen und „Wettabgabe“
+gesperrt: Das Skript startet dann sofort neu mit frischem Login (vor dem Bestätigen, also ohne Wette); erst im letzten
+Versuch zählt die eigene Rechnung (Startguthaben minus eigene Wetten). „benötigt mindestens“ am Anfang rechnet die
+Einsätze zum Mindestkurs; die echten Einsätze können bei höherem FK darüber liegen. bets.json deshalb in Payload-Reihenfolge schreiben, nicht vorab kürzen.
 
 ## Regeln
 - Mehrere Wetten immer in EINEM Aufruf (ein Login).
