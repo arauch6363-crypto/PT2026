@@ -115,15 +115,15 @@ Die Toto-Quoten eines Starters zu den festen Abfragezeitpunkten 60, 30, 15, 5 un
 _Avoid_: Kursverlauf, Festkurs-Verlauf (den gibt es nicht)
 
 **Markt-Siegchance**:
-Die Siegchance eines Starters nach Modell 1, das Modell-Siegchance, Festkurs und Quotenverlauf verbindet.
+Die Siegchance eines Starters nach Modell 1, das die Power-Siegchance mit Value-Faktor, Schichten, Festkurs, Toto-Quote 2 min und Quotenverlauf verbindet (Rang-Logit über die Plätze 1–3, `toto_modell.py`).
 _Avoid_: faire Quote mit Markt (faire Quote ist 1 ÷ Modell-Siegchance), Marktchance (die Chance nach der Endquote)
 
 **Endquote-Prognose**:
-Die von Modell 2 aus der Toto-Quote 5 min vor dem Start und dem Quotenverlauf vorhergesagte Endquote.
+Die von Modell 2 aus der Toto-Quote 2 min vor dem Start und dem Quotenverlauf vorhergesagte Endquote, je Rennen so normiert, dass Σ 1 ÷ Endquote-Prognose = Σ 1 ÷ Toto-Quote 2 min.
 _Avoid_: erwartete Quote, prognostizierte Quote
 
 **Toto-Value**:
-Markt-Siegchance × Endquote-Prognose − 1, der erwartete Gewinn je 1 € Einsatz auf Sieg im PMU-Toto.
+Markt-Siegchance × Endquote-Prognose × Sieger-Abschlag − 1, der erwartete Gewinn je 1 € Einsatz auf Sieg im PMU-Toto.
 _Avoid_: Value ohne Zusatz (das ist der Festkurs-Value)
 
 **Toto-Kandidat**:
@@ -131,7 +131,7 @@ Ein Starter mit Toto-Value von mindestens der Schwelle in `wettregel.json` (anfa
 _Avoid_: Kandidat ohne Zusatz (das ist der Festkurs-Kandidat), Toto-Tipp
 
 **Schattenmodus**:
-Der Betrieb, in dem Toto-Value und Toto-Kandidaten 5 min vor dem Start nur protokolliert, aber nicht gewettet werden.
+Der Betrieb, in dem Toto-Value und Toto-Kandidaten 2 min vor dem Start nur protokolliert, aber nicht gewettet werden.
 _Avoid_: Testbetrieb, Trockenlauf, Papierwette
 
 **Wettregel**:
@@ -139,8 +139,20 @@ Die gültige Filtereinstellung des Value-Dashboards, nach der Value-Wetten gewä
 _Avoid_: Strategie ohne Zusatz, Regel des Wett-Agenten (der Agent folgt ihr nur)
 
 **Platzhalter**:
-Die Vergleichsbasis für die Toto-Modelle, solange keins trainiert ist: Markt-Siegchance = Modell-Siegchance, Endquote-Prognose = Toto-Quote 5 min.
+Die Vergleichsbasis für die Toto-Modelle, solange keins trainiert ist: Markt-Siegchance = Power-Siegchance, Endquote-Prognose = Toto-Quote 2 min, Sieger-Abschlag 1. Zu ihm hin werden beide Modelle gebremst.
 _Avoid_: Baseline, Dummy-Modell
+
+**Sieger-Abschlag**:
+Der Faktor, um den die Endquote der Sieger im Schnitt unter der Endquote-Prognose liegt; Teil von Modell 2, zur 1 hin gebremst (20 gedachte Sieger).
+_Avoid_: Korrekturfaktor, Late-Money-Faktor
+
+**Markt 2 min**:
+Die Siegchance nach der Toto-Quote 2 min vor dem Start, 1 ÷ Quote je Rennen normiert; die Hürde für Modell 1.
+_Avoid_: Marktchance (die Chance nach der Endquote)
+
+**Power-Siegchance**:
+Die Siegchance nach dem Power-Modell vor Value-Faktor und Schichten (`sieg_blind`); Ausgangswert von Modell 1 und Platzhalter.
+_Avoid_: Modell-Siegchance (die enthält Value-Faktor und Schichten)
 
 ### Auswahl
 

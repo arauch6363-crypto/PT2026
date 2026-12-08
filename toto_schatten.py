@@ -1,4 +1,4 @@
-"""Toto-Schattenmodus (Arbeitspaket 2 aus docs/umsetzungsplan_toto_2026-12-02.md).
+"""Toto-Schattenmodus (Arbeitspaket 2 aus docs/umsetzungsplan_toto_2026-12-02.md; Modelle aus toto_modell.py).
 
 merkmale() baut aus dem Quotenverlauf eines Rennens (Zeilen von toto_JJJJMMTT.csv) und dem Rennen der Karte die
 Merkmale je Starter – eine reine Funktion, die auch das Training (Arbeitspaket 3) nutzt.
@@ -71,7 +71,9 @@ def merkmale(verlauf: pd.DataFrame, rennen: dict) -> pd.DataFrame:
     for r, p in zip(starter, pw):
         no = int(r["no"])
         pr, pq = _power_siegchance(p)
-        z = {"race_id": rennen["race_id"], "no": no, "p_power": pr, "p_quelle": pq, "vf": _zahl(p.get("wert"))}
+        pm = _zahl(p.get("sieg"))                       # Modell-Siegchance für log(sieg ÷ sieg_blind) (Q49, Q51)
+        z = {"race_id": rennen["race_id"], "no": no, "p_power": pr, "p_quelle": pq,
+             "p_modell": pm if pm is not None and pm > 0 else None, "vf": _zahl(p.get("wert"))}
         for m in VERLAUF:
             z[f"toto_{m}"] = quote.get((no, m))
         for m in VERLAUF[:-1]:                           # fehlt eine frühere Abfrage: Kennzeichen, Bewegung 0 (Q24)
@@ -96,6 +98,7 @@ def merkmale(verlauf: pd.DataFrame, rennen: dict) -> pd.DataFrame:
     t = str(rennen.get("time") or "")
     df["start_min"] = int(t[:2]) * 60 + int(t[3:5]) if len(t) >= 5 and t[:2].isdigit() else None
     df["p_power"] = df["p_power"] / df["p_power"].sum()
+    df["p_modell"] = df["p_modell"] / df["p_modell"].sum()
     anteil = 1 / df[f"toto_{LETZTE}"].astype(float)
     df["marktanteil"] = anteil / anteil.sum()
     df["fav_rang"] = df[f"toto_{LETZTE}"].rank(method="min").astype("Int64")
@@ -107,15 +110,29 @@ KANDIDAT_AB = 0.10               # Toto-Kandidat ab Toto-Value +10 % (Q12); ab A
 PLATZHALTER = "platzhalter"      # Modellversion, solange nicht trainiert (Q14)
 
 
-def bewerten(mk: pd.DataFrame) -> pd.DataFrame:
-    """Markt-Siegchance (Modell 1), Endquote-Prognose (Modell 2), Toto-Value und Kandidat je Starter. Vorerst die
-    Platzhalter aus Q14: Markt-Siegchance = Power-Siegchance, Endquote-Prognose = Toto-Quote 2 min."""
+def bewerten(mk: pd.DataFrame, modell: tuple[dict, dict] | None = None) -> pd.DataFrame:
+    """Markt-Siegchance (Modell 1), Endquote-Prognose (Modell 2), Sieger-Abschlag, Toto-Value und Kandidat je Starter.
+    modell: (m1, m2) aus toto_modell.laden; ohne die Platzhalter aus Q14: Markt-Siegchance = Power-Siegchance,
+    Endquote-Prognose = Toto-Quote 2 min, Sieger-Abschlag 1. Mit Modell zusätzlich die Quotenfall-Kennzeichen relativ
+    zum üblichen Abstand (fall_125_rel, fall_160_rel, Q46)."""
     df = mk.copy()
-    df["markt_siegchance"] = df["p_power"]
-    df["endquote_prognose"] = df[f"toto_{LETZTE}"]
-    df["toto_value"] = df["markt_siegchance"] * df["endquote_prognose"] - 1
+    if modell is None:
+        df["markt_siegchance"] = df["p_power"]
+        df["endquote_prognose"] = df[f"toto_{LETZTE}"]
+        df["sieger_abschlag"] = 1.0
+        df["modell_version"] = PLATZHALTER
+    else:
+        import toto_modell
+        m1, m2 = modell
+        df["markt_siegchance"] = toto_modell.markt_siegchance(m1, mk)
+        df["endquote_prognose"] = toto_modell.endquote_prognose(m2, mk)
+        df["sieger_abschlag"] = float(m2.get("sieger_abschlag", 1.0))
+        rel = toto_modell.relativ(toto_modell.grund(mk), m1["geraden"])
+        for s in FALL:
+            df[f"fall_{round(s * 100)}_rel"] = rel[f"fall_{round(s * 100)}_rel"]
+        df["modell_version"] = f"v{m1.get('version', '?')}"
+    df["toto_value"] = df["markt_siegchance"] * df["endquote_prognose"] * df["sieger_abschlag"] - 1
     df["kandidat"] = (df["toto_value"] >= KANDIDAT_AB - 1e-9).astype(int)
-    df["modell_version"] = PLATZHALTER
     return df
 
 
@@ -140,7 +157,8 @@ def _anhaengen(d: Path, df: pd.DataFrame) -> None:
 
 def rennen_schatten(base, tag, race_id: str, daten: dict) -> int:
     """Schattenzeilen eines Rennens nach seiner 2-min-Abfrage: Quotenverlauf aus toto_JJJJMMTT.csv, Rennen aus den
-    Kartendaten (aktueller Stand mit Festkursen). Ohne 2-min-Quote keine Zeile (Q24). Rückgabe: Zeilen."""
+    Kartendaten (aktueller Stand mit Festkursen), Modelle in der jüngsten Version (sonst Platzhalter). Ohne 2-min-Quote
+    keine Zeile (Q24). Rückgabe: Zeilen."""
     import toto
     rennen = dict((daten.get("races") or {}).get(race_id) or {})
     if not rennen:
@@ -152,6 +170,7 @@ def rennen_schatten(base, tag, race_id: str, daten: dict) -> int:
     mk = mk[mk[f"toto_{LETZTE}"].notna()]
     if mk.empty:
         return 0
-    _anhaengen(datei(base, tag), bewerten(mk))
+    import toto_modell
+    _anhaengen(datei(base, tag), bewerten(mk, toto_modell.laden_oder_platzhalter(base)))
     return len(mk)
 
