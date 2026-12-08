@@ -1,0 +1,20 @@
+{
+  "_info": [
+    "Merkzettel: Pferde, auf die die Rennkarte beim nächsten Start hinweisen soll (z. B. unglücklich gelaufen).",
+    "pferd: Name wie im PMU-Programm (Groß-/Kleinschreibung, Akzente und Bindestriche egal).",
+    "vater: optional, nur nötig, wenn es zwei Pferde mit gleichem Namen gibt.",
+    "notiz: warum gemerkt – steht in der Karte am Pferd und im Blatt des Skills.",
+    "gemerkt: Datum des Laufs, nach dem das Pferd gemerkt wurde (JJJJ-MM-TT); die Karte zeigt nur Starts danach.",
+    "bis: optional (JJJJ-MM-TT) – danach kein Hinweis mehr. Leer = bis der Eintrag gelöscht wird.",
+    "Nach dem nächsten Start: Eintrag löschen oder Notiz ergänzen."
+  ],
+  "pferde": [
+    {
+      "pferd": "ZACHARI",
+      "vater": "ANODIN",
+      "notiz": "Unglücklich gelaufen: Pornichet R4C7 (1700 m, Box 13), 8. bei Kurs 5,0 – hinten im langgezogenen Feld, an der Innenseite noch etwas aufgeholt. Beim nächsten Start vormerken.",
+      "gemerkt": "2026-12-08",
+      "bis": ""
+    }
+  ]
+}

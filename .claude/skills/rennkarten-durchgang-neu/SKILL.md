@@ -34,6 +34,9 @@ das Wort „Ermessen“, wenn keine passt. Gültig sind nur Kennungen aus `SKILL
    Die Karte ist über 10 MB groß: nur die Ausgabe des Skripts lesen, nie die Karte selbst. Mit Bahn oder Rennen (`STRASBOURG`,
    `R2C5`) als weiteres Argument druckt es je Rennen den Kopf und je Kandidat das Blatt. Uhrzeit gegen den Start
    prüfen (französische Zeit); ist ein Rennen schon gelaufen oder in wenigen Minuten, das sagen.
+   Zeilen `★ MERKZETTEL` (Übersicht) bzw. `★ Merkzettel des Nutzers` (Blatt): Pferde, die sich der Nutzer gemerkt hat
+   (`merkzettel.json`). In der Antwort immer erwähnen, mit Notiz – auch wenn das Pferd kein Kandidat ist; die Notiz ist
+   eine Beobachtung des Nutzers, kein Value-Argument.
 2. **Rennen lesen** (Kopf des Blatts): Rennart, Klasse (Klassenindex), Feldgröße, Bodenangabe und Bodengruppe,
    Distanz, Bahn und Richtung, erwartetes Tempo mit Laufstilen, FK-Favorit, Top-ARR und Top-Valeur im Feld,
    Höchstgewicht. Nur Vollblut; Araber, Anglo-Araber, AQPS nicht.
