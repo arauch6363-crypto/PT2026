@@ -1,0 +1,258 @@
+import json
+import math
+from datetime import date, datetime, timedelta
+
+import numpy as np
+import pandas as pd
+import pytest
+
+import toto
+import toto_modell as tm
+import toto_schatten as ts
+
+START = date(2026, 12, 4)                                  # Freitag
+
+
+def _rennen_tag(rng, tag: date, n_rennen: int = 5):
+    """Ein Tag mit Toto-Datei, Karte und PMU-Ergebnis. Spätes Geld: Die Quote des Siegers fällt 5→2 min stärker."""
+    toto_z, karte, laeufer, rennen = [], {}, [], []
+    for r in range(1, n_rennen + 1):
+        rid = f"{tag:%Y%m%d}R1C{r}"
+        n = int(rng.integers(7, 12))
+        staerke = rng.normal(0, 1, n)
+        p = np.exp(staerke) / np.exp(staerke).sum()
+        power = np.exp(staerke + rng.normal(0, 0.5, n))
+        power /= power.sum()
+        reihe, rest = [], list(range(n))                     # Plackett-Luce mit der wahren Siegchance
+        while rest:
+            w = p[rest] / p[rest].sum()
+            k = rest[int(rng.choice(len(rest), p=w))]
+            reihe.append(k)
+            rest.remove(k)
+        sieger = reihe[0]
+        q60 = 0.85 / np.clip(power * 0.5 + p * 0.5, 0.01, None) * np.exp(rng.normal(0, 0.15, n))
+        q5 = q60 * np.exp(rng.normal(0, 0.1, n))
+        q2 = q5 * np.exp(rng.normal(0, 0.05, n))
+        q2[sieger] = q5[sieger] * 0.85                       # Signal für Modell 1
+        eq = q2 * np.exp(rng.normal(0.03, 0.1, n))
+        eq[sieger] = q2[sieger] * 0.92
+        for i in range(n):
+            for m, q in ((60, q60[i]), (30, q60[i]), (15, q5[i]), (5, q5[i]), (2, q2[i])):
+                toto_z.append({"race_id": rid, "saddle_no": i + 1, "statut": "PARTANT", "minuten_soll": m,
+                               "toto_quote": round(float(max(q, 1.1)), 1), "tendenz": 0.0, "grosse_prise": "False"})
+            laeufer.append({"race_id": rid, "saddle_no": i + 1, "horse": f"P{i + 1}",
+                            "finish_pos": reihe.index(i) + 1, "odds_final": round(float(max(eq[i], 1.1)), 1),
+                            "status": "PARTANT", "incident": None})
+        rennen.append({"race_id": rid, "finish_order": " - ".join(str(k + 1) for k in reihe)})
+        karte[rid] = {"race_id": rid, "reunion": 1, "race_no": r, "course": "PAU", "time": f"{12 + r}:00",
+                      "runners": [{"no": i + 1, "power": {"sieg": round(float(power[i]), 4),
+                                                          "sieg_blind": round(float(power[i]), 4), "wert": 1.0},
+                                   "fk": {"sieg": round(float(q60[i] * 1.2), 1)}} for i in range(n)]}
+    return toto_z, karte, laeufer, rennen
+
+
+def ablage(tmp_path, tage: int, seed: int = 1, n_rennen: int = 5):
+    rng = np.random.default_rng(seed)
+    for d in range(tage):
+        tag = START + timedelta(days=d)
+        t, k, lf, rn = _rennen_tag(rng, tag, n_rennen)
+        toto.datei(tmp_path, tag).parent.mkdir(parents=True, exist_ok=True)
+        pd.DataFrame(t).to_csv(toto.datei(tmp_path, tag), index=False)
+        rc = tmp_path / "racecards"
+        rc.mkdir(exist_ok=True)
+        (rc / f"racecard_{tag:%Y%m%d}_daten.json").write_text(json.dumps({"races": k}), encoding="utf-8")
+        for name, z in (("pmu_runners", lf), ("pmu_races", rn)):
+            p = tmp_path / "parquet" / name
+            p.mkdir(parents=True, exist_ok=True)
+            pd.DataFrame(z).to_parquet(p / f"{tag:%Y%m%d}.parquet")
+    return tmp_path
+
+
+# ---------------------------------------------------------------- Daten und Stufen
+def test_tag_daten_merkmale_mit_platz_endquote_und_sieg(tmp_path):
+    ablage(tmp_path, 1)
+    df = tm.tag_daten(tmp_path, START)
+    assert df["race_id"].nunique() == 5
+    assert (df.groupby("race_id")["sieg"].sum() == 1).all()
+    assert df["endquote"].notna().all() and df["pos"].notna().all()
+    assert {"p_power", "p_modell", "p_quelle", "bew_5_2", "fall_125", "toto_2"} <= set(df.columns)
+
+
+def test_tag_daten_ohne_nichtstarter_und_ohne_unabgerechnete_rennen(tmp_path):
+    ablage(tmp_path, 1)
+    p = tmp_path / "parquet" / "pmu_runners" / f"{START:%Y%m%d}.parquet"
+    lf = pd.read_parquet(p)
+    rid1 = f"{START:%Y%m%d}R1C1"
+    lf.loc[(lf["race_id"] == rid1) & (lf["saddle_no"] == 1), "status"] = "NON_PARTANT"
+    lf.to_parquet(p)
+    pr = tmp_path / "parquet" / "pmu_races" / f"{START:%Y%m%d}.parquet"
+    rn = pd.read_parquet(pr)
+    rn.loc[rn["race_id"] == f"{START:%Y%m%d}R1C2", "finish_order"] = None
+    rn.to_parquet(pr)
+    df = tm.tag_daten(tmp_path, START)
+    assert 1 not in set(df.loc[df["race_id"] == rid1, "no"])
+    assert f"{START:%Y%m%d}R1C2" not in set(df["race_id"])
+
+
+def test_stufen_rang_logit_mit_totem_rennen():
+    df = pd.DataFrame({"race_id": "R", "no": [1, 2, 3, 4, 5], "pos": [1, 1, 3, 4, None]})
+    s = tm.stufen(df)
+    st1 = s[s["_g"] == "R#1"]
+    assert list(st1["_y"]) == [0.5, 0.5, 0, 0, 0]               # totes Rennen: Ereignis geteilt
+    assert "R#2" not in set(s["_g"])                             # kein Zweiter → Stufe entfällt
+    st3 = s[s["_g"] == "R#3"]
+    assert list(st3["no"]) == [3, 4, 5] and list(st3["_y"]) == [1, 0, 0]
+    assert list(st3["_w"].unique()) == [0.25]
+    assert tm.stufen(df, (1.0, 0.0, 0.0))["_g"].unique().tolist() == ["R#1"]
+
+
+def test_clogit_findet_bekanntes_gewicht():
+    rng = np.random.default_rng(3)
+    off, F, y, g = [], [], [], []
+    for r in range(3000):
+        x = rng.normal(0, 1, 8)
+        p0 = np.full(8, 1 / 8)
+        p = p0 * np.exp(0.7 * x)
+        p /= p.sum()
+        k = rng.choice(8, p=p)
+        off += list(np.log(p0)); F += list(x); y += [int(i == k) for i in range(8)]; g += [r] * 8
+    b, se = tm._clogit(np.array(off), np.array(F)[:, None], np.array(y, float), np.array(g), np.ones(len(g)), 0.0)
+    assert b[0] == pytest.approx(0.7, abs=3 * se[0])
+    b_str, _ = tm._clogit(np.array(off), np.array(F)[:, None], np.array(y, float), np.array(g), np.ones(len(g)), 1e6)
+    assert abs(b_str[0]) < 0.01                                  # starke Strafe: zurück zum Platzhalter
+
+
+# ---------------------------------------------------------------- Training und Versionen
+def test_faellig_erstes_training_nach_7_tagen_dann_montags(tmp_path):
+    assert tm.faellig(tmp_path, START)[0] is False               # keine Daten
+    ablage(tmp_path, 3)
+    ok, grund = tm.faellig(tmp_path, START + timedelta(days=6))
+    assert not ok and "11.12.2026" in grund
+    assert tm.faellig(tmp_path, START + timedelta(days=7)) == (True, "erstes Training")
+
+
+def test_trainieren_schreibt_version_und_montagsregel(tmp_path):
+    ablage(tmp_path, 8)
+    heute = START + timedelta(days=8)                           # Samstag, 12.12.
+    erg = tm.trainieren(tmp_path, heute, log=lambda *_: None)
+    assert erg["version"] == 1 and erg["tage"] == 8
+    assert tm.versionen(tmp_path) == [1]
+    m1, m2 = tm.laden(tmp_path)
+    assert m1["version"] == m2["version"] == 1
+    assert m1["strafe_art"] == "fest" and m1["strafe"] == tm.M1_STRAFE and m2["strafe"] == tm.M2_STRAFE
+    assert set(m1["koeffizienten"]) == set(tm.M1_MERKMALE) and set(m2["koeffizienten"]) == set(tm.M2_MERKMALE)
+    assert m1["stufen_gewichte"] == [1.0, 0.5, 0.25]
+    assert m1["ereignisse"] > m1["rennen"]                       # Plätze 2 und 3 zählen mit (Q59)
+    assert 0.5 < m2["sieger_abschlag"] < 1.5
+    assert m1["pruefung"]["modell_1"]["rennen"] > 0              # rollierend ab der zweiten Woche
+    assert "log_loss" in m1["pruefung"]["modell_1"] and "fehler_sieger" in m1["pruefung"]["modell_2"]
+    assert set(m1["geraden"]) == set(tm.GERADEN)
+    assert "log_endquote_zu_toto_2" in m1["diagnose"]
+    assert tm.faellig(tmp_path, heute) == (False, "heute schon trainiert (v1)")
+    assert tm.faellig(tmp_path, heute + timedelta(days=1))[0] is False      # Sonntag
+    assert tm.faellig(tmp_path, heute + timedelta(days=2)) == (True, "Montag")
+    assert "Toto-Training v1 fertig" in tm.kurz(erg)
+
+
+def test_trainieren_lernt_spaetes_geld(tmp_path):
+    ablage(tmp_path, 14, n_rennen=8)
+    tm.trainieren(tmp_path, START + timedelta(days=14), log=lambda *_: None)
+    m1, _ = tm.laden(tmp_path)
+    assert m1["koeffizienten"]["bew_5_2_rel"] < 0                # fallende Quote 5→2 min: öfter Sieger
+
+
+def test_trainieren_mit_kreuzvalidierung_ab_6_wochen(tmp_path, monkeypatch):
+    monkeypatch.setattr(tm, "CV_AB_TAGE", 10)
+    monkeypatch.setattr(tm, "CV_FAKTOREN", (0.5, 2.0))
+    ablage(tmp_path, 12, n_rennen=3)
+    erg = tm.trainieren(tmp_path, START + timedelta(days=12), log=lambda *_: None)
+    m1, m2 = tm.laden(tmp_path)
+    assert erg["strafe_art"] == "kreuzvalidierung"
+    assert m1["strafe"] in (25.0, 100.0) and m2["strafe"] in (250.0, 1000.0)
+    assert set(m1["kreuzvalidierung"]["gitter"]) == {"0.5", "2.0"}
+
+
+def test_zeitlimit_bricht_ab_und_schreibt_nichts(tmp_path):
+    ablage(tmp_path, 8)
+    t0 = datetime(2026, 12, 14, 9, 0)
+    uhr = iter([t0 + timedelta(minutes=k) for k in range(0, 100, 20)])
+    with pytest.raises(tm.Zeitlimit):
+        tm.trainieren(tmp_path, START + timedelta(days=8), frist=t0 + timedelta(minutes=10), uhr=lambda: next(uhr),
+                      log=lambda *_: None)
+    assert tm.versionen(tmp_path) == []
+
+
+def test_ohne_daten_fehler(tmp_path):
+    with pytest.raises(ValueError):
+        tm.trainieren(tmp_path, START, log=lambda *_: None)
+
+
+def test_neue_version_zaehlt_hoch(tmp_path):
+    ablage(tmp_path, 8)
+    tm.trainieren(tmp_path, START + timedelta(days=8), log=lambda *_: None)
+    tm.trainieren(tmp_path, START + timedelta(days=10), log=lambda *_: None)
+    assert tm.versionen(tmp_path) == [1, 2]
+    assert tm.laden(tmp_path)[0]["version"] == 2
+    assert tm.laden(tmp_path, 1)[0]["trainiert_am"] == str(START + timedelta(days=8))
+
+
+# ---------------------------------------------------------------- Vorhersage und Schattenmodus
+def _mk(tmp_path, tag):
+    verlauf = pd.read_csv(toto.datei(tmp_path, tag))
+    daten = json.loads((tmp_path / "racecards" / f"racecard_{tag:%Y%m%d}_daten.json").read_text())
+    rid = f"{tag:%Y%m%d}R1C1"
+    return ts.merkmale(verlauf, daten["races"][rid])
+
+
+def test_vorhersage_summen_je_rennen(tmp_path):
+    ablage(tmp_path, 9)
+    tm.trainieren(tmp_path, START + timedelta(days=8), log=lambda *_: None)
+    m1, m2 = tm.laden(tmp_path)
+    mk = _mk(tmp_path, START + timedelta(days=8))
+    p = tm.markt_siegchance(m1, mk)
+    assert p.sum() == pytest.approx(1.0)
+    eq = tm.endquote_prognose(m2, mk)
+    assert (1 / eq).sum() == pytest.approx((1 / mk["toto_2"]).sum())     # je Rennen normiert (Q47)
+
+
+def test_bewerten_mit_modell_schreibt_version_abschlag_und_relative_kennzeichen(tmp_path):
+    ablage(tmp_path, 9)
+    tm.trainieren(tmp_path, START + timedelta(days=8), log=lambda *_: None)
+    modell = tm.laden(tmp_path)
+    b = ts.bewerten(_mk(tmp_path, START + timedelta(days=8)), modell)
+    assert (b["modell_version"] == "v1").all()
+    assert (b["sieger_abschlag"] == modell[1]["sieger_abschlag"]).all()
+    assert b["toto_value"].to_numpy() == pytest.approx(
+        (b["markt_siegchance"] * b["endquote_prognose"] * b["sieger_abschlag"] - 1).to_numpy())
+    assert {"fall_125_rel", "fall_160_rel", "fall_125", "p_modell"} <= set(b.columns)
+
+
+def test_rennen_schatten_nimmt_juengste_version(tmp_path):
+    ablage(tmp_path, 9)
+    tag = START + timedelta(days=8)
+    tm.trainieren(tmp_path, tag, log=lambda *_: None)
+    daten = json.loads((tmp_path / "racecards" / f"racecard_{tag:%Y%m%d}_daten.json").read_text())
+    n = ts.rennen_schatten(tmp_path, tag, f"{tag:%Y%m%d}R1C1", daten)
+    s = pd.read_csv(ts.datei(tmp_path, tag))
+    assert n == len(s) > 0 and (s["modell_version"] == "v1").all()
+    assert s["markt_siegchance"].sum() == pytest.approx(1.0, abs=1e-3)
+
+
+def test_kaputte_modelldatei_platzhalter(tmp_path):
+    d = tm.ordner(tmp_path)
+    d.mkdir(parents=True)
+    (d / "m1_v1.json").write_text("{kaputt")
+    (d / "m2_v1.json").write_text("{}")
+    with pytest.warns(UserWarning):
+        assert tm.laden_oder_platzhalter(tmp_path) is None
+
+
+def test_merkmale_p_modell_je_rennen_normiert():
+    v = pd.DataFrame([{"race_id": "R", "saddle_no": n, "statut": "PARTANT", "minuten_soll": 2, "toto_quote": q}
+                      for n, q in ((1, 2.0), (2, 3.0))])
+    r = {"race_id": "R", "runners": [{"no": 1, "power": {"sieg": 0.6, "sieg_blind": 0.5}},
+                                     {"no": 2, "power": {"sieg": 0.2, "sieg_blind": 0.5}}]}
+    m = ts.merkmale(v, r)
+    assert list(m["p_modell"]) == pytest.approx([0.75, 0.25])
+    g = tm.grund(m)
+    assert list(g["l_schicht"]) == pytest.approx([math.log(0.75 / 0.5), math.log(0.25 / 0.5)])

@@ -537,3 +537,101 @@ def test_festkurse_bis_zum_letzten_start(tmp_path):
     k, erg = _etappen(tmp_path, "99:99")
     assert k.fk_aufrufe[-1] == "14:30"                           # C3 startet 15:00: danach nicht mehr fragen
     assert erg["festkurse"]["R1"] == "2 von 3 Rennen ohne Festkurse gestartet"
+
+
+class TotoTraining:
+    """Ersatz für toto_modell: merkt sich, wann trainiert wurde; dauer: so viele Minuten (bis zur Frist, dann
+    Zeitlimit wie im echten Training); fehler: wirft beim Training."""
+    class Zeitlimit(Exception):
+        pass
+
+    def __init__(self, uhr, faellig=True, dauer=1, fehler=False):
+        self.uhr, self.ist_faellig, self.dauer, self.fehler = uhr, faellig, dauer, fehler
+        self.laeufe, self.fristen = [], []
+
+    def faellig(self, base, tag):
+        return (True, "Montag") if self.ist_faellig else (False, "kein Montag")
+
+    def trainieren(self, base, tag, frist=None, uhr=None, log=print):
+        self.laeufe.append(self.uhr.jetzt().strftime("%H:%M"))
+        self.fristen.append(frist.strftime("%H:%M"))
+        if self.fehler:
+            raise RuntimeError("kaputt")
+        ende = self.uhr.jetzt() + timedelta(minutes=self.dauer)
+        if ende > frist:
+            self.uhr.t = frist + timedelta(seconds=5)
+            raise self.Zeitlimit("Frist überschritten")
+        self.uhr.t = ende
+        return {"version": 1}
+
+    @staticmethod
+    def kurz(erg):
+        return f"Toto-Training v{erg['version']} fertig"
+
+
+def _montag(tmp_path, start, training, **kw):
+    uhr = Uhr(start)
+    training.uhr = uhr
+    k = Karte(tmp_path, uhr, [_r("20261115R1C1", 1, "13:00")], {"R1": "12:15"})
+    zeilen = []
+    erg = ta.morgen(tmp_path, TAG, jetzt=uhr.jetzt, schlafen=uhr.schlafen,
+                    log=lambda *a: zeilen.append(" ".join(map(str, a))), toto=True, _racecard=k,
+                    _value_bets=Dash(), _boden_fg=FG({}), _toto_quelle=TotoPMU(uhr), _toto_modell=training, **kw)
+    return k, erg, zeilen
+
+
+def test_toto_training_nach_dashboard_vor_karte(tmp_path):
+    t = TotoTraining(None, dauer=4)
+    k, erg, zeilen = _montag(tmp_path, "07:00", t)
+    assert t.laeufe == ["07:00"] and t.fristen == ["07:10"]          # höchstens TOTO_TRAINING_MIN
+    assert k.runs == ["11:30"] and k.fk_aufrufe == ["12:10", "12:20"]  # Karte und Festkurse wie immer
+    assert any("Toto-Training v1 fertig" in z for z in zeilen)
+
+
+def test_toto_training_ueber_zeitlimit_verzoegert_die_karte_nicht(tmp_path):
+    t = TotoTraining(None, dauer=60)
+    k, erg, zeilen = _montag(tmp_path, "11:15", t)                   # Karte um 11:30: 15 min Zeit
+    assert t.fristen == ["11:25"]
+    assert k.runs == ["11:30"] and erg["festkurse"] == {"R1": "da"}
+    assert any("Toto-Training fehlgeschlagen" in z and "alte Version bleibt aktiv" in z for z in zeilen)
+
+
+def test_toto_training_zu_knapp_vor_der_karte_danach(tmp_path):
+    t = TotoTraining(None)
+    k, erg, zeilen = _montag(tmp_path, "11:25", t)                   # nur 5 min bis zur Karte
+    assert k.runs == ["11:30"] and t.laeufe == ["11:30"]               # nach der Karte, vor den Festkursen (12:10)
+    assert t.fristen == ["11:40"] and k.fk_aufrufe == ["12:10", "12:20"]
+    assert any("Toto-Training verschoben" in z for z in zeilen)
+
+
+def test_toto_training_sonst_am_ende_des_tages(tmp_path):
+    t = TotoTraining(None)
+    k, erg, zeilen = _montag(tmp_path, "12:05", t)                   # Karte sofort, Festkurse ab 12:10
+    assert k.fk_aufrufe == ["12:10", "12:20"]
+    assert t.laeufe == ["13:05"]                                       # nach dem letzten Rennen + 5 min
+    assert zeilen[-1] == "Tagesablauf fertig."
+
+
+def test_toto_training_fehler_haelt_den_tag_nicht_auf(tmp_path):
+    t = TotoTraining(None, fehler=True)
+    k, erg, zeilen = _montag(tmp_path, "07:00", t)
+    assert t.laeufe == ["07:00"] and k.runs == ["11:30"] and erg["festkurse"] == {"R1": "da"}
+    assert any(z.startswith("Toto-Training fehlgeschlagen: RuntimeError") for z in zeilen)
+
+
+def test_toto_training_nicht_faellig_und_vor_pause(tmp_path):
+    t = TotoTraining(None, faellig=False)
+    k, erg, zeilen = _montag(tmp_path, "07:00", t)
+    assert t.laeufe == [] and any("Toto-Training: heute nicht (kein Montag)" in z for z in zeilen)
+    t2 = TotoTraining(None)
+    _, erg, _ = _montag(tmp_path / "b", "07:00", t2, pause=lambda z: True)
+    assert erg["pause"] and t2.laeufe == ["07:00"]                    # vor der Pause der VM
+
+
+def test_toto_aus_kein_training(tmp_path):
+    uhr = Uhr("07:00")
+    t = TotoTraining(uhr)
+    k = Karte(tmp_path, uhr, [_r("20261115R1C1", 1, "13:00")], {"R1": "12:15"})
+    ta.morgen(tmp_path, TAG, jetzt=uhr.jetzt, schlafen=uhr.schlafen, log=lambda *a: None, toto=False,
+              _racecard=k, _value_bets=Dash(), _boden_fg=FG({}), _toto_modell=t)
+    assert t.laeufe == [] and k.runs == ["11:30"]

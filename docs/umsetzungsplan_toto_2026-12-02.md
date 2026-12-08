@@ -17,8 +17,9 @@ Arbeitspaket 3 liest Ergebnisse und Karten-Werte über die neuen Module, und ein
 Danach die ersten drei Toto-Tage (04.–06.12.) gegen Endquote und Einlauf geprüft (Q53–Q57, vom Nutzer am
 07.12.2026 übernommen), und nach Sichtung der ersten Schattendatei die Power-Siegchance genauer gemacht (Q58).
 
-**Stand 08.12.2026:** Modell 1 wird als Rang-Logit über die Plätze 1–3 trainiert (Q59). Nächster Schritt ist
-Arbeitspaket 3.
+**Stand 08.12.2026:** Modell 1 wird als Rang-Logit über die Plätze 1–3 trainiert (Q59). Arbeitspaket 3 (Training)
+ist umgesetzt (`toto_modell.py`, Einbau in `tagesablauf.morgen`); was dabei festgelegt wurde, steht unter
+„Umsetzung Arbeitspaket 3“. Nächster Schritt ist Arbeitspaket 4 (Dashboard), sobald das erste Training gelaufen ist.
 
 ## Ziel
 
@@ -271,7 +272,7 @@ Q19 wurde offen gelassen. Die Empfehlung gilt, bis der Nutzer etwas anderes sagt
    müssen über `race_id` und Startnummer mit den Dashboard-Zeilen verknüpfbar sein (Q27). Der Merkmalsbau liefert
    auch die Kennzeichen `fall_125` und `fall_160` (Q32) und ist eine reine Funktion, die Arbeitspaket 3 für das
    Training wiederverwendet.
-3. **Training**: `toto_modell.py` (Modell 1 als bedingtes Logit mit Offset, Modell 2 als Ridge, zeitliche
+3. **Training** (**umgesetzt** am 08.12.2026, siehe „Umsetzung Arbeitspaket 3“): `toto_modell.py` (Modell 1 als bedingtes Logit mit Offset, Modell 2 als Ridge, zeitliche
    Kreuzvalidierung für die Strafe, Versionen einfrieren). Montagslauf in `tagesablauf.morgen`, erster Lauf nach
    7 Tagen Daten. Dazu aus der Prüfung vom 06.12.2026 (Q42–Q49):
    - Modell 1 als Rang-Logit über die Plätze 1–3 mit gedämpften Stufengewichten, reine Sieg-Fassung als Vergleich
@@ -300,6 +301,53 @@ Q19 wurde offen gelassen. Die Empfehlung gilt, bis der Nutzer etwas anderes sagt
    Strategie A lässt sich vorziehen, weil sie nur vorhandene Daten braucht.
 
 Danach die Begriffe ins Glossar und gegebenenfalls ein ADR zum Schattenmodus.
+
+### Umsetzung Arbeitspaket 3 (08.12.2026)
+
+Festgelegt bei der Umsetzung, im Rahmen der Entscheidungen oben; jede Zahl steht auch in `m1_vN.json`/`m2_vN.json`.
+
+- **Trainingsdaten neu gebaut statt aus der Schattendatei:** Je Tag mit Toto-Datei laufen `toto_schatten.merkmale()`
+  (dieselbe Funktion wie im Schattenmodus) auf dem Quotenverlauf und dem Rennen der gespeicherten Karte
+  (`karte.lesen`), Endquote, Plätze und Nichtstarter kommen aus `tagesergebnis.lesen()` (Q51). So zählen auch die
+  Tage vor dem Schattenmodus (04.–06.12.) mit, und alte Schattendateien mit 3 Nachkommastellen (Q58) spielen keine
+  Rolle. `sieg` kommt dabei direkt aus der Karte; `merkmale()` schreibt es seit heute als `p_modell` (je Rennen
+  normiert) auch in die Schattendatei. Unterschied zur Schattenzeile: Die Karte ist der Stand am Tagesende, der
+  Festkurs also der letzte bekannte (Q23). Nur Starter mit Toto-Quote 2 min in abgerechneten Rennen.
+- **Modell 1:** Merkmale `log p_power`, `log Value-Faktor` (fehlt: 0), `log(sieg ÷ sieg_blind)` (nur bei
+  `p_quelle` = `blind`, sonst 0), `log Festkurs` (fehlt: `log Toto 2 min`), `log Toto-Quote 2 min`, Bewegung 60→5
+  und 5→2 min relativ zur Geraden (Q54), `fall_125`/`fall_160` relativ (Q46), `grosse_prise`. Rennen, in denen ein
+  Starter keine Power-Siegchance hat (`p_quelle` = `fehlt`) oder der Sieger nicht unter den Zeilen ist, lernen nicht
+  mit; die Zahl der Rückfälle auf `sieg` steht im Modell (`rueckfall_sieg`, Q58). Stufen als Gruppen mit
+  Gruppengewicht 1 / 0,5 / 0,25; ein totes Rennen teilt das Ereignis; eine Stufe ohne Ereignis (z. B. kein Zweiter
+  nach totem Rennen um den Sieg) entfällt. Standardfehler aus der bestraften Hesse-Matrix.
+- **Modell 2:** Merkmale die vier Einzelbewegungen relativ, Marktanteil, Favoritenrang, Feldgröße, Uhrzeit,
+  Abstand Festkurs ↔ Toto 2 min (fehlt: üblicher Abstand), `log Toto-Quote 2 min`, `grosse_prise`, Quotenfall relativ,
+  `fehlt_60/30/15/5`. Der Sieger-Abschlag wird auf den Trainingsdaten selbst geschätzt (in der Stichprobe), auf den
+  je Rennen normierten Prognosen.
+- **Feste Strafe** (Q45): Modell 1 L2 = **50** (etwa die Information einer Woche: rund 45 Rennen × 1,75 gewichtete
+  Ereignisse × Streuung eines standardisierten Merkmals im Rennen), Modell 2 Ridge = **500** (etwa die Starter einer
+  Woche; bei standardisierten Merkmalen ist X'X je Merkmal = Zahl der Starter, also nach einer Woche halb gebremst).
+- **Kreuzvalidierung ab 42 Tagen Daten** (erster bis letzter Trainingstag): Gitter 0,25 / 0,5 / 1 / 2 / 4 × feste
+  Strafe, rollierend je Woche, Modell 1 nach Log-Loss des Siegers, Modell 2 nach mittlerem quadratischem log-Fehler.
+- **Rollierende Prüfung** (Q44, Q45, Q59): Jede Kalenderwoche ab der zweiten mit Modellen (samt Geraden und
+  Standardisierung) aus allen Wochen davor. Modell 1: Log-Loss des Siegers für Modell, reine Sieg-Fassung, Power,
+  Markt 2 min und Markt der Endquote, gepaarte Differenzen mit z. Modell 2: mittlerer absoluter log-Fehler gegen
+  „Endquote = Quote 2 min“ auf allen Startern und auf den Siegern (dort mit Abschlag).
+- **Diagnose des ersten Laufs** (im Modell unter `diagnose`): Ø log(Endquote ÷ Toto 2 min) bei Siegern und allen
+  (Q42), Log-Loss von Power, Markt 2 min und Markt Endquote in der Stichprobe (Q44), Steigungen der Geraden (Q46, Q54),
+  Anteil der Favoriten (Toto 2 min < 4) mit rohem und relativem `fall_125`.
+- **Wann:** das erste Training, sobald 7 Tage seit der ersten Toto-Datei vergangen sind (also am 11.12.2026 mit den
+  Tagen 04.–10.12.), danach jeden Montag; nie zweimal am selben Tag. Trainiert wird auf allen Tagen vor dem
+  Trainingstag. In `tagesablauf.morgen` nach dem Dashboard und vor der Karte (also auch vor einer Pause der VM);
+  sind bis zur Karte keine 11 min, nach der Karte vor den Festkursen, sonst am Ende des Tages. Die Frist ist
+  höchstens 10 min und endet spätestens 1 min vor dem nächsten Schritt; das Training prüft sie zwischen den Schritten
+  und schreibt bei Überschreitung nichts. Version N gilt erst, wenn `m1_vN.json` und `m2_vN.json` da sind.
+- **Schattenmodus:** `rennen_schatten()` lädt die jüngste Version (nicht lesbar: Platzhalter mit Warnung) und
+  schreibt `modell_version` = `vN`, `sieger_abschlag`, `fall_125_rel`, `fall_160_rel` und `p_modell` dazu. Neue Spalten
+  erscheinen erst ab dem nächsten Tag, weil der Kopf einer Tagesdatei bleibt.
+- **Meldungen:** „Toto-Training vN fertig: …“ (Rennen, Starter, Tage, Strafe, Sieger-Abschlag, Differenz gegen
+  Markt 2 min und Platzhalter) und „Toto-Training fehlgeschlagen: …“ gehen als Push. `PT2026_TOTO=0` schaltet auch
+  das Training ab.
 
 ## Sicherheit des bisherigen Ablaufs
 

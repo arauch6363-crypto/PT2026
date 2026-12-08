@@ -44,6 +44,7 @@ FK_TAKT_MIN = 10            # … alle so viele Minuten, bis ihr erstes Rennen s
 FK_TAKT_NACH_START_MIN = 30 # danach (fehlen noch Festkurse späterer Rennen) nur noch alle so viele Minuten
 FK_LEER_VERSUCHE = 2        # Veranstaltung ganz ohne Festkurse nach so vielen erfolgreichen Abfragen aufgeben (reine
                             # Toto-Veranstaltung); hat sie schon einige, wird weiter gefragt (Festkurse in Etappen)
+TOTO_TRAINING_MIN = 10      # Toto-Training höchstens so lange; reicht die Zeit bis zum nächsten Schritt nicht: später
 PAUSE_AB_MIN = 60           # mit pause=…: Leerlauf ab so vielen Minuten -> Maschine aus, statt zu warten
 WECK_VORLAUF_MIN = 10       # … und so viele Minuten vor dem nächsten Schritt wieder wecken (Hochfahren, Drive)
 KARTE_VERSUCHE = 4          # PMU-Programm/Kartenbau bei Fehlern (Netz, PMU antwortet nicht) so oft versuchen …
@@ -356,13 +357,16 @@ def _toto_rennen(daten: dict, aufgegeben: set[str] = frozenset()) -> dict[str, t
 def morgen(base, tag: date | None = None, *, dashboard: bool = True, karte: bool = True, festkurse: bool = True,
            pause: Callable[[datetime], bool] | None = None, toto: bool = False,
            jetzt: Callable[[], datetime] = _jetzt, schlafen: Callable[[float], None] = time.sleep,
-           log=print, _racecard=None, _value_bets=None, _boden_fg=None, _toto_quelle=None) -> dict:
+           log=print, _racecard=None, _value_bets=None, _boden_fg=None, _toto_quelle=None, _toto_modell=None) -> dict:
     """Tagesablauf (siehe Modulbeschreibung). Rückgabe: Zusammenfassung {karte, boden_neu, festkurse: {Rx: Status},
     pause: Weckzeit ISO oder None}. Die Claude-Tipps startet racecard.festkurse_aktualisieren selbst
     (durchgang_nach_festkursen). pause: siehe Modulbeschreibung (VM).
     toto=True: zusätzlich Toto-Quotenverlauf erfassen (toto.Erfassung) – in den Wartezeiten, der Festkurs-Schritt hat
     Vorrang; der Tag läuft dann bis zum letzten Rennen + toto.NACHLAUF_MIN, Pausen nur bei Lücken > PAUSE_AB_MIN.
-    jetzt/schlafen/_racecard/_value_bets/_boden_fg/_toto_quelle sind nur für Tests austauschbar."""
+    Mit toto=True außerdem das Toto-Training (toto_modell, erstes Mal nach einer Woche Daten, danach montags): nach
+    dem Dashboard und vor der Karte, höchstens TOTO_TRAINING_MIN; reicht die Zeit bis zur Karte nicht, nach der Karte
+    (vor den Festkursen), sonst am Ende des Tages. Bei Fehler oder Zeitlimit bleibt die alte Version aktiv.
+    jetzt/schlafen/_racecard/_value_bets/_boden_fg/_toto_quelle/_toto_modell sind nur für Tests austauschbar."""
     if _racecard is None:
         import racecard as _racecard
     if _value_bets is None and dashboard:
@@ -416,6 +420,34 @@ def morgen(base, tag: date | None = None, *, dashboard: bool = True, karte: bool
         toto_bis(ziel)
         _warten_bis(ziel, jetzt, schlafen, log, was)
 
+    training_offen = toto                                # Toto-Training: höchstens einmal je Lauf versuchen
+
+    def toto_training(bis: datetime | None = None):
+        """Toto-Training, wenn fällig und bis zum nächsten Schritt (bis) Zeit genug ist; sonst später erneut."""
+        nonlocal training_offen, _toto_modell
+        if not training_offen:
+            return
+        try:
+            if _toto_modell is None:
+                import toto_modell as _toto_modell
+            ok, grund = _toto_modell.faellig(base, tag)
+            if not ok:
+                training_offen = False
+                log(f"Toto-Training: heute nicht ({grund}).")
+                return
+            if bis is not None and (bis - jetzt()).total_seconds() < (TOTO_TRAINING_MIN + 1) * 60:
+                log(f"Toto-Training verschoben: bis {bis:%H:%M} keine {TOTO_TRAINING_MIN} min Zeit.")
+                return
+            training_offen = False
+            frist = jetzt() + timedelta(minutes=TOTO_TRAINING_MIN)
+            if bis is not None:
+                frist = min(frist, bis - timedelta(minutes=1))
+            log(f"— Toto-Training ({grund}, längstens bis {frist:%H:%M}) —")
+            log(_toto_modell.kurz(_toto_modell.trainieren(base, tag, frist=frist, uhr=jetzt, log=log)))
+        except Exception as e:                           # Training darf den Tag nie aufhalten
+            training_offen = False
+            log(f"Toto-Training fehlgeschlagen: {type(e).__name__}: {e} – alte Version bleibt aktiv.")
+
     if dashboard:
         log("— Value-Dashboard —")
         try:
@@ -430,9 +462,11 @@ def morgen(base, tag: date | None = None, *, dashboard: bool = True, karte: bool
         erstes = erstes_rennen(races)
         if erstes is None:
             log(f"Keine französischen Flachrennen am {tag} – nichts zu tun.")
+            toto_training()
             return erg
         log(f"— Rennkarte: erstes Rennen {erstes}, Karte {KARTE_VORLAUF_MIN} min vorher —")
         ziel = um(erstes) - timedelta(minutes=KARTE_VORLAUF_MIN)
+        toto_training(ziel)                              # vor der Karte (und vor einer Pause der VM)
         weck = _pausieren(ziel, jetzt, pause, log, "Rennkarte")
         if weck:
             erg["pause"] = weck.isoformat()
@@ -465,6 +499,13 @@ def morgen(base, tag: date | None = None, *, dashboard: bool = True, karte: bool
     if not _racecard.daten_vorhanden(sp):
         log(f"Keine Kartendaten {sp.name} – Festkurse übersprungen.")
         return erg
+    if training_offen:                                   # Toto-Training nach der Karte, vor den ersten Festkursen
+        try:
+            vor_fk = min((um(v["erstes"]) for v in veranstaltungen(_racecard.daten_lesen(sp)).values()), default=None)
+            bis_fk = vor_fk - timedelta(minutes=FK_VORLAUF_MIN) if vor_fk else None
+        except Exception:                                # Karte nicht lesbar: lieber am Ende des Tages
+            bis_fk = jetzt()
+        toto_training(bis_fk)
     log(f"— Festkurse je Veranstaltung ab {FK_VORLAUF_MIN} min vor dem ersten Rennen, alle {FK_TAKT_MIN} min, "
         f"nach dem ersten Start alle {FK_TAKT_NACH_START_MIN} min —")
     ag_pfad = base / "racecards" / f".fk_aufgegeben_{tag:%Y%m%d}.json"      # übersteht Pausen der VM
@@ -558,5 +599,6 @@ def morgen(base, tag: date | None = None, *, dashboard: bool = True, karte: bool
                 return erg
             toto_eins(t)
         log("Toto-Erfassung fertig.")
+    toto_training()                                      # verschoben: am Ende des Tages
     log("Tagesablauf fertig.")
     return erg
