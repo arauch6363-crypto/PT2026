@@ -15,7 +15,10 @@ geprüft; der Nutzer hat am 06.12.2026 alle Punkte der Prüfung übernommen (Q42
 Arbeitspaket 3 liest Ergebnisse und Karten-Werte über die neuen Module, und eine reine Einsatz-Änderung in
 `wettregel.json` setzt die Frist nicht neu in Gang (Q50–Q52, vom Nutzer am 07.12.2026 entschieden).
 Danach die ersten drei Toto-Tage (04.–06.12.) gegen Endquote und Einlauf geprüft (Q53–Q57, vom Nutzer am
-07.12.2026 übernommen). Nächster Schritt ist Arbeitspaket 3.
+07.12.2026 übernommen), und nach Sichtung der ersten Schattendatei die Power-Siegchance genauer gemacht (Q58).
+
+**Stand 08.12.2026:** Modell 1 wird als Rang-Logit über die Plätze 1–3 trainiert (Q59). Nächster Schritt ist
+Arbeitspaket 3.
 
 ## Ziel
 
@@ -71,7 +74,7 @@ Toto-Endquote gespielt, und auf ihr aufsetzen (siehe „Aufsetzen auf der Wettre
 
 | # | Entscheidung |
 |---|---|
-| Q7 | Bedingtes Logit auf Sieg ja/nein je Rennen, mit `log p_power` als festem Ausgangswert (wie `_clogit_offset`). Ausgabe: **Markt-Siegchance**, daraus die faire Quote mit Markt = 1 ÷ Markt-Siegchance. Das Gewicht von `log p_power` ist nicht fest auf 1 (Q43). |
+| Q7 | Bedingtes Logit auf Sieg ja/nein je Rennen, mit `log p_power` als festem Ausgangswert (wie `_clogit_offset`). Ausgabe: **Markt-Siegchance**, daraus die faire Quote mit Markt = 1 ÷ Markt-Siegchance. Das Gewicht von `log p_power` ist nicht fest auf 1 (Q43). Trainiert als Rang-Logit über die Plätze 1–3 (Q59). |
 | Q11 | Nur eine Fassung, mit Festkurs. Das Konto bleibt lesbar, auch wenn keine Festkurswetten mehr möglich sind. |
 | Q23 | Merkmale: Value-Faktor, `log Festkurs` (letzter bekannter aus der Karte), `log Toto-Quote 2 min`, Toto-Verlauf 60→30→15→5→2 min (Q38), dazu PMU-Tendenz (Q40). Kein Festkurs-Verlauf. Geändert und ergänzt durch Q43 (`log p_power`), Q45 (Verlauf als 60→5 und 5→2 min, standardisiert), Q48 (`log Value-Faktor`) und Q49 (`log(sieg ÷ sieg_blind)`); PMU-Tendenz gestrichen (Q53), Bewegungen relativ zur Quotenhöhe (Q54). |
 | Q25 | Zusätzlich das Kennzeichen **`grosse_prise`** (siehe Modell 2). |
@@ -209,6 +212,16 @@ also ungeprüft.
 | Q57 | **`referenz_quote` kein Merkmal.** Sie wird weiter erfasst, ist aber etwa die Quote 30 min vor dem Start; der Kommentar in `toto.py` ist berichtigt. |
 | Q58 | **Power-Siegchance genauer und Rückfall je Starter (ergänzt Q43, Q49; entschieden am 07.12.2026 nach Sichtung von `schatten_20261207.csv`).** Die Karte schreibt `sieg` und `sieg_blind` mit 4 statt 3 Nachkommastellen; bei Außenseitern (0,005) verfälschte die Rundung `log p_power` und `log(sieg ÷ sieg_blind)` um bis zu ±10 %, und ein auf 0 gerundetes `sieg_blind` stellte bisher das ganze Rennen still auf `sieg` um. `merkmale()` fällt jetzt je Starter auf `sieg` zurück und schreibt die Quelle in die neue Spalte `p_quelle` (`blind`, `sieg`, `fehlt`); Arbeitspaket 3 kann Zeilen ohne `blind` erkennen. Schattendateien bis 07.12.2026 bleiben bei 3 Stellen und ohne `p_quelle`. |
 
+### Modell 1 als Rang-Logit (entschieden am 08.12.2026)
+
+Anlass: Das Power-Modell lernt auf den Platzanteil und wird erst danach auf den Sieg geeicht; Modell 1 lernt nur auf
+Sieg ja/nein. Nach einer Woche hätte es etwa 45 Sieg-Ereignisse, zu wenig für die Koeffizienten der Toto-Merkmale. Der
+Platzanteil selbst als Ziel bräuchte wieder einen Eichschritt auf den Sieg, der nur aus den Siegern geschätzt wird.
+
+| # | Entscheidung |
+|---|---|
+| Q59 | **Modell 1 als Rang-Logit über die Plätze 1–3 (ergänzt Q7, Q20, Q45).** Das bedingte Logit wird in Stufen geschätzt: Stufe 1 der Sieger unter allen Startern, Stufe 2 der Zweite unter den übrigen, Stufe 3 der Dritte unter dem Rest. Alle Stufen teilen Koeffizienten und Ausgangswert `log p_power`, der je Stufe unter den verbliebenen Startern neu normiert wird; `_clogit_offset` nimmt die Stufen als zusätzliche „Rennen“. Die Koeffizienten liegen damit direkt auf der Skala der Siegchance, ein Eichschritt entfällt; nach einer Woche etwa 135 statt 45 Ereignisse. **Stufengewichte gedämpft** (Vorgabe Sieg 1, Zweiter 0,5, Dritter 0,25), weil Toto-Signale den Sieg stärker vorhersagen können als Platz 2 oder 3 (spätes Geld im Siegpool, um Platz 3 wird oft weniger hart geritten) und sonst der Quotenfall verwässert würde. Die reine Sieg-Fassung läuft in der rollierenden Prüfung (Q45) als Vergleich mit; gewertet wird immer nur der Log-Loss des Siegers (Q44). Ab 6 Wochen entscheidet die zeitliche Kreuzvalidierung, ob die Plätze bleiben und wie stark sie zählen. Plätze über `tagesergebnis.lesen()` (`Starter.pos`, Q51); tote Rennen auf einer Stufe teilen das Ereignis. Modell 2 bleibt unverändert (es lernt ohnehin auf allen Startern). |
+
 ### Training
 
 | # | Entscheidung |
@@ -261,6 +274,8 @@ Q19 wurde offen gelassen. Die Empfehlung gilt, bis der Nutzer etwas anderes sagt
 3. **Training**: `toto_modell.py` (Modell 1 als bedingtes Logit mit Offset, Modell 2 als Ridge, zeitliche
    Kreuzvalidierung für die Strafe, Versionen einfrieren). Montagslauf in `tagesablauf.morgen`, erster Lauf nach
    7 Tagen Daten. Dazu aus der Prüfung vom 06.12.2026 (Q42–Q49):
+   - Modell 1 als Rang-Logit über die Plätze 1–3 mit gedämpften Stufengewichten, reine Sieg-Fassung als Vergleich
+     in der rollierenden Prüfung (Q59).
    - Modell 1 mit `log p_power` als zusätzlichem Merkmal (Q43), `log Value-Faktor` (Q48), `log(sieg ÷ sieg_blind)`
      (Q49) und dem Verlauf als 60→5 und 5→2 min (Q45).
    - Modell 2 mit Normierung je Rennen (Q47) und Sieger-Abschlag (Q42), beide in `m2_vN.json`.
