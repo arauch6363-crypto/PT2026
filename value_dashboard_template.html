@@ -82,6 +82,23 @@ p { margin: 0; }
 .seg.fkt { grid-template-columns: repeat(5, minmax(0, 1fr)); margin: 4px 0 2px; }
 .seg.fkt button { font-size: 12px; min-height: 40px; }
 .bereich .hinweis_b { font-size: 11px; color: var(--text2); margin: 2px 2px 0; }
+.mehrfach { font-size: 14px; }
+.mehrfach > summary { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 44px;
+  cursor: pointer; list-style: none; }
+.mehrfach > summary::-webkit-details-marker { display: none; }
+.mehrfach .wahl { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 170px; height: 40px;
+  padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text);
+  font-size: 14px; overflow: hidden; }
+.mehrfach .wahl span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mehrfach .wahl::after { content: ""; flex: none; width: 7px; height: 7px; border-right: 1.5px solid var(--text2);
+  border-bottom: 1.5px solid var(--text2); transform: translateY(-2px) rotate(45deg); }
+.mehrfach[open] .wahl::after { transform: translateY(2px) rotate(-135deg); }
+.mehrfach .liste { display: flex; flex-direction: column; margin: 2px 0 6px; border: 1px solid var(--line2); border-radius: 8px;
+  padding: 2px 10px; }
+.mehrfach .liste label { display: flex; align-items: center; gap: 10px; min-height: 40px; cursor: pointer; }
+.mehrfach .liste label.alle { border-bottom: 1px solid var(--line2); font-weight: 500; }
+.mehrfach .liste input { width: 20px; height: 20px; accent-color: var(--accent); flex: none; }
+.mehrfach .liste .anz { margin-left: auto; color: var(--text2); font-size: 12px; }
 .knoepfe { display: flex; gap: 8px; margin-top: 8px; }
 .knopf { flex: 1; min-height: 44px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--text);
   font: inherit; font-weight: 500; cursor: pointer; }
@@ -233,6 +250,19 @@ button.wz { min-height: 44px; cursor: pointer; }
       <p class="hinweis_b">FK ÷ Toto: &lt; 0,45 · 0,45–0,65 · 0,65–1,39 · 1,39–2,03 · &gt; 2,03</p>
     </div>
     <label class="feld" title="Value-Faktor der Karte (eigenes Modell: 1 = neutral, goldener Rahmen ab etwa 1,15); 0 = ohne Filter. Karten ohne Faktor fallen bei aktivem Filter heraus">Value-Faktor ab <input type="number" id="vf" min="0" max="2" step="0.05" inputmode="decimal"></label>
+    <div class="bereich" title="Starter im Rennen (ohne Nichtstarter) von … bis; ganz rechts (20+) = ohne Obergrenze">
+      <div class="kopf_b"><span>Starter im Rennen</span><span class="num" id="nv_txt"></span></div>
+      <div class="regler" data-von="nv" data-bis="nb" data-plus="1"><div class="spur"></div><div class="fuell"></div>
+        <input type="range" id="nv" min="2" max="20" step="1" aria-label="Starter von">
+        <input type="range" id="nb" min="2" max="20" step="1" aria-label="Starter bis">
+        <div class="skala_b num"><span>2</span><span>8</span><span>14</span><span>20+</span></div></div>
+    </div>
+    <details class="mehrfach" data-feld="ra" title="Rennart der Karte; Mehrfachauswahl. Alle an = ohne Filter, sonst fallen Rennen ohne Rennart heraus">
+      <summary>Rennart <span class="wahl"><span id="ra_txt"></span></span></summary><div class="liste" id="ra_liste"></div>
+    </details><input type="hidden" id="ra">
+    <details class="mehrfach" data-feld="ak" title="Altersklasse des Rennens: Rennen für 2-Jährige, 3-Jährige, 3-Jährige und ältere, 4-Jährige und ältere; Mehrfachauswahl. Alle an = ohne Filter">
+      <summary>Altersklasse <span class="wahl"><span id="ak_txt"></span></span></summary><div class="liste" id="ak_liste"></div>
+    </details><input type="hidden" id="ak">
     <label class="feld" title="nur das Pferd mit dem höchsten Kelly-Anteil seines Rennens (verglichen mit allen Startern)">Höchster Kelly je Rennen <input type="checkbox" id="tk"></label>
     <label class="feld" title="nur das Pferd mit dem höchsten Wert (Value) seines Rennens (verglichen mit allen Startern)">Höchster Wert je Rennen <input type="checkbox" id="tw"></label>
     <div class="knoepfe"><button type="button" class="knopf" id="zurueck">Auf Vorgabe zurück</button>
@@ -470,6 +500,10 @@ function auswahl(pool, f) {
         && !(r.mrang_rk >= f.mr_rang_min - TOL && r.mrang_rk <= f.mr_rang_max + TOL)) return false;
     if (f.min_faktor && !(r.vf >= f.min_faktor - TOL)) return false;   // Value-Faktor der Karte
     if (!fktPasst(f.fkt_klassen, r.fkt_z)) return false;              // Festkurs ↔ Toto (Klassen)
+    if (f.n_min && !(r.n >= f.n_min)) return false;                   // Starter im Rennen von …
+    if (f.n_max && !(r.n <= f.n_max)) return false;                   // … bis
+    if (f.rennarten && !f.rennarten.includes(r.rennart)) return false;          // Rennart (Mehrfachauswahl)
+    if (f.altersklassen && !f.altersklassen.includes(r.alter_kl)) return false; // Altersklasse (Mehrfachauswahl)
     if (topK && !topK(r)) return false;                              // höchster Kelly-Anteil im Rennen
     if (topW && !topW(r)) return false;                              // höchster Wert im Rennen
     return true;
@@ -963,8 +997,8 @@ if (typeof module !== 'undefined') module.exports = {fktKlasse, simulieren, clau
   // ---- Strategie (Vorgabe = Tipp-Strategie der Karte)
   // Vorgabe = Modell-Regel der Karte und des Wett-Agenten: Modell-Rang ≤ 3, Value-Faktor ≥ 1,05, Value ≥ 0;
   // Rang 1–2 alle, Rang 3 nur mit dem höchsten Kelly-Anteil der gefilterten im Rennen
-  const VORGABE = {...{st: 'kelly8', wa: 'sieg', chance: 'karte', minw: '0', mk: '0', jv: '0', ejr: '', mr: '3', rk: true, fkv: '1', fkb: '50', fkrv: '0', fkrb: '1', mrrv: '0', mrrb: '1', fkt: '11111', vf: '1.05', tk: false, tw: false}, ...((DATA && DATA.vorgabe) || {})};   // jüngster Eintrag aus wettregel.json (value_bets)
-  const FELDER = Object.keys(VORGABE), ZAHLEN = ['minw', 'mk', 'jv', 'mr', 'fkv', 'fkb', 'fkrv', 'fkrb', 'mrrv', 'mrrb', 'vf'];
+  const VORGABE = {...{st: 'kelly8', wa: 'sieg', chance: 'karte', minw: '0', mk: '0', jv: '0', ejr: '', mr: '3', rk: true, fkv: '1', fkb: '50', fkrv: '0', fkrb: '1', mrrv: '0', mrrb: '1', fkt: '11111', vf: '1.05', nv: '2', nb: '20', ra: '', ak: '', tk: false, tw: false}, ...((DATA && DATA.vorgabe) || {})};   // jüngster Eintrag aus wettregel.json (value_bets)
+  const FELDER = Object.keys(VORGABE), ZAHLEN = ['minw', 'mk', 'jv', 'mr', 'fkv', 'fkb', 'fkrv', 'fkrb', 'mrrv', 'mrrb', 'vf', 'nv', 'nb'];
   const EINSATZ = {agent: 'wie Wett-Agent', kelly8: '⅛ Kelly', kelly4: '¼ Kelly', kelly2: '½ Kelly', kelly1: '1/1 Kelly', level10: '10 € fest', level50: '50 € fest', level1p: '1 % der Bank'};
   // Claude-Tipps: eigene Einsatz-Variante und Wettart (im Browser gemerkt)
   const C_VORGABE = {c_st: 'level50', c_wa: 'sieg'};
@@ -975,7 +1009,7 @@ if (typeof module !== 'undefined') module.exports = {fktKlasse, simulieren, clau
   }
   const HAKEN = ['rk', 'tk', 'tw'];
   const JE_RENNEN_TEXT = {kelly: 'Kelly', wert: 'Value', vf: 'Value-Faktor', mrang: 'Modell-Rang'};
-  const setzeFelder = w => { for (const k of FELDER) $(k)[HAKEN.includes(k) ? 'checked' : 'value'] = w[k]; };
+  const setzeFelder = w => { for (const k of FELDER) $(k)[HAKEN.includes(k) ? 'checked' : 'value'] = w[k]; mehrfachZeigen(); };
   const leseFelder = () => Object.fromEntries(FELDER.map(k => [k, HAKEN.includes(k) ? $(k).checked : $(k).value]));
   // Festkurs-Regler: ganz links (1) = ohne Untergrenze, ganz rechts (50) = ohne Obergrenze → 0 im Filter
   const FK_REGLER_MAX = 50;
@@ -995,6 +1029,41 @@ if (typeof module !== 'undefined') module.exports = {fktKlasse, simulieren, clau
         feld.value = n.map(x => x ? '1' : '0').join(''); feld.dispatchEvent(new Event('input')); }; });
     }
   }
+  // Starter-Regler: ganz links (2) = ohne Untergrenze, ganz rechts (20) = ohne Obergrenze → 0 im Filter
+  const N_REGLER_MIN = 2, N_REGLER_MAX = 20;
+  const nVon = w => zahl(w.nv) > N_REGLER_MIN ? Math.floor(zahl(w.nv)) : 0;
+  const nBis = w => zahl(w.nb) > 0 && zahl(w.nb) < N_REGLER_MAX ? Math.floor(zahl(w.nb)) : 0;
+  // Rennart, Altersklasse: Mehrfachauswahl im versteckten Feld – '' = alle (ohne Filter), '!' = keine, sonst 'a|b'
+  const ALTERSKLASSEN = ['2yo', '3yo', '3yo+', '4yo+'];
+  const ALTER_TEXT = {'2yo': '2-Jährige', '3yo': '3-Jährige', '3yo+': '3-Jährige und ältere', '4yo+': '4-Jährige und ältere'};
+  const mfLesen = v => v === '' || v === undefined || v === null ? null : v === '!' ? [] : String(v).split('|');
+  function mfOptionen(feld) {                              // Werte aus allen Daten, häufigste zuerst (Alter fest sortiert)
+    const spalte = feld === 'ra' ? 'rennart' : 'alter_kl', anz = {};
+    for (const r of poolAlle) if (r[spalte] !== null && r[spalte] !== undefined) anz[r[spalte]] = (anz[r[spalte]] || 0) + 1;
+    const werte = feld === 'ak' ? [...ALTERSKLASSEN.filter(k => anz[k]), ...Object.keys(anz).filter(k => !ALTERSKLASSEN.includes(k)).sort()]
+      : Object.keys(anz).sort((a, b) => anz[b] - anz[a] || a.localeCompare(b));
+    return werte.map(k => [k, anz[k] || 0]);
+  }
+  const mfName = (feld, k) => feld === 'ak' ? `${k} (${ALTER_TEXT[k] || k})` : k;
+  const mfText = (feld, v) => { const s = mfLesen(v); return s === null ? null : `${feld === 'ra' ? 'Rennart' : 'Alter'} ${s.length ? s.join(', ') : 'keine'}`; };
+  function mehrfachZeigen() {
+    for (const el of document.querySelectorAll('details.mehrfach')) {
+      const feld = el.dataset.feld, opt = mfOptionen(feld), sel = mfLesen($(feld).value);
+      const an = k => sel === null || sel.includes(k);
+      $(feld + '_txt').textContent = sel === null ? 'alle' : sel.length ? sel.join(', ') : 'keine';
+      $(feld + '_liste').innerHTML = `<label class="alle"><input type="checkbox" data-alle="1"${sel === null ? ' checked' : ''}>alle</label>`
+        + opt.map(([k, n]) => `<label><input type="checkbox" data-k="${esc(k)}"${an(k) ? ' checked' : ''}>${esc(mfName(feld, k))}`
+          + `<span class="anz num">${n}</span></label>`).join('');
+      $(feld + '_liste').querySelectorAll('input').forEach(c => { c.onchange = () => {
+        let v;
+        if (c.dataset.alle) v = c.checked ? '' : '!';
+        else {
+          const neuSel = [...$(feld + '_liste').querySelectorAll('input[data-k]')].filter(x => x.checked).map(x => x.dataset.k);
+          v = neuSel.length === opt.length ? '' : neuSel.length ? neuSel.join('|') : '!';
+        }
+        $(feld).value = v; mehrfachZeigen(); $(feld).dispatchEvent(new Event('input')); }; });
+    }
+  }
   function strategie(w) {
     const gleich = FELDER.every(k => ZAHLEN.includes(k) ? zahl(w[k]) === zahl(VORGABE[k]) : w[k] === VORGABE[k]);
     const jv = Math.max(0, Math.floor(zahl(w.jv)));
@@ -1006,6 +1075,8 @@ if (typeof module !== 'undefined') module.exports = {fktKlasse, simulieren, clau
       zahl(w.fkrv) > 0 || zahl(w.fkrb) < 1 ? `FK-Rang ${nf(zahl(w.fkrv), 1)}–${nf(Math.min(1, zahl(w.fkrb)), 1)}` : null,
       zahl(w.mrrv) > 0 || zahl(w.mrrb) < 1 ? `Modell-Rang rel. ${nf(zahl(w.mrrv), 1)}–${nf(Math.min(1, zahl(w.mrrb)), 1)}` : null,
       fktText(w.fkt), zahl(w.vf) > 0 ? `Value-Faktor ≥ ${nf(zahl(w.vf), 2)}` : null,
+      nVon(w) || nBis(w) ? `Starter ${nVon(w) || N_REGLER_MIN}–${nBis(w) || N_REGLER_MAX + '+'}` : null,
+      mfText('ra', w.ra), mfText('ak', w.ak),
       w.tk ? 'höchster Kelly je Rennen' : null, w.tw ? 'höchster Wert je Rennen' : null,
       w.chance === 'schatten' ? 'Schatten' : null]
       .filter(Boolean).join(' · ');
@@ -1296,7 +1367,8 @@ if (typeof module !== 'undefined') module.exports = {fktKlasse, simulieren, clau
                fk_min: fkVon(w), fk_max: fkBis(w),
                fk_rang_min: Math.min(1, Math.max(0, zahl(w.fkrv))), fk_rang_max: Math.min(1, Math.max(0, zahl(w.fkrb))),
                mr_rang_min: Math.min(1, Math.max(0, zahl(w.mrrv))), mr_rang_max: Math.min(1, Math.max(0, zahl(w.mrrb))),
-               fkt_klassen: fktLesen(w.fkt),
+               fkt_klassen: fktLesen(w.fkt), n_min: nVon(w), n_max: nBis(w),
+               rennarten: mfLesen(w.ra), altersklassen: mfLesen(w.ak),
                min_faktor: Math.max(0, zahl(w.vf)), top_kelly_rennen: !!w.tk, top_wert_rennen: !!w.tw, claude: cl};
     const START = 1000;
     const res = simulieren(pool, F, cl ? cSt : w.st, START, cl ? cWa : w.wa);
@@ -1502,7 +1574,8 @@ if (typeof module !== 'undefined') module.exports = {fktKlasse, simulieren, clau
       const offen = el.dataset.offen;                                // Enden = ohne Grenze (Festkurs)
       $(v.id + '_txt').textContent = offen
         ? `${a <= lo ? 'ohne' : nf(a, 1)} – ${z >= hi ? '∞' : nf(z, 1)}`
-        : `${nf(a, 1)} – ${nf(z, 1)}`;
+        : el.dataset.plus ? `${a} – ${z >= hi ? hi + '+' : z}`              // ganze Zahlen, rechtes Ende offen (Starter)
+          : `${nf(a, 1)} – ${nf(z, 1)}`;
     }
   }
   for (const [, v, b] of REGLER) {

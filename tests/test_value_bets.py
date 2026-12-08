@@ -209,7 +209,10 @@ def _zufallspool(tmp_path, tage=4, seed=7):
                                sieg_schatten=round(s * rnd.uniform(0.6, 1.6), 4) if t % 2 else None)
                        for i, s in enumerate(sieg)]
             rid = f"{d}R1C{c}"
-            rennen.append(_rennen(rid, runners))
+            rennen.append({**_rennen(rid, runners),               # Rennart/Altersklasse fest, ohne Zufall (Folge bleibt)
+                           "type": [None, "Handicap", "Conditions", "Claimer", "Handicap", "Group 3"][c - 1],
+                           "age": ["DEUX_ANS", "TROIS_ANS", "TROIS_ANS_ET_PLUS", None, "QUATRE_ANS_ET_PLUS",
+                                   "TROIS_ANS"][(c + t) % 6]})
             reihe = list(range(1, n + 1))
             rnd.shuffle(reihe)
             if t < tage - 1 or c < 6:          # letzter Tag: ein Rennen ohne Einlauf
@@ -276,6 +279,15 @@ def test_html_simulation_gleich_python(tmp_path):
                (vb.FilterConfig(minw=0.1, mode="none", max_rang=2, grenzrang_kelly=True, je_veranstaltung=3), "level10", "ew"),
                (vb.FilterConfig(minw=0.0, mode="none", max_rang=3, grenzrang_kelly=True, eins_je_rennen=True,
                                 je_rennen_nach="mrang"), "kelly4", "sieg")]
+    faelle += [(vb.FilterConfig(minw=0.0, mode="none", n_min=8), "kelly8", "sieg"),
+               (vb.FilterConfig(minw=0.0, mode="none", n_min=6, n_max=10), "level10", "ew"),
+               (vb.FilterConfig(minw=0.0, mode="none", n_max=9, eins_je_rennen=True), "kelly4", "sieg"),
+               (vb.FilterConfig(minw=0.0, mode="none", rennarten=("Handicap",)), "kelly8", "sieg"),
+               (vb.FilterConfig(minw=0.0, mode="none", rennarten=("Conditions", "Group 3")), "level10", "ew"),
+               (vb.FilterConfig(minw=0.0, mode="none", rennarten=()), "level10", "sieg"),
+               (vb.FilterConfig(minw=0.0, mode="none", altersklassen=("3yo", "3yo+")), "kelly8", "sieg"),
+               (vb.FilterConfig(minw=0.0, mode="none", altersklassen=("2yo",), rennarten=("Handicap", "Claimer"),
+                                n_min=7), "level10", "ew")]
     for nach in ("kelly", "wert", "vf", "mrang"):          # „höchstens 1 je Rennen“ nach jedem Maß
         faelle += [(vb.FilterConfig(minw=0.0, mode="none", eins_je_rennen=True, je_rennen_nach=nach), "kelly8", "sieg"),
                    (vb.FilterConfig(minw=0.1, mode="none", max_rang=3, je_veranstaltung=3, eins_je_rennen=True,
@@ -1036,3 +1048,29 @@ def test_grenzrang_kelly_wie_wett_agent():
     assert sorted(vb.auswahl(pool(8.0), f)["no"]) == [1, 4, 7]
     assert sorted(vb.auswahl(pool(8.0), vb.FilterConfig(minw=0.0, mode="none", max_rang=3))["no"]) == [1, 4, 7]
     assert sorted(vb.auswahl(pool(4.0), vb.FilterConfig(minw=0.0, mode="none", max_rang=3))["no"]) == [1, 4, 7]
+
+
+def test_rennart_altersklasse_und_starterzahl(tmp_path):
+    pool = _zufallspool(tmp_path)
+    assert set(pool["rennart"].dropna()) == {"Handicap", "Conditions", "Claimer", "Group 3"}
+    assert pool["rennart"].isna().any()                                # Rennen ohne Rennart
+    assert set(pool["alter_kl"].dropna()) == {"2yo", "3yo", "3yo+", "4yo+"}
+    ohne = vb.auswahl(pool, vb.FilterConfig(minw=0.0, mode="none"))
+    ha = vb.auswahl(pool, vb.FilterConfig(minw=0.0, mode="none", rennarten=("Handicap",)))
+    assert len(ha) and (ha["rennart"] == "Handicap").all() and len(ha) == (ohne["rennart"] == "Handicap").sum()
+    assert vb.auswahl(pool, vb.FilterConfig(minw=0.0, mode="none", rennarten=())).empty
+    ak = vb.auswahl(pool, vb.FilterConfig(minw=0.0, mode="none", altersklassen=("3yo+", "4yo+")))
+    assert len(ak) == ohne["alter_kl"].isin(["3yo+", "4yo+"]).sum() > 0
+    n = vb.auswahl(pool, vb.FilterConfig(minw=0.0, mode="none", n_min=7, n_max=10))
+    assert len(n) == ohne["n"].between(7, 10).sum() > 0
+
+
+def test_altersklasse_aus_karte_sonst_aus_den_altern():
+    assert vb.altersklasse_von({"age": "TROIS_ANS_ET_PLUS", "runners": []}) == "3yo+"
+    assert vb.altersklasse_von({"age": "DEUX_ANS"}) == "2yo"
+    r = lambda *alter: {"age": None, "runners": [{"no": i, "age": a} for i, a in enumerate(alter)]}
+    assert vb.altersklasse_von(r(3, 3, 3)) == "3yo"
+    assert vb.altersklasse_von(r(3, 4, 6)) == "3yo+"
+    assert vb.altersklasse_von(r(4, 7)) == "4yo+"
+    assert vb.altersklasse_von(r()) is None
+    assert vb.rennart_von({"type": "Handicap"}) == "Handicap" and vb.rennart_von({}) is None

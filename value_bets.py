@@ -152,6 +152,7 @@ def _pferde_rennen(rennen: dict, datum: str, lam=None) -> list[dict]:
     schatten = (_chance_werte(np.array(ss) / sum(ss), fks, n, plaetze, lam) if all(x is not None and x > 0 for x in ss)
                 else [dict.fromkeys(CHANCE_SPALTEN) for _ in starter])
 
+    rennart, alter_kl = rennart_von(rennen), altersklasse_von(rennen)
     zeilen = []
     for (r, pw, _), pbl, fk_sieg, g_, sh_, rk_, mr_ in zip(starter, p_blind, fks, werte, schatten, fk_rk, mrang):
         fk = r.get("fk") or {}
@@ -167,6 +168,8 @@ def _pferde_rennen(rennen: dict, datum: str, lam=None) -> list[dict]:
             "no": int(r["no"]),
             "horse": r.get("horse"),
             "n": n,
+            "rennart": rennart,                  # Rennart der Karte (Handicap, Conditions, Claimer, Group 1 …)
+            "alter_kl": alter_kl,                # Altersklasse des Rennens: 2yo, 3yo, 3yo+, 4yo+
             **g_,
             **{f"{k}_sh": sh_[k] for k in CHANCE_SPALTEN},
             "fk_sieg": fk_sieg,
@@ -184,6 +187,20 @@ def _pferde_rennen(rennen: dict, datum: str, lam=None) -> list[dict]:
             "paid_places": plaetze,
         })
     return zeilen
+
+
+def rennart_von(rennen: dict) -> str | None:
+    """Rennart der Karte (racecard.kategorie: Handicap, Conditions, Claimer, Group 1 …); fehlt sie: None."""
+    t = rennen.get("type")
+    return str(t).strip() or None if t is not None else None
+
+
+def altersklasse_von(rennen: dict) -> str | None:
+    """Altersklasse des Rennens (2yo, 3yo, 3yo+, 4yo+) wie power_modell.altersgruppe: aus der Altersklasse der Karte
+    (conditions_age), sonst aus den Altern der Starter."""
+    from power_modell import altersgruppe                 # erst hier: power_modell lädt racecard
+    alter = [a for a in (_zahl(r.get("age")) for r in rennen.get("runners") or [] if not r.get("nr")) if a is not None]
+    return altersgruppe(rennen.get("age"), min(alter) if alter else np.nan, max(alter) if alter else np.nan)
 
 
 SIEG_MIT_MORGENQUOTE = ("morgen", "mischung")   # sieg_quelle älterer Karten (21.–23.10.2026): Morgenquote eingemischt
@@ -400,7 +417,7 @@ def load_day(json_path: str | Path, parquet_path: str | Path | None,
 
 def _leerer_pool() -> pd.DataFrame:
     return pd.DataFrame(columns=[
-        "date", "race_id", "race", "course", "no", "horse", "n", "p", "fair", "rank_fq",
+        "date", "race_id", "race", "course", "no", "horse", "n", "rennart", "alter_kl", "p", "fair", "rank_fq",
         "rank_pct", "rel", "fk_sieg", "fk_platz", "cote_dec", "vf", "fk_rk", "mrang", "mrang_rk", "fkt_z", "wert", "ohne_morgenquote", "p_fk",
         "p_model", "p_blind", "p_pq", "p_platz", "fair_platz", "paid_places", "is_top", "festkurse_stand",
         "verfahren", "power_trainiert", "wert_trainiert", "toto_end", "fk_toto", "kurs_rel", "nr", "settled", "pos", "won",
@@ -603,6 +620,10 @@ class FilterConfig:
     min_faktor: float = 0.0     # nur Starter mit Value-Faktor der Karte ≥ min_faktor (0 = ohne; Karten ohne Faktor fallen raus)
     top_kelly_rennen: bool = False   # nur der Starter mit dem höchsten Kelly-Anteil seines Rennens (aller Starter)
     top_wert_rennen: bool = False    # nur der Starter mit dem höchsten Wert (Value) seines Rennens (aller Starter)
+    n_min: int = 0              # nur Rennen mit mindestens so vielen Startern (0 = ohne Untergrenze)
+    n_max: int = 0              # … und höchstens so vielen (0 = ohne Obergrenze)
+    rennarten: tuple | None = None      # nur diese Rennarten (rennart); None = alle, Rennen ohne Rennart nur bei None
+    altersklassen: tuple | None = None  # nur diese Altersklassen (2yo, 3yo, 3yo+, 4yo+); None = alle
     claude: bool = False        # Strategie Claude-Tipps: nur NAP/BET der Durchgänge, alle übrigen Filter ohne Wirkung
 
     def __post_init__(self) -> None:
@@ -682,6 +703,15 @@ def auswahl(pool: pd.DataFrame, f: FilterConfig) -> pd.DataFrame:
     if f.min_faktor:
         vf = pd.to_numeric(pool["vf"], errors="coerce") if "vf" in pool else pd.Series(np.nan, index=pool.index)
         ok &= vf >= f.min_faktor - TOL
+    if f.n_min or f.n_max:                                         # Starter im Rennen von … bis
+        n_ = pd.to_numeric(pool["n"], errors="coerce")
+        if f.n_min:
+            ok &= n_ >= f.n_min
+        if f.n_max:
+            ok &= n_ <= f.n_max
+    for spalte, erlaubt in (("rennart", f.rennarten), ("alter_kl", f.altersklassen)):
+        if erlaubt is not None:                                    # Mehrfachauswahl; fehlt der Wert: heraus
+            ok &= (pool[spalte] if spalte in pool else pd.Series(None, index=pool.index)).isin(list(erlaubt))
     if f.top_kelly_rennen:
         ok &= _bester_im_rennen(pool, kelly_anteil(pool))
     if f.top_wert_rennen:
@@ -1145,7 +1175,7 @@ def modell_toto_verlauf(sel: pd.DataFrame) -> list[dict]:
 TEMPLATE = Path(__file__).with_name("value_dashboard_template.html")
 DASHBOARD_DATEI = "value_dashboard.html"
 _HTML_SPALTEN = [
-    "date", "race_id", "race", "course", "no", "horse", "n", "p", "fair", "rank_fq", "rank_pct",
+    "date", "race_id", "race", "course", "no", "horse", "n", "rennart", "alter_kl", "p", "fair", "rank_fq", "rank_pct",
     "rel", "fk_sieg", "fk_platz", "cote_dec", "vf", "fk_rk", "mrang", "mrang_rk", "fkt_z", "wert", "is_top", "p_fk", "p_model", "p_pq",
     "p_platz", "fair_platz", "toto_end", "fk_toto", "kurs_rel", "p_blind", "nr", "settled", "pos", "won", "placed",
     "sieger_n", *CLAUDE_SPALTEN, *[f"{c}_sh" for c in CHANCE_SPALTEN]]
