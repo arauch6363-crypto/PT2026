@@ -344,6 +344,8 @@ def boden_manuell_anwenden(races: pd.DataFrame, manuell: dict[str, str],
 
 
 MERKZETTEL_DATEI = Path(__file__).with_name("merkzettel.json")   # im Repo, auf GitHub editierbar
+MERK_STARTS = 3          # gemerktes Pferd nur bei den nächsten 3 Starts nach dem Merk-Datum zeigen, danach vergessen
+LAEUFE_DATEN = 5         # je Starter die Daten der letzten 5 Läufe (x["laeufe_daten"]) – zählt die Starts seit gemerkt
 
 
 def pferd_norm(name) -> str:
@@ -389,11 +391,21 @@ def merkzettel_laden(datei: Path | None = None, tag: date | None = None) -> list
     return out
 
 
+def merk_start(x: dict, gemerkt: str | None) -> int | None:
+    """Der wievielte Start nach dem Merk-Datum ist der heutige? Zählt die Läufe in x["laeufe_daten"] (Datenbank,
+    ohne Nichtstarter) nach `gemerkt`, plus 1. None = unbekannt (kein Merk-Datum oder Karte ohne laeufe_daten)."""
+    daten = x.get("laeufe_daten")
+    if not gemerkt or daten is None:
+        return None
+    return sum(str(d) > gemerkt for d in daten) + 1
+
+
 def merkzettel_anwenden(daten: dict, eintraege: list[dict]) -> list[dict]:
-    """Starter der Karte mit Eintrag im Merkzettel markieren: x["merk"] = {notiz, gemerkt} (alte Markierungen werden
-    vorher entfernt, so passt ein zweiter Lauf zum aktuellen Merkzettel). daten["merkzettel"] = Liste der Treffer
-    (Rennen, Startnummer, Pferd, Notiz, nr = Nichtstarter), nach Startzeit. Rückgabe: diese Liste."""
-    treffer = []
+    """Starter der Karte mit Eintrag im Merkzettel markieren: x["merk"] = {notiz, gemerkt, start} (alte Markierungen
+    werden vorher entfernt, so passt ein zweiter Lauf zum aktuellen Merkzettel). Nur bei den ersten MERK_STARTS
+    Starts nach dem Merk-Datum (start = der wievielte), danach ist das Pferd vergessen. daten["merkzettel"] = Liste
+    der Treffer (Rennen, Startnummer, Pferd, Notiz, start, nr = Nichtstarter), nach Startzeit. Rückgabe: diese Liste."""
+    treffer, vergessen = [], []
     for rid, r in (daten.get("races") or {}).items():
         for x in r.get("runners") or []:
             x.pop("merk", None)
@@ -401,16 +413,24 @@ def merkzettel_anwenden(daten: dict, eintraege: list[dict]) -> list[dict]:
             e = next((e for e in eintraege if e["pferd_n"] == n and (not e["vater_n"] or e["vater_n"] == v)), None)
             if e is None:
                 continue
-            x["merk"] = {"notiz": e["notiz"], "gemerkt": e["gemerkt"]}
+            start = merk_start(x, e["gemerkt"])
+            if start is not None and start > MERK_STARTS:
+                vergessen.append(str(x.get("horse")))
+                continue
+            x["merk"] = {"notiz": e["notiz"], "gemerkt": e["gemerkt"], "start": start}
             treffer.append({"race_id": rid, "reunion": r.get("reunion"), "race_no": r.get("race_no"),
                             "time": r.get("time"), "course": r.get("course"), "no": x.get("no"),
                             "horse": x.get("horse"), "notiz": e["notiz"], "gemerkt": e["gemerkt"],
-                            "nr": bool(x.get("nr"))})
+                            "start": start, "nr": bool(x.get("nr"))})
+    if vergessen:
+        print(f"Merkzettel: {', '.join(vergessen)} schon {MERK_STARTS} Starts nach dem Merken gelaufen – vergessen "
+              f"(Eintrag kann aus {MERKZETTEL_DATEI.name} gelöscht werden).")
     treffer.sort(key=lambda t: (str(t["time"] or ""), t["reunion"] or 0, t["race_no"] or 0))
     daten["merkzettel"] = treffer
     if treffer:
         print("Merkzettel – heute am Start: " + "; ".join(
             f"{t['horse']} ({t['course']} R{t['reunion']}C{t['race_no']} {t['time']}, Nr. {t['no']}"
+            + (f", Start {t['start']}/{MERK_STARTS} seit gemerkt" if t["start"] else "")
             + (", Nichtstarter" if t["nr"] else "") + ")" for t in treffer))
     elif eintraege:
         print(f"Merkzettel: {len(eintraege)} Pferd(e) vorgemerkt, heute keins am Start.")
@@ -2857,6 +2877,8 @@ def baue_daten(hist: pd.DataFrame, races_heute: pd.DataFrame, runners_heute: pd.
                 "fehlende_laeufe": fehlende_laeufe(p.get("form"), int((vorher["date"].dt.year == heute.year).sum())
                                                    if len(vorher) else 0),
                 "career": _karriere(vorher, heute),
+                "laeufe_daten": ([d.date().isoformat() for d in vorher["date"].head(LAEUFE_DATEN)]
+                                 if len(vorher) else []),
                 "starts": starts, "wins": _num(p.get("wins"), 0),
                 "places": _num(p.get("places"), 0), "earnings": earn,
                 "earn_per_start": _num(earn / starts, 0) if earn and starts else None,

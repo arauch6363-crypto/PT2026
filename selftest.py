@@ -3288,6 +3288,14 @@ def racecard_pruefen() -> None:
     pruefe(len(tm) == 1 and tm[0]["no"] == 3 and dm["merkzettel"] == tm and xs[0]["merk"]["notiz"] == "unglücklich"
            and "merk" not in xs[1] and "merk" not in xs[2],
            "Merkzettel: Starter markiert (Vater trennt Namensvettern), alte Markierung entfernt")
+    def _mz_start(laeufe):                                # Starts nach dem Merk-Datum (2026-12-08) zählen
+        d_ = {"races": {"R": {"runners": [{"no": 3, "horse": "ZACHARI", "sire": "ANODIN", "laeufe_daten": laeufe}]}}}
+        t_ = rc.merkzettel_anwenden(d_, e9)
+        return t_[0]["start"] if t_ else "weg"
+    pruefe(_mz_start([]) == 1 and _mz_start(["2026-12-08", "2026-11-20"]) == 1
+           and _mz_start(["2026-12-20", "2026-12-08"]) == 2 and _mz_start(["2026-12-28", "2026-12-20", "2026-12-08"]) == 3
+           and _mz_start(["2027-01-05", "2026-12-28", "2026-12-20", "2026-12-08"]) == "weg" and _mz_start(None) is None,
+           "Merkzettel: nur die nächsten 3 Starts nach dem Merk-Datum, danach vergessen (ohne Läufe-Daten: zeigen)")
     mz = _json.loads(rc.MERKZETTEL_DATEI.read_text(encoding="utf-8"))
     pruefe(all(rc.pferd_norm(e.get("pferd")) for e in mz["pferde"]), "merkzettel.json lesbar, jeder Eintrag mit Pferd")
 

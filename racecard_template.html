@@ -1347,7 +1347,7 @@ class Component extends DCLogic {
     const dd0 = new Date(idx.date + 'T12:00:00');
     const merkL = idx.merkzettel || [];
     const merk = { has: merkL.length > 0, rows: merkL.map(t => ({ r: t.reunion, c: t.race_no, time: t.time || '', no: t.no, horse: t.horse,
-      course: t.course ? tc(t.course) + (t.nr ? ' · Nichtstarter' : '') : '', notiz: t.notiz || '', strike: t.nr ? 'line-through' : 'none', op: t.nr ? .6 : 1,
+      course: (t.course ? tc(t.course) : '') + (t.start ? ' · Start ' + t.start + '/3' : '') + (t.nr ? ' · Nichtstarter' : ''), notiz: t.notiz || '', strike: t.nr ? 'line-through' : 'none', op: t.nr ? .6 : 1,
       bg: t.race_id === s.raceId ? 'rgba(217,164,58,.35)' : 'transparent', pick: () => { if (idx.races[t.race_id]) { this.setState({ meeting: t.reunion }); this.pickRace(t.race_id); } } })) };
     const common = { ...base, loading: false, ready: true, merk, tips, tipsOpen: s.tipsOpen, tipsRot: s.tipsOpen ? 90 : 0,
       ct, ctOpen: s.ctOpen, ctRot: s.ctOpen ? 90 : 0, toggleCt: () => this.setState(x => ({ ctOpen: !x.ctOpen })),
@@ -1427,13 +1427,13 @@ class Component extends DCLogic {
         while ((m7 = re7.exec(fs7)) && formTop.length < 7) { const c = m7[1];
           formTop.push(c === '1' ? { c, bg: C.green, fg: C.onGreen, bd: C.green } : (c === '2' || c === '3') ? { c, bg: C.mid, fg: C.ink, bd: C.mid } : { c, bg: 'transparent', fg: C.ink2, bd: C.line }); }
         const kzTop = (x.badges || []).filter(b => !(x.cgd && ['C', 'D', 'CD'].includes(b))).map(b => ({ t: b, ff: 'Archivo,sans-serif', fg: b === 'BF' ? C.bad : C.ink, bg: b === 'BF' ? C.badBg : C.soft, pad: '3px', tip: BADGE[b] }));
-        if (x.merk) kzTop.unshift({ t: '★ Merk', ff: 'Archivo,sans-serif', fg: C.ink, bg: C.gold, pad: '3px', tip: 'Merkzettel' + (x.merk.gemerkt ? ' (gemerkt ' + x.merk.gemerkt + ')' : '') + ': ' + (x.merk.notiz || '') });
+        if (x.merk) kzTop.unshift({ t: '★ Merk', ff: 'Archivo,sans-serif', fg: C.ink, bg: C.gold, pad: '3px', tip: 'Merkzettel' + (x.merk.gemerkt ? ' (gemerkt ' + x.merk.gemerkt + (x.merk.start ? ', Start ' + x.merk.start + '/3' : '') + ')' : '') + ': ' + (x.merk.notiz || '') });
         if (x.cgd) kzTop.push({ t: x.cgd, ff: "'Spline Sans Mono',monospace", fg: C.ink, bg: 'transparent', pad: '0', tip: 'Bilanz vor heute je Buchstabe: C = Kurs, G = Bodengruppe, D = Distanzgruppe · groß = schon gewonnen, klein = platziert, · = gelaufen ohne Platz, ◦ = noch nie gelaufen' });
         const D = x.draw_stat, bd = D && x.draw != null && D.dev != null;
         return { karTxt: 'K ' + (KA.runs ? KA.runs + '/' + KA.wins + '/' + KA.places : '–'), valTxt: 'V ' + (va != null ? kurz(va) : '–'),
           valFg: rkTone(x.rating_rank, x.rating_n), pauseTxt: 'P ' + (x.days ?? '–'), pauseFg: x.days > 60 ? C.bad : C.ink,
           karTip: 'K = Karriere Starts/Siege/Plätze · V = Valeur aufs heutige Gewicht bereinigt' + (x.rating != null ? ' (roh ' + kurz(x.rating) + ')' : '') + ', Farbe nach Rang im Feld · P = Tage seit dem letzten Lauf (rot ab 60)',
-          formTop, kzTop, hasMerk: !!x.merk, merkTxt: x.merk ? (x.merk.notiz || 'Auf dem Merkzettel') + (x.merk.gemerkt ? ' · gemerkt ' + x.merk.gemerkt : '') : '', hasBoxDev: !!bd, boxDevTxt: bd ? sgn(D.dev, 2) + (D.sig ? '✱' : '') : '',
+          formTop, kzTop, hasMerk: !!x.merk, merkTxt: x.merk ? (x.merk.notiz || 'Auf dem Merkzettel') + (x.merk.gemerkt ? ' · gemerkt ' + x.merk.gemerkt : '') + (x.merk.start ? ' · Start ' + x.merk.start + '/3' : '') : '', hasBoxDev: !!bd, boxDevTxt: bd ? sgn(D.dev, 2) + (D.sig ? '✱' : '') : '',
           boxDevFg: bd && D.sig ? (D.dev > 0 ? C.good : C.bad) : C.ink3, boxDevBg: bd && D.sig ? (D.dev > 0 ? C.goodBg : C.badBg) : 'transparent', boxDevPad: bd && D.sig ? '3px' : '0',
           boxDevTip: bd ? 'Box ' + x.draw + ': Ø-Wert ' + fx(D.mean, 2) + ', Abweichung ' + sgn(D.dev, 2) + ' (z ' + sgn(D.z, 1) + ') aus ' + D.n + ' Läufen' + (D.sig ? ' – signifikant' : '') : '' }; })(),
       meta: kurz(x.weight) + ' kg · Box ' + (x.draw ?? '–'), draw: x.draw ?? '–', days: x.days ?? '–', daysFg: x.days > 60 ? C.bad : C.ink,
