@@ -89,6 +89,9 @@ schreiben. Fehlen sie: nicht wetten, berichten.
 5) Ergebnis je Tipp aus der Skriptausgabe übernehmen und „Guthaben danach“ gegen die erwartete Abbuchung
    (tatsächlicher Einsatz aus „PLATZIERT … Einsatz X €“ × 1,05 je Wette) prüfen. Bei Exit-Code 2 danach nichts
    mehr tun (Regel 5).
+6) Steht in der Ausgabe eine Zeile „DIAGNOSE WETTSCHEIN: …“, sie im Bericht vollständig und unverändert in einem
+   Codeblock wiedergeben und `/tmp/ws/*_wettschein.html` nach /mnt/session/outputs kopieren. Sie ist nur
+   Information (kein Fehler, kein Grund für einen neuen Aufruf).
 
 ## WETTEN AUSFÜHREN: Skill "wettstar-bettor"
 - Festkurs-Siegwetten IMMER mit dem Skill "wettstar-bettor" (Skript scripts/bet_multi.py + Anleitung in dessen
