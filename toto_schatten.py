@@ -106,7 +106,7 @@ def merkmale(verlauf: pd.DataFrame, rennen: dict) -> pd.DataFrame:
 
 
 # ---------------------------------------------------------------- Schattenmodus: Bewertung und Ablage
-KANDIDAT_AB = 0.10               # Toto-Kandidat ab Toto-Value +10 % (Q12); ab Arbeitspaket 4 aus wettregel.json
+KANDIDAT_AB = 0.10               # Toto-Kandidat ab Toto-Value +10 % (Q12), falls wettregel.json nicht lesbar ist
 PLATZHALTER = "platzhalter"      # Modellversion, solange nicht trainiert (Q14)
 
 
@@ -132,8 +132,17 @@ def bewerten(mk: pd.DataFrame, modell: tuple[dict, dict] | None = None) -> pd.Da
             df[f"fall_{round(s * 100)}_rel"] = rel[f"fall_{round(s * 100)}_rel"]
         df["modell_version"] = f"v{m1.get('version', '?')}"
     df["toto_value"] = df["markt_siegchance"] * df["endquote_prognose"] * df["sieger_abschlag"] - 1
-    df["kandidat"] = (df["toto_value"] >= KANDIDAT_AB - 1e-9).astype(int)
+    df["kandidat"] = (df["toto_value"] >= _kandidat_ab() - 1e-9).astype(int)
     return df
+
+
+def _kandidat_ab() -> float:
+    """Schwelle des Toto-Kandidaten aus der gültigen Einstellung (wettregel.json, Q33a); sonst KANDIDAT_AB."""
+    try:
+        import wettregel
+        return float(wettregel.schwellen()["toto_kandidat"])
+    except Exception:                                     # nie den Schattenmodus aufhalten
+        return KANDIDAT_AB
 
 
 def datei(base, tag) -> Path:

@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import re
 import warnings
 from dataclasses import dataclass, field
@@ -1178,7 +1179,8 @@ _HTML_SPALTEN = [
     "date", "race_id", "race", "course", "no", "horse", "n", "rennart", "alter_kl", "p", "fair", "rank_fq", "rank_pct",
     "rel", "fk_sieg", "fk_platz", "cote_dec", "vf", "fk_rk", "mrang", "mrang_rk", "fkt_z", "wert", "is_top", "p_fk", "p_model", "p_pq",
     "p_platz", "fair_platz", "toto_end", "fk_toto", "kurs_rel", "p_blind", "nr", "settled", "pos", "won", "placed",
-    "sieger_n", *CLAUDE_SPALTEN, *[f"{c}_sh" for c in CHANCE_SPALTEN]]
+    "sieger_n", *CLAUDE_SPALTEN, *[f"{c}_sh" for c in CHANCE_SPALTEN],
+    "t_tv", "t_ms", "t_eq", "t_ab", "t_ver", "t_q2", "t_pp"]       # Toto-Schattenmodus (toto_dashboard.SPALTEN)
 
 
 def _json_wert(v: Any) -> Any:
@@ -1193,8 +1195,9 @@ def _json_wert(v: Any) -> Any:
     return str(v)
 
 
-def dashboard_daten(pool: pd.DataFrame) -> dict:
-    """Pool kompakt (Spalten + Zeilen, volle Float-Genauigkeit) für die HTML-Seite."""
+def dashboard_daten(pool: pd.DataFrame, toto: dict | None = None) -> dict:
+    """Pool kompakt (Spalten + Zeilen, volle Float-Genauigkeit) für die HTML-Seite. toto: Bericht aus
+    toto_dashboard.bericht (Abschnitt Toto-Schattenmodus); ohne ihn bleibt der Abschnitt aus."""
     zeilen = [[_json_wert(v) for v in r] for r in pool.reindex(columns=_HTML_SPALTEN).itertuples(index=False)] \
         if not pool.empty else []
     regel = wettregel.regel()
@@ -1202,22 +1205,22 @@ def dashboard_daten(pool: pd.DataFrame) -> dict:
             "vorgabe": wettregel.dashboard_vorgabe(),
             "einsatz": {"kelly": regel.kelly, "bank_teil": regel.bank_teil, "mindest": regel.mindest,
                         "nap_faktor": regel.nap_faktor},
-            "erstellt": pd.Timestamp.now(tz="Europe/Paris").strftime("%d.%m.%Y %H:%M")}
+            "erstellt": pd.Timestamp.now(tz="Europe/Paris").strftime("%d.%m.%Y %H:%M"), "toto": toto}
 
 
-def dashboard_html(pool: pd.DataFrame) -> str:
+def dashboard_html(pool: pd.DataFrame, toto: dict | None = None) -> str:
     """Eigenständige HTML-Seite: Filter, Kennzahlen, Grafiken und Tabelle laufen im Browser
     (gleiche Regeln wie ``simulate``)."""
-    js = json.dumps(dashboard_daten(pool), ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+    js = json.dumps(dashboard_daten(pool, toto), ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     seite = TEMPLATE.read_text(encoding="utf-8").replace("/*__DATA__*/null", js, 1)
     return f'<!doctype html>\n<html lang="de">\n{seite}\n</html>\n'
 
 
-def dashboard(pool: pd.DataFrame, pfad: str | Path) -> Path:
+def dashboard(pool: pd.DataFrame, pfad: str | Path, toto: dict | None = None) -> Path:
     """Dashboard als HTML-Datei schreiben (überschreibt eine vorhandene)."""
     pfad = Path(pfad)
     pfad.parent.mkdir(parents=True, exist_ok=True)
-    pfad.write_text(dashboard_html(pool), encoding="utf-8")
+    pfad.write_text(dashboard_html(pool, toto), encoding="utf-8")
     return pfad
 
 
@@ -1234,7 +1237,11 @@ def start(base: str | Path = BASE_DRIVE, ab: str | None = START_DATUM) -> Path:
           + (f" (geschätzt {lam['geschaetzt']})" if lam.get("geschaetzt") else " (Vorgabe – einlauf.aus_historie(BASE) schätzt sie)"))
     pool = load_folder(base / "racecards", base / "parquet" / "pmu_races", ab=ab,
                        starter_ordner=base / "parquet" / "pmu_runners", einlauf_lambda=lam["modell"])
-    pfad = dashboard(pool, base / "racecards" / DASHBOARD_DATEI)
+    toto = None
+    if os.getenv("PT2026_TOTO", "").strip() != "0":          # Toto-Schattenmodus (aus mit PT2026_TOTO=0)
+        import toto_dashboard
+        pool, toto = toto_dashboard.ergaenzen(base, pool)
+    pfad = dashboard(pool, base / "racecards" / DASHBOARD_DATEI, toto)
     tage = pool.loc[pool["settled"].astype(bool), "date"].nunique() if not pool.empty else 0
     k = simulate(pool).kpi_dict
     print(f"Value-Dashboard: {tage} Renntage mit Ergebnis, Standard (¼ Kelly) "

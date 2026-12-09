@@ -74,6 +74,34 @@ def dashboard_vorgabe(datum: str | None = None, datei: Path = DATEI) -> dict:
     return dict(eintrag(datum, datei).get("filter") or {})
 
 
+SCHWELLEN_VORGABE = {"toto_value_b": 0.0, "toto_kandidat": 0.10}   # Toto-Schwellen (Q28, Q12), bis die Datei welche nennt
+
+
+def schwellen(datum: str | None = None, datei: Path = DATEI) -> dict:
+    """Toto-Schwellen, die an ``datum`` gelten: aus dem jüngsten Eintrag bis dahin, der welche nennt (sonst Vorgabe).
+    toto_value_b: Strategie B (Regel-Picks mit Toto-Value ≥), toto_kandidat: Toto-Kandidat (C, Zusatz in D)."""
+    d = None if datum is None else str(datum).replace("-", "")[:8]
+    out = dict(SCHWELLEN_VORGABE)
+    for e in _eintraege(datei):
+        if d is not None and e["ab"].replace("-", "") > d:
+            break
+        out.update({k: float(v) for k, v in (e.get("schwellen") or {}).items()})
+    return out
+
+
+def frist_ab(datei: Path = DATEI) -> str:
+    """Datum (JJJJ-MM-TT), ab dem ehrlich bewertet wird (Q33a, Q50): ``ab`` des jüngsten Eintrags, dessen Auswahl
+    (``filter`` ohne ``st``) oder Schwellen sich vom vorigen unterscheiden; eine reine Einsatz-Änderung zählt nicht."""
+    ab, vorher, schw = None, None, dict(SCHWELLEN_VORGABE)
+    for e in _eintraege(datei):
+        schw = {**schw, **{k: float(v) for k, v in (e.get("schwellen") or {}).items()}}
+        stand = ({k: v for k, v in (e.get("filter") or {}).items() if k != "st"}, schw)
+        if stand != vorher:
+            ab = e["ab"]
+        vorher = stand
+    return ab
+
+
 def _zahl(x) -> float | None:
     try:
         v = float(x)
