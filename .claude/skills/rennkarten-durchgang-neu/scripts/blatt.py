@@ -185,6 +185,7 @@ def merkzettel(d: dict) -> None:
     """Pferde vom Merkzettel des Nutzers (merkzettel.json im Repo), die heute laufen – egal ob Kandidat."""
     for t in d.get("merkzettel") or []:
         print(f"★ MERKZETTEL: {t.get('time')} {str(t.get('race_id'))[-4:]} {t.get('course')} · {t.get('no')} {t.get('horse')}"
+              + (f" (Start {t['start']}/3 seit gemerkt)" if t.get("start") else "")
               + (" (Nichtstarter)" if t.get("nr") else "") + f" – {t.get('notiz') or 'vorgemerkt'}")
 
 
@@ -659,7 +660,9 @@ def blatt(z: dict, r: dict, top_kg: float, titel: str = "") -> None:
     print(f"\n### {titel}{x['no']} {x['horse']} – FK {zahl(z['fk'])} · Modell {pct(z['p'], 1)} · Modell-Rang {z['rang']}/{z['n']} ({drittel(z['rang'], z['n'])}) · "
           f"Value {val}" + (f" · {toto(x)}" if toto(x) else ""))
     if x.get("merk"):
-        print(f"- ★ Merkzettel des Nutzers (gemerkt {x['merk'].get('gemerkt') or '–'}): {x['merk'].get('notiz') or 'vorgemerkt'}")
+        print(f"- ★ Merkzettel des Nutzers (gemerkt {x['merk'].get('gemerkt') or '–'}"
+              + (f", Start {x['merk']['start']}/3" if x["merk"].get("start") else "")
+              + f"): {x['merk'].get('notiz') or 'vorgemerkt'}")
     print("- Auslöser: " + (" · ".join(ausloeser(z, r)) or "keine"))
     print(f"- Pferd: {x.get('age')}j {x.get('sex')}, {starts_im_feld(x, r)}, {x.get('wins')} S, {x.get('places')} P · "
           f"{x.get('weight')} kg (Höchstgewicht {top_kg}) · Marke {zahl(x.get('rating'))} · Box {x.get('draw')} · Laufstil {x.get('style_label')} · "

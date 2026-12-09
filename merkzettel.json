@@ -6,7 +6,8 @@
     "notiz: warum gemerkt – steht in der Karte am Pferd und im Blatt des Skills.",
     "gemerkt: Datum des Laufs, nach dem das Pferd gemerkt wurde (JJJJ-MM-TT); die Karte zeigt nur Starts danach.",
     "bis: optional (JJJJ-MM-TT) – danach kein Hinweis mehr. Leer = bis der Eintrag gelöscht wird.",
-    "Nach dem nächsten Start: Eintrag löschen oder Notiz ergänzen."
+    "Die Karte zeigt das Pferd nur bei den nächsten 3 Starts nach dem Merk-Datum, danach ist es vergessen.",
+    "Nach dem 3. Start: Eintrag löschen (stört aber nicht, die Karte zeigt ihn nicht mehr)."
   ],
   "pferde": [
     {
