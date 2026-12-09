@@ -318,3 +318,32 @@ def test_trainieren_legt_geradlinig_ab(tmp_path):
     assert "modell_2" in m2["geradlinig"] and "modell_1" not in m2["geradlinig"]
     assert all(a.startswith("M2 ") for a in m2["geradlinig"]["auffaellig"])
     assert "Auffällig:" in tm.geradlinig_text(erg["geradlinig"])
+
+
+def test_geradlinig_kleine_stufen_nicht_auffaellig():
+    rng = np.random.default_rng(6)
+    p2 = pd.DataFrame({c: rng.normal(0, 1, 400) for c in tm.M2_MERKMALE})
+    p2["grosse_prise"] = 0.0
+    p2.loc[:2, "grosse_prise"] = 1.0                                # nur 3 Starter in Stufe „1“ …
+    p2["l_toto"] = np.log(rng.uniform(5, 30, 400))
+    p2["prog"] = np.exp(p2["l_toto"])
+    p2["eq"] = p2["prog"] * np.exp(rng.normal(0, 0.05, 400))
+    p2.loc[:2, "eq"] = p2.loc[:2, "prog"] * np.array([1.9, 2.0, 2.1])   # … mit riesigem Ausschlag
+    p2["sieg"] = 0
+    g = tm.geradlinig(pd.DataFrame(), p2)
+    stufe1 = g["modell_2"]["grosse_prise"]["alle"][1]
+    assert stufe1["starter"] == 3 and stufe1["z"] >= tm.GERADLINIG_Z    # in der Tabelle sichtbar …
+    assert not any(a.startswith("M2 grosse_prise") for a in g["auffaellig"])   # … aber nicht auffällig
+
+
+def test_anteile_summe_eins_und_trainingsbericht(tmp_path):
+    a = tm.anteile({"gleich": 2.5, "power": 2.1, "karte": 2.05, "modell": 2.0})
+    assert a["gesamt"] == 0.5 and a["power"] == 0.8 and a["value_faktor_schichten"] == 0.1
+    assert a["power"] + a["value_faktor_schichten"] + a["markt_verlauf"] == pytest.approx(1.0)
+    assert tm.anteile({"gleich": 2.0, "power": 2.1, "karte": 2.1, "modell": 2.0}) is None   # kein Gewinn
+    assert tm.anteile({"modell": 2.0}) is None                                             # alte Version
+    ablage(tmp_path, 14)
+    erg = tm.trainieren(tmp_path, START + timedelta(days=14), log=lambda *_: None)
+    p1 = erg["pruefung"]["modell_1"]
+    assert {"gleich", "karte"} <= set(p1["log_loss"]) and p1["log_loss"]["gleich"] > p1["log_loss"]["power"]
+    assert p1["anteile"]["power"] > 0

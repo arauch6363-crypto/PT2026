@@ -318,6 +318,16 @@ Q19 wurde offen gelassen. Die Empfehlung gilt, bis der Nutzer etwas anderes sagt
 Danach die Begriffe ins Glossar (**erledigt** mit Arbeitspaket 3) und gegebenenfalls ein ADR zum Schattenmodus
 (**erledigt**: `docs/adr/0004-toto-schattenmodus.md`).
 
+### Nachträge zum Training (09.12.2026)
+
+- **Prüfung „geradlinig“ mit Mindestgröße:** auffällig nur Stufen mit mindestens 20 Startern, bei Modell 1 zusätzlich
+  mindestens 5 erwarteten Siegern (`GERADLINIG_MIN_STARTER`, `GERADLINIG_MIN_ERWARTET`). Anlass: in v1 standen
+  Stufen mit 2 Startern und z +11 als auffällig. Kleine Stufen bleiben in der Tabelle.
+- **Erklärungsanteile von Modell 1** (`toto_modell.anteile`, in der rollierenden Prüfung unter
+  `pruefung.modell_1.anteile`): Gewinn an Log-Loss des Siegers gegenüber „alle gleich“ (1 ÷ Starter), aufgeteilt in
+  Power-Siegchance, Value-Faktor und Schichten (Modell-Siegchance der Karte, `l_power + l_schicht`, gegen Power) und
+  Markt und Verlauf (Modell 1 gegen Karte). Das Dashboard zeigt sie für die jüngste Version. v1 hat sie noch nicht.
+
 ### Umsetzung Arbeitspaket 4 (09.12.2026)
 
 - **Aufteilung:** `toto_dashboard.py` liefert, was nicht vom Filter abhängt (Schattenwerte je Starter als Spalten
@@ -441,6 +451,23 @@ Arbeitspaket weiter. Bei Problemen wird `PT2026_TOTO=0` gesetzt.
   Pipeline auch `python selftest.py`.
 - Wetten werden erst platziert, wenn der Nutzer den Schattenmodus ausdrücklich beendet. Das ist ein eigener Plan.
 
+### Toto-Wetten direkt von der VM (für den späteren eigenen Plan, Stand 09.12.2026)
+
+Wenn der Schattenmodus gezeigt hat, dass B oder D sich bewähren (Q33c), sollen die Toto-Wetten direkt von der VM
+kommen, unmittelbar nach dem Schattenmodus bei der 2-min-Abfrage.
+
+| # | Festgestellt bzw. entschieden |
+|---|---|
+| Q60 | **Wettstar nimmt Toto-Wetten bis direkt zum Start an** (Auskunft des Nutzers, 09.12.2026). Das 2-min-Fenster reicht also; der Entscheidungszeitpunkt bleibt 2 min (Q38). |
+| Q61 | **Wettstars „Sieg (Toto)“ zahlt die PMU-Endquote aus** (Auskunft des Nutzers). Die Schattenzahlen zur echten Endquote gelten damit auch für Wetten über Wettstar. |
+| Q62 | **Toto-Wetten über Wettstar ohne Wettsteuer** (Auskunft des Nutzers). Die Strategien A–D im Dashboard rechnen zu Recht ohne die 5 % (anders als die Festkurs-Wetten). |
+| Q63 | **Mindesteinsatz Toto vermutlich 1 €** (Auskunft des Nutzers, vor dem eigenen Plan bestätigen). |
+| Q64 | **Nicht über den Managed Agent.** Eine Claude-Sitzung je Auslösung braucht eine bis mehrere Minuten und schwankt stark. Stattdessen ein festes Playwright-Skript auf der VM (wie `bet_multi.py`), mit vorher eingeloggtem Browser, aufgerufen von `toto.Erfassung` direkt nach `rennen_schatten`; Auswahl nach festen Regeln (B oder D mit den Schwellen aus `wettregel.json`), Einsatz und Grenzen (Guthaben, höchstens 1 je Rennen) wie beim Wett-Agenten. Erwartet: 10–30 s je Wette. |
+
+Vor dem eigenen Plan zu messen: wie viele Sekunden zwischen der 2-min-Abfrage und der fertigen Schattenzeile
+vergehen (aus den Zeitstempeln der Toto-Dateien), und wie lange eine Toto-Wette bei Wettstar mit eingeloggtem
+Browser dauert.
+
 ## Offene Punkte für später
 
 - Schwelle für den Toto-Kandidaten (+10 %) aus den Schattendaten neu wählen. Jede neue Schwelle ist ein neuer
@@ -454,3 +481,11 @@ Arbeitspaket weiter. Bei Problemen wird `PT2026_TOTO=0` gesetzt.
   (Q45).
 - Einfluss des eigenen Einsatzes, falls doch kleine Pools gespielt werden (Q13).
 - Wechsel von Ridge zu Boosting bei Modell 2, sobald genug Daten da sind.
+- **Ränge als Merkmale in Modell 1** (Rang der fairen Quote, Rang relativ zum Feld, Rang des Values; vorgeschlagen
+  am 09.12.2026). Verhältnisse wie faire Quote ÷ Festkurs oder faire Quote ÷ Toto 60/15/2 bringen nichts Neues: in
+  log sind sie Summen vorhandener Merkmale (`l_power`, `l_schicht`, `l_fk`, `l_toto`, Bewegungen). Ränge sind dagegen
+  nicht linear. Ab etwa 6 Wochen Daten als Variante in der rollierenden Prüfung gegen das jetzige Modell; übernommen
+  nur, wenn klar besser. Hinweis vorher: die Prüfung „geradlinig“ bei `l_power`.
+- **Faire Quote in Modell 2** (vorgeschlagen am 09.12.2026): Modell 2 kennt das Power-Modell bisher nicht. Merkmal
+  log(Toto-Quote 2 min ÷ faire Quote) prüft, ob das späte Geld dorthin geht, wo das eigene Modell den Wert sieht. Das
+  ist in Modell 2 neue Information. Ebenfalls ab etwa 6 Wochen als Variante in der rollierenden Prüfung.
