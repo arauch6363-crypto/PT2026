@@ -441,6 +441,23 @@ Arbeitspaket weiter. Bei Problemen wird `PT2026_TOTO=0` gesetzt.
   Pipeline auch `python selftest.py`.
 - Wetten werden erst platziert, wenn der Nutzer den Schattenmodus ausdrücklich beendet. Das ist ein eigener Plan.
 
+### Toto-Wetten direkt von der VM (für den späteren eigenen Plan, Stand 09.12.2026)
+
+Wenn der Schattenmodus gezeigt hat, dass B oder D sich bewähren (Q33c), sollen die Toto-Wetten direkt von der VM
+kommen, unmittelbar nach dem Schattenmodus bei der 2-min-Abfrage.
+
+| # | Festgestellt bzw. entschieden |
+|---|---|
+| Q60 | **Wettstar nimmt Toto-Wetten bis direkt zum Start an** (Auskunft des Nutzers, 09.12.2026). Das 2-min-Fenster reicht also; der Entscheidungszeitpunkt bleibt 2 min (Q38). |
+| Q61 | **Wettstars „Sieg (Toto)“ zahlt die PMU-Endquote aus** (Auskunft des Nutzers). Die Schattenzahlen zur echten Endquote gelten damit auch für Wetten über Wettstar. |
+| Q62 | **Toto-Wetten über Wettstar ohne Wettsteuer** (Auskunft des Nutzers). Die Strategien A–D im Dashboard rechnen zu Recht ohne die 5 % (anders als die Festkurs-Wetten). |
+| Q63 | **Mindesteinsatz Toto vermutlich 1 €** (Auskunft des Nutzers, vor dem eigenen Plan bestätigen). |
+| Q64 | **Nicht über den Managed Agent.** Eine Claude-Sitzung je Auslösung braucht eine bis mehrere Minuten und schwankt stark. Stattdessen ein festes Playwright-Skript auf der VM (wie `bet_multi.py`), mit vorher eingeloggtem Browser, aufgerufen von `toto.Erfassung` direkt nach `rennen_schatten`; Auswahl nach festen Regeln (B oder D mit den Schwellen aus `wettregel.json`), Einsatz und Grenzen (Guthaben, höchstens 1 je Rennen) wie beim Wett-Agenten. Erwartet: 10–30 s je Wette. |
+
+Vor dem eigenen Plan zu messen: wie viele Sekunden zwischen der 2-min-Abfrage und der fertigen Schattenzeile
+vergehen (aus den Zeitstempeln der Toto-Dateien), und wie lange eine Toto-Wette bei Wettstar mit eingeloggtem
+Browser dauert.
+
 ## Offene Punkte für später
 
 - Schwelle für den Toto-Kandidaten (+10 %) aus den Schattendaten neu wählen. Jede neue Schwelle ist ein neuer
