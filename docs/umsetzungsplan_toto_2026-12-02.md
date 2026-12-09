@@ -21,7 +21,9 @@ Danach die ersten drei Toto-Tage (04.–06.12.) gegen Endquote und Einlauf gepr�
 ist umgesetzt (`toto_modell.py`, Einbau in `tagesablauf.morgen`); was dabei festgelegt wurde, steht unter
 „Umsetzung Arbeitspaket 3“.
 
-**Stand 09.12.2026:** Probetraining auf der VM mit den Tagen 04.–08.12. (nicht abgelegt): 58 Rennen, Modell 1 gegen
+**Stand 09.12.2026:** Erstes Training auf Wunsch des Nutzers vorgezogen (statt 11.12., ändert Q10): **v1** am 09.12.
+auf der VM von Hand mit den Tagen 04.–08.12. abgelegt; die Automatik trainiert damit erst wieder am Montag, 14.12.
+(v2), der frühe Anzeiger (Q33b) liegt am 06.01.2027. Kennzahlen von v1: 58 Rennen, Modell 1 gegen
 Markt 2 min −0,053 (z −0,6), Modell 2 gegen Platzhalter −0,033 (z −6,5), Sieger-Abschlag 0,970. Arbeitspaket 4
 (Dashboard) ist umgesetzt (`toto_dashboard.py`, Abschnitt im Value-Dashboard), siehe „Umsetzung Arbeitspaket 4“;
 dazu die Prüfung „wirkt jedes Merkmal geradlinig?“ im Training und ADR 0004 zum Schattenmodus. Damit sind alle
