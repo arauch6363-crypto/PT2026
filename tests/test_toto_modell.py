@@ -256,3 +256,65 @@ def test_merkmale_p_modell_je_rennen_normiert():
     assert list(m["p_modell"]) == pytest.approx([0.75, 0.25])
     g = tm.grund(m)
     assert list(g["l_schicht"]) == pytest.approx([math.log(0.75 / 0.5), math.log(0.25 / 0.5)])
+
+
+# ---------------------------------------------------------------- Prüfung: wirkt ein Merkmal geradlinig?
+def _s1_mit_schwelle(rng, n_rennen=400, n=8):
+    """Modell-1-Vorhersagen ohne bew_5_2_rel; in Wahrheit gewinnt nur die stärkste Bewegung deutlich öfter."""
+    zeilen = []
+    for r in range(n_rennen):
+        x = rng.normal(0, 1, n)
+        wahr = np.exp(np.where(x > 0.85, 1.2, 0.0))
+        wahr /= wahr.sum()
+        s = int(rng.choice(n, p=wahr))
+        for i in range(n):
+            z = {c: 0.0 for c in tm.M1_MERKMALE}
+            z.update(bew_5_2_rel=x[i], race_id=f"R{r}", sieg=int(i == s), p=1 / n, l_toto=math.log(n))
+            zeilen.append(z)
+    return pd.DataFrame(zeilen)
+
+
+def test_geradlinig_findet_schwelle_in_oberster_stufe():
+    s1 = _s1_mit_schwelle(np.random.default_rng(3))
+    g = tm.geradlinig(s1, pd.DataFrame())
+    tab = g["modell_1"]["bew_5_2_rel"]["alle"]
+    assert len(tab) == tm.GERADLINIG_STUFEN
+    assert tab[-1]["ae"] > 1.5 and tab[-1]["z"] >= tm.GERADLINIG_Z
+    assert all(z["ae"] < 1.1 for z in tab[:3])
+    assert any("bew_5_2_rel [alle] 5:" in a for a in g["auffaellig"])
+    assert sum(z["sieger"] for z in tab) == 400                   # jede Zeile genau einer Stufe zugeordnet
+
+
+def test_geradlinig_ohne_muster_nichts_auffaellig():
+    rng = np.random.default_rng(4)
+    s1 = _s1_mit_schwelle(rng)
+    s1["bew_5_2_rel"] = rng.normal(0, 1, len(s1))                  # Merkmal ohne Zusammenhang mit dem Sieg
+    assert not [a for a in tm.geradlinig(s1, pd.DataFrame())["auffaellig"] if "bew_5_2_rel" in a]
+
+
+def test_geradlinig_modell_2_und_kennzeichen_als_eigene_stufen():
+    rng = np.random.default_rng(5)
+    n = 3000
+    p2 = pd.DataFrame({c: rng.normal(0, 1, n) for c in tm.M2_MERKMALE})
+    p2["grosse_prise"] = (rng.random(n) < 0.3).astype(float)
+    p2["l_toto"] = np.log(rng.uniform(1.5, 30, n))
+    p2["prog"] = np.exp(p2["l_toto"])
+    p2["eq"] = p2["prog"] * np.exp(rng.normal(0, 0.1, n) - 0.3 * p2["grosse_prise"])   # große Prise: Quote fällt
+    p2["sieg"] = 0
+    g = tm.geradlinig(pd.DataFrame(), p2)
+    tab = g["modell_2"]["grosse_prise"]["alle"]
+    assert [z["stufe"] for z in tab] == ["0", "1"]
+    assert tab[1]["faktor"] < 0.8 and tab[1]["z"] <= -tm.GERADLINIG_Z
+    assert any(a.startswith("M2 grosse_prise [alle] 1:") for a in g["auffaellig"])
+    assert "M2 grosse_prise [alle]" in tm.geradlinig_text(g, "grosse_prise")
+
+
+def test_trainieren_legt_geradlinig_ab(tmp_path):
+    ablage(tmp_path, 14)
+    erg = tm.trainieren(tmp_path, START + timedelta(days=14), log=lambda *_: None)
+    m1, m2 = tm.laden(tmp_path)
+    assert "bew_5_2_rel" in erg["geradlinig"]["modell_1"]
+    assert "modell_1" in m1["geradlinig"] and "modell_2" not in m1["geradlinig"]
+    assert "modell_2" in m2["geradlinig"] and "modell_1" not in m2["geradlinig"]
+    assert all(a.startswith("M2 ") for a in m2["geradlinig"]["auffaellig"])
+    assert "Auffällig:" in tm.geradlinig_text(erg["geradlinig"])

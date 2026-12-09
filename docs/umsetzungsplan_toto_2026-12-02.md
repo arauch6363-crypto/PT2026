@@ -292,6 +292,13 @@ Q19 wurde offen gelassen. Die Empfehlung gilt, bis der Nutzer etwas anderes sagt
    - Endquote und Sieger über `tagesergebnis.lesen()`, fehlende Karten-Werte (`sieg`) über `karte.py`;
      `merkmale()` schreibt zusätzlich `p_modell` (Q51);
      Zeilen mit `p_quelle` ≠ `blind` (Q58) gesondert behandeln.
+   - **Prüfung „wirkt jedes Merkmal geradlinig?“** (ergänzt am 09.12.2026, `toto_modell.geradlinig`): auf den
+     rollierenden Vorhersagen je Merkmal 5 gleich große Stufen (Kennzeichen: je Wert), getrennt für alle Starter,
+     Favoriten (Toto 2 min < 4) und Außenseiter. Modell 1: A/E der Sieger je Stufe, Modell 2: Endquote ÷ Prognose je
+     Stufe, jeweils mit z. Läuft bei jedem Training mit und steht in `m{1,2}_vN.json` unter `geradlinig`; ab 6 Wochen
+     Daten nennt das Protokoll die auffälligen Stufen (|z| ≥ 3, streng, weil rund 150 Stufen gleichzeitig geprüft
+     werden). Lesbar mit `toto_modell.geradlinig_text(m1["geradlinig"], "bew_5_2_rel")`. Ein Befund wird nicht direkt
+     übernommen, sondern als Variante (Kennzeichen, Stufe, Wechselwirkung) in der rollierenden Prüfung bestätigt.
 4. **Dashboard**: Trainingsteil sowie der Abschnitt Toto-Schattenmodus in `value_bets.py` und
    `value_dashboard_template.html`. Der Abschnitt nutzt den eingestellten Filter (`auswahl()`) als Wettregel und
    zeigt die Strategien A, B, C und D (Q28, Q31, Q34), dazu die gültige Einstellung mit Datum (Q30, Q33a). Die

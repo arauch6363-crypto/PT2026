@@ -11,6 +11,7 @@ Rennen normiert (Q47); dazu der Sieger-Abschlag (Q42).
     toto_modell.laden(base)                        → (m1, m2) der jüngsten Version oder None
     toto_modell.markt_siegchance(m1, mk)           → Markt-Siegchance je Zeile (mk aus toto_schatten.merkmale)
     toto_modell.endquote_prognose(m2, mk)          → Endquote-Prognose je Zeile, je Rennen normiert
+    toto_modell.geradlinig_text(m1["geradlinig"])  → je Merkmal und Stufe A/E bzw. Endquote ÷ Prognose (wirkt es geradlinig?)
 
 Trainingsdaten: je Tag mit Toto-Datei die Merkmale aus toto_schatten.merkmale() (dieselbe Funktion wie im
 Schattenmodus) mit dem Rennen aus der gespeicherten Karte (karte.py), Endquote, Plätze und Nichtstarter aus
@@ -43,6 +44,9 @@ ABSCHLAG_BREMSE = 20                 # Sieger-Abschlag: so viele gedachte Sieger
 ERSTES_NACH_TAGEN = 7                # erstes Training, sobald so viele Tage seit der ersten Toto-Datei vergangen sind
 MONTAG = 0                           # danach jeden Montag (Q10/Q18)
 FAVORIT_BIS = 4.0                    # Diagnose Q46: Favorit = Toto-Quote 2 min unter dieser Quote
+GERADLINIG_STUFEN = 5                # Prüfung „wirkt ein Merkmal geradlinig?“: so viele gleich große Stufen je Merkmal
+GERADLINIG_AB_TAGE = 42              # … erst ab so vielen Tagen Daten im Protokoll (vorher zu wenige Sieger je Stufe)
+GERADLINIG_Z = 3.0                   # … auffällig ab |z| (streng, weil ~150 Stufen gleichzeitig geprüft werden)
 
 M1_MERKMALE = ["l_power", "l_vf", "l_schicht", "l_fk", "l_toto", "bew_60_5_rel", "bew_5_2_rel",
                "fall_125_rel", "fall_160_rel", "grosse_prise"]
@@ -416,9 +420,12 @@ def _paar(a: pd.Series, b: pd.Series) -> dict:
             "z": round(float(x.mean()) / se, 2) if se > 0 else 0.0}
 
 
-def _rollierend(df: pd.DataFrame, l1: float, l2: float, pruefen: Callable[[], None]) -> tuple[pd.DataFrame, pd.DataFrame]:
+def _rollierend(df: pd.DataFrame, l1: float, l2: float, pruefen: Callable[[], None],
+                starter: list | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Jede Woche ab der zweiten mit Modellen aus allen Wochen davor vorhersagen. Rückgabe: je Rennen Log-Loss des
-    Siegers (Modell 1, Sieg-Fassung, Power, Markt 2 min, Markt Endquote) und je Starter Prognose von Modell 2."""
+    Siegers (Modell 1, Sieg-Fassung, Power, Markt 2 min, Markt Endquote) und je Starter Prognose von Modell 2 (mit
+    dessen Merkmalen, relativ wie im Modell). starter: Liste, an die je Woche die Starter-Vorhersagen von Modell 1 mit
+    dessen Merkmalen angehängt werden (für geradlinig())."""
     w = _woche(df)
     r1, r2 = [], []
     for wo in sorted(set(w))[1:]:
@@ -427,8 +434,13 @@ def _rollierend(df: pd.DataFrame, l1: float, l2: float, pruefen: Callable[[], No
         g = geraden(vor)
         m1v, hm = _m1_rennen(vor), _m1_rennen(hier)
         if m1v["race_id"].nunique() >= 2 and not hm.empty:
+            p1 = _m1_vorhersage(m1_anpassen(vor, g, l1), hm)
+            if starter is not None:
+                r = relativ(hm, g)
+                starter.append(r[M1_MERKMALE].assign(woche=wo, sieg=r["sieg"].to_numpy(), p=p1,
+                                                     l_toto=r["l_toto"].to_numpy()))
             ll = pd.DataFrame({
-                "modell": _ll_sieger(_m1_vorhersage(m1_anpassen(vor, g, l1), hm), hm),
+                "modell": _ll_sieger(p1, hm),
                 "nur_sieg": _ll_sieger(_m1_vorhersage(m1_anpassen(vor, g, l1, (1.0, 0.0, 0.0)), hm), hm),
                 "power": _ll_sieger(_softmax(hm["l_power"].to_numpy(), hm["race_id"].astype(str).to_numpy()), hm),
                 "markt_2": _ll_sieger(_markt(hm, f"toto_{LETZTE}"), hm),
@@ -438,9 +450,11 @@ def _rollierend(df: pd.DataFrame, l1: float, l2: float, pruefen: Callable[[], No
         h2 = hier[_m2_ziel(hier).notna() & hier["l_toto"].notna()]
         if not h2.empty and _m2_ziel(vor).notna().sum() >= 10:
             m2 = m2_anpassen(vor, g, l2)
+            r = relativ(h2, g)
             r2.append(pd.DataFrame({"woche": wo, "sieg": h2["sieg"].to_numpy(), "eq": h2["endquote"].to_numpy(float),
                                     "q2": h2[f"toto_{LETZTE}"].to_numpy(float), "prog": _m2_vorhersage(m2, h2),
-                                    "abschlag": m2["sieger_abschlag"]}))
+                                    "abschlag": m2["sieger_abschlag"], "l_toto": r["l_toto"].to_numpy(),
+                                    **{c: r[c].to_numpy(float) for c in M2_MERKMALE}}))
     return (pd.concat(r1) if r1 else pd.DataFrame()), (pd.concat(r2, ignore_index=True) if r2 else pd.DataFrame())
 
 
@@ -480,6 +494,96 @@ def _kreuzvalidierung(df: pd.DataFrame, pruefen) -> dict:
     f2 = min(erg, key=lambda f: erg[f][1])
     return {"m1": M1_STRAFE * f1, "m2": M2_STRAFE * f2,
             "gitter": {str(f): {"m1_log_loss": round(v[0], 4), "m2_mse": round(v[1], 5)} for f, v in erg.items()}}
+
+
+# ---------------------------------------------------------------- Prüfung: wirkt ein Merkmal geradlinig?
+def _stufen_von(x: pd.Series, k: int = GERADLINIG_STUFEN) -> pd.Series:
+    """Stufe je Zeile: bei höchstens k verschiedenen Werten der Wert selbst, sonst k gleich große Stufen nach Rang;
+    fehlende Werte als eigene Stufe „fehlt“. Bezeichnung „von … bis“ (Werte wie im Modell, vor dem Standardisieren)."""
+    x = pd.to_numeric(x, errors="coerce").astype(float)
+    out = pd.Series("fehlt", index=x.index, dtype=object)
+    ok = x.notna()
+    if not ok.any():
+        return out
+    werte = np.sort(x[ok].unique())
+    if len(werte) <= k:
+        out[ok] = x[ok].map(lambda v: f"{v:g}")
+        return out
+    nr = pd.qcut(x[ok].rank(method="first"), k, labels=False)
+    grenzen = x[ok].groupby(nr).agg(["min", "max"])
+    out[ok] = nr.map(lambda i: f"{i + 1}: {grenzen.loc[i, 'min']:.3g} … {grenzen.loc[i, 'max']:.3g}")
+    return out
+
+
+def _gruppen(d: pd.DataFrame) -> dict[str, pd.Series]:
+    fav = np.exp(d["l_toto"]) < FAVORIT_BIS
+    return {"alle": pd.Series(True, index=d.index), "favoriten": fav, "aussenseiter": ~fav & d["l_toto"].notna()}
+
+
+def geradlinig(s1: pd.DataFrame, p2: pd.DataFrame, k: int = GERADLINIG_STUFEN) -> dict:
+    """Ob die Merkmale geradlinig wirken, auf den rollierenden Vorhersagen (nicht auf den Lerndaten): je Merkmal k
+    Stufen, je Stufe – getrennt für alle Starter, Favoriten (Toto 2 min < FAVORIT_BIS) und Außenseiter –
+    Modell 1: Sieger tatsächlich ÷ laut Modell (A/E) mit z = (T − E) ÷ √Σp(1 − p);
+    Modell 2: tatsächliche ÷ vorhergesagte Endquote im geometrischen Mittel (Faktor), z der Abweichung vom Mittel der
+    Gruppe. Liegen die Stufen eines Merkmals nicht alle um 1, wirkt es nicht geradlinig (Schwelle, Kurve, Wechsel-
+    wirkung mit der Quotenhöhe). „auffaellig“: Stufen mit |z| ≥ GERADLINIG_Z."""
+    out: dict = {"modell_1": {}, "modell_2": {}, "auffaellig": []}
+    if not s1.empty:
+        out["modell_1_sieger"] = int(s1["sieg"].sum())
+        for c in M1_MERKMALE:
+            st = _stufen_von(s1[c], k)
+            tab = {}
+            for gname, gmask in _gruppen(s1).items():
+                d = s1[gmask]
+                zeilen = []
+                for stufe, x in d.groupby(st[gmask], sort=True):
+                    t, e = float(x["sieg"].sum()), float(x["p"].sum())
+                    v = float((x["p"] * (1 - x["p"])).sum())
+                    z = (t - e) / math.sqrt(v) if v > 0 else 0.0
+                    zeilen.append({"stufe": stufe, "starter": int(len(x)), "sieger": int(t), "erwartet": round(e, 2),
+                                   "ae": round(t / e, 3) if e > 0 else None, "z": round(z, 2)})
+                    if abs(z) >= GERADLINIG_Z:
+                        out["auffaellig"].append(f"M1 {c} [{gname}] {stufe}: A/E {t / e:.2f} (z {z:+.1f})")
+                tab[gname] = zeilen
+            out["modell_1"][c] = tab
+    if not p2.empty:
+        res = np.log(p2["eq"] / p2["prog"])
+        out["modell_2_starter"] = int(res.notna().sum())
+        for c in M2_MERKMALE:
+            st = _stufen_von(p2[c], k)
+            tab = {}
+            for gname, gmask in _gruppen(p2).items():
+                rg = res[gmask].dropna()
+                mitte = float(rg.mean()) if len(rg) else 0.0
+                zeilen = []
+                for stufe, x in rg.groupby(st[gmask].loc[rg.index], sort=True):
+                    se = float(x.std(ddof=1) / math.sqrt(len(x))) if len(x) > 1 else 0.0
+                    z = (float(x.mean()) - mitte) / se if se > 0 else 0.0
+                    zeilen.append({"stufe": stufe, "starter": int(len(x)), "faktor": round(math.exp(float(x.mean())), 3),
+                                   "z": round(z, 2)})
+                    if abs(z) >= GERADLINIG_Z:
+                        out["auffaellig"].append(f"M2 {c} [{gname}] {stufe}: Endquote ÷ Prognose "
+                                                 f"{math.exp(float(x.mean())):.2f} (z {z:+.1f})")
+                tab[gname] = zeilen
+            out["modell_2"][c] = tab
+    return out
+
+
+def geradlinig_text(g: dict, merkmal: str | None = None, gruppe: str = "alle") -> str:
+    """Die Tabellen aus geradlinig() lesbar (für die Konsole); merkmal: nur dieses, gruppe: alle/favoriten/aussenseiter."""
+    zeilen = []
+    for m, kopf in (("modell_1", "A/E"), ("modell_2", "Endquote ÷ Prognose")):
+        for c, tab in g.get(m, {}).items():
+            if merkmal and c != merkmal:
+                continue
+            zeilen.append(f"{'M1' if m == 'modell_1' else 'M2'} {c} [{gruppe}] – {kopf}")
+            for z in tab.get(gruppe, []):
+                wert = z["ae"] if m == "modell_1" else z["faktor"]
+                mehr = f", Sieger {z['sieger']}/{z['erwartet']}" if m == "modell_1" else ""
+                zeilen.append(f"   {z['stufe']:<28} {wert if wert is not None else '–':>6}  z {z['z']:+5.1f}"
+                              f"  (n {z['starter']}{mehr})")
+    zeilen.append("Auffällig: " + ("; ".join(g.get("auffaellig", [])) or "nichts"))
+    return "\n".join(zeilen)
 
 
 # ---------------------------------------------------------------- Diagnose des ersten Laufs
@@ -548,8 +652,13 @@ def trainieren(base, tag: date, frist: datetime | None = None, uhr: Callable[[],
     else:
         cv, l1, l2, art = None, M1_STRAFE, M2_STRAFE, "fest"
     pruefen()
-    ll, p2 = _rollierend(df, l1, l2, pruefen)
+    s1: list = []
+    ll, p2 = _rollierend(df, l1, l2, pruefen, starter=s1)
     pruefung = _pruefung(ll, p2)
+    gerade = geradlinig(pd.concat(s1, ignore_index=True) if s1 else pd.DataFrame(), p2)
+    if spanne >= GERADLINIG_AB_TAGE:
+        log("Toto-Training, wirkt jedes Merkmal geradlinig? Auffällig: "
+            + ("; ".join(gerade["auffaellig"]) or "nichts"))
     pruefen()
     g = geraden(df)
     m1, m2 = m1_anpassen(df, g, l1), m2_anpassen(df, g, l2)
@@ -561,9 +670,13 @@ def trainieren(base, tag: date, frist: datetime | None = None, uhr: Callable[[],
     m1["rueckfall_sieg"] = int((df["p_quelle"].astype(str) == "sieg").sum())
     m1["ohne_power"] = int(df["l_power"].isna().sum())
     m1["diagnose"] = m2["diagnose"] = diagnose(df, g)
+    for m, eigen, fremd in ((m1, "1", "2"), (m2, "2", "1")):
+        m["geradlinig"] = {k: v for k, v in gerade.items() if fremd not in k}
+        m["geradlinig"]["auffaellig"] = [a for a in gerade["auffaellig"] if a.startswith(f"M{eigen} ")]
     v = _schreiben(base, m1, m2)
     return {"version": v, "rennen": int(df["race_id"].nunique()), "starter": int(len(df)), "tage": len(tage),
-            "strafe_art": art, "sieger_abschlag": m2["sieger_abschlag"], "pruefung": pruefung}
+            "strafe_art": art, "sieger_abschlag": m2["sieger_abschlag"], "pruefung": pruefung,
+            "geradlinig": gerade}
 
 
 def kurz(erg: dict) -> str:
