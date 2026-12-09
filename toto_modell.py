@@ -47,6 +47,8 @@ FAVORIT_BIS = 4.0                    # Diagnose Q46: Favorit = Toto-Quote 2 min 
 GERADLINIG_STUFEN = 5                # Prüfung „wirkt ein Merkmal geradlinig?“: so viele gleich große Stufen je Merkmal
 GERADLINIG_AB_TAGE = 42              # … erst ab so vielen Tagen Daten im Protokoll (vorher zu wenige Sieger je Stufe)
 GERADLINIG_Z = 3.0                   # … auffällig ab |z| (streng, weil ~150 Stufen gleichzeitig geprüft werden)
+GERADLINIG_MIN_STARTER = 20          # … und nur Stufen mit so vielen Startern (sonst z aus 2–3 Startern)
+GERADLINIG_MIN_ERWARTET = 5.0        # … bei Modell 1 außerdem so vielen erwarteten Siegern
 
 M1_MERKMALE = ["l_power", "l_vf", "l_schicht", "l_fk", "l_toto", "bew_60_5_rel", "bew_5_2_rel",
                "fall_125_rel", "fall_160_rel", "grosse_prise"]
@@ -443,6 +445,9 @@ def _rollierend(df: pd.DataFrame, l1: float, l2: float, pruefen: Callable[[], No
                 "modell": _ll_sieger(p1, hm),
                 "nur_sieg": _ll_sieger(_m1_vorhersage(m1_anpassen(vor, g, l1, (1.0, 0.0, 0.0)), hm), hm),
                 "power": _ll_sieger(_softmax(hm["l_power"].to_numpy(), hm["race_id"].astype(str).to_numpy()), hm),
+                "karte": _ll_sieger(_softmax((hm["l_power"] + hm["l_schicht"]).to_numpy(),
+                                             hm["race_id"].astype(str).to_numpy()), hm),
+                "gleich": _ll_sieger(_softmax(np.zeros(len(hm)), hm["race_id"].astype(str).to_numpy()), hm),
                 "markt_2": _ll_sieger(_markt(hm, f"toto_{LETZTE}"), hm),
                 "markt_end": _ll_sieger(_markt(hm, "endquote"), hm)})
             ll["woche"] = wo
@@ -458,15 +463,33 @@ def _rollierend(df: pd.DataFrame, l1: float, l2: float, pruefen: Callable[[], No
     return (pd.concat(r1) if r1 else pd.DataFrame()), (pd.concat(r2, ignore_index=True) if r2 else pd.DataFrame())
 
 
+def anteile(log_loss: dict) -> dict | None:
+    """Erklärungsanteile von Modell 1 auf den Prüfrennen: Gewinn an Log-Loss gegenüber „alle gleich“ (jedes Pferd
+    1 ÷ Starter), aufgeteilt in Power-Siegchance, Value-Faktor und Schichten (Modell-Siegchance der Karte gegen Power)
+    und das, was Modell 1 mit Markt und Verlauf dazugewinnt. Summe 1; ein negativer Anteil heißt: dieser Schritt
+    hat auf den Prüfrennen geschadet."""
+    try:
+        g, pw, k, m = (float(log_loss[x]) for x in ("gleich", "power", "karte", "modell"))
+    except (KeyError, TypeError, ValueError):
+        return None
+    ges = g - m
+    if not ges > 1e-9:
+        return None
+    return {"gesamt": round(ges, 4), "power": round((g - pw) / ges, 3),
+            "value_faktor_schichten": round((pw - k) / ges, 3), "markt_verlauf": round((k - m) / ges, 3)}
+
+
 def _pruefung(ll: pd.DataFrame, p2: pd.DataFrame) -> dict:
     out: dict = {"modell_1": {"rennen": 0}, "modell_2": {"starter": 0}}
     if not ll.empty:
         out["modell_1"] = {"rennen": int(len(ll)), "wochen": int(ll["woche"].nunique()),
                            "log_loss": {k: round(float(ll[k].mean()), 4)
-                                        for k in ("modell", "nur_sieg", "power", "markt_2", "markt_end")},
+                                        for k in ("modell", "nur_sieg", "power", "karte", "gleich", "markt_2",
+                                                  "markt_end")},
                            "gegen_markt_2": _paar(ll["modell"], ll["markt_2"]),
                            "gegen_power": _paar(ll["modell"], ll["power"]),
                            "rang_gegen_sieg": _paar(ll["modell"], ll["nur_sieg"])}
+        out["modell_1"]["anteile"] = anteile(out["modell_1"]["log_loss"])
     if not p2.empty:
         fm = np.abs(np.log(p2["eq"] / p2["prog"]))
         fp = np.abs(np.log(p2["eq"] / p2["q2"]))
@@ -526,7 +549,9 @@ def geradlinig(s1: pd.DataFrame, p2: pd.DataFrame, k: int = GERADLINIG_STUFEN) -
     Modell 1: Sieger tatsächlich ÷ laut Modell (A/E) mit z = (T − E) ÷ √Σp(1 − p);
     Modell 2: tatsächliche ÷ vorhergesagte Endquote im geometrischen Mittel (Faktor), z der Abweichung vom Mittel der
     Gruppe. Liegen die Stufen eines Merkmals nicht alle um 1, wirkt es nicht geradlinig (Schwelle, Kurve, Wechsel-
-    wirkung mit der Quotenhöhe). „auffaellig“: Stufen mit |z| ≥ GERADLINIG_Z."""
+    wirkung mit der Quotenhöhe). „auffaellig“: Stufen mit |z| ≥ GERADLINIG_Z und mindestens GERADLINIG_MIN_STARTER
+    Startern (Modell 1 zusätzlich GERADLINIG_MIN_ERWARTET erwarteten Siegern); kleinere Stufen stehen nur in der
+    Tabelle."""
     out: dict = {"modell_1": {}, "modell_2": {}, "auffaellig": []}
     if not s1.empty:
         out["modell_1_sieger"] = int(s1["sieg"].sum())
@@ -542,7 +567,7 @@ def geradlinig(s1: pd.DataFrame, p2: pd.DataFrame, k: int = GERADLINIG_STUFEN) -
                     z = (t - e) / math.sqrt(v) if v > 0 else 0.0
                     zeilen.append({"stufe": stufe, "starter": int(len(x)), "sieger": int(t), "erwartet": round(e, 2),
                                    "ae": round(t / e, 3) if e > 0 else None, "z": round(z, 2)})
-                    if abs(z) >= GERADLINIG_Z:
+                    if abs(z) >= GERADLINIG_Z and len(x) >= GERADLINIG_MIN_STARTER and e >= GERADLINIG_MIN_ERWARTET:
                         out["auffaellig"].append(f"M1 {c} [{gname}] {stufe}: A/E {t / e:.2f} (z {z:+.1f})")
                 tab[gname] = zeilen
             out["modell_1"][c] = tab
@@ -561,7 +586,7 @@ def geradlinig(s1: pd.DataFrame, p2: pd.DataFrame, k: int = GERADLINIG_STUFEN) -
                     z = (float(x.mean()) - mitte) / se if se > 0 else 0.0
                     zeilen.append({"stufe": stufe, "starter": int(len(x)), "faktor": round(math.exp(float(x.mean())), 3),
                                    "z": round(z, 2)})
-                    if abs(z) >= GERADLINIG_Z:
+                    if abs(z) >= GERADLINIG_Z and len(x) >= GERADLINIG_MIN_STARTER:
                         out["auffaellig"].append(f"M2 {c} [{gname}] {stufe}: Endquote ÷ Prognose "
                                                  f"{math.exp(float(x.mean())):.2f} (z {z:+.1f})")
                 tab[gname] = zeilen

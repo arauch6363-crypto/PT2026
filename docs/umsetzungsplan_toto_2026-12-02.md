@@ -318,6 +318,16 @@ Q19 wurde offen gelassen. Die Empfehlung gilt, bis der Nutzer etwas anderes sagt
 Danach die Begriffe ins Glossar (**erledigt** mit Arbeitspaket 3) und gegebenenfalls ein ADR zum Schattenmodus
 (**erledigt**: `docs/adr/0004-toto-schattenmodus.md`).
 
+### Nachträge zum Training (09.12.2026)
+
+- **Prüfung „geradlinig“ mit Mindestgröße:** auffällig nur Stufen mit mindestens 20 Startern, bei Modell 1 zusätzlich
+  mindestens 5 erwarteten Siegern (`GERADLINIG_MIN_STARTER`, `GERADLINIG_MIN_ERWARTET`). Anlass: in v1 standen
+  Stufen mit 2 Startern und z +11 als auffällig. Kleine Stufen bleiben in der Tabelle.
+- **Erklärungsanteile von Modell 1** (`toto_modell.anteile`, in der rollierenden Prüfung unter
+  `pruefung.modell_1.anteile`): Gewinn an Log-Loss des Siegers gegenüber „alle gleich“ (1 ÷ Starter), aufgeteilt in
+  Power-Siegchance, Value-Faktor und Schichten (Modell-Siegchance der Karte, `l_power + l_schicht`, gegen Power) und
+  Markt und Verlauf (Modell 1 gegen Karte). Das Dashboard zeigt sie für die jüngste Version. v1 hat sie noch nicht.
+
 ### Umsetzung Arbeitspaket 4 (09.12.2026)
 
 - **Aufteilung:** `toto_dashboard.py` liefert, was nicht vom Filter abhängt (Schattenwerte je Starter als Spalten
@@ -471,3 +481,11 @@ Browser dauert.
   (Q45).
 - Einfluss des eigenen Einsatzes, falls doch kleine Pools gespielt werden (Q13).
 - Wechsel von Ridge zu Boosting bei Modell 2, sobald genug Daten da sind.
+- **Ränge als Merkmale in Modell 1** (Rang der fairen Quote, Rang relativ zum Feld, Rang des Values; vorgeschlagen
+  am 09.12.2026). Verhältnisse wie faire Quote ÷ Festkurs oder faire Quote ÷ Toto 60/15/2 bringen nichts Neues: in
+  log sind sie Summen vorhandener Merkmale (`l_power`, `l_schicht`, `l_fk`, `l_toto`, Bewegungen). Ränge sind dagegen
+  nicht linear. Ab etwa 6 Wochen Daten als Variante in der rollierenden Prüfung gegen das jetzige Modell; übernommen
+  nur, wenn klar besser. Hinweis vorher: die Prüfung „geradlinig“ bei `l_power`.
+- **Faire Quote in Modell 2** (vorgeschlagen am 09.12.2026): Modell 2 kennt das Power-Modell bisher nicht. Merkmal
+  log(Toto-Quote 2 min ÷ faire Quote) prüft, ob das späte Geld dorthin geht, wo das eigene Modell den Wert sieht. Das
+  ist in Modell 2 neue Information. Ebenfalls ab etwa 6 Wochen als Variante in der rollierenden Prüfung.
