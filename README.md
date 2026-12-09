@@ -913,6 +913,16 @@ res = vb.simulate(pool, vb.FilterConfig(minw=0.5, mode='max', mode_value=10), vb
 res.kpi_dict['bank'], res.bets_df.head()
 ```
 
+**Toto-Schattenmodus** (`toto_dashboard.py`, ab Arbeitspaket 4 des Toto-Plans): `vb.start` liest die Schattendateien
+(`<BASE>/toto/schatten/`) und die Toto-Modelle (`<BASE>/toto/modelle/`) dazu. Der Abschnitt unter „Modell-Rang der
+Picks“ zeigt je 1 Einheit Sieg zur Endquote die Strategien A (Regel), B (Regel-Picks mit Toto-Value ≥ Schwelle B),
+C (Toto-Kandidaten) und D (B plus Kandidaten außerhalb der Regel) für die eingestellte Regel, getrennt „seit“ der
+gültigen Einstellung (`wettregel.frist_ab`) und „rückwirkend“; dazu die Modelle gegen ihre Platzhalter (Log-Loss gegen
+Markt 2 min, Fehler der Endquote-Prognose), das Training (Versionen, Gewichte ± Standardfehler, auffällige Stufen) und
+die Fristen (früher Anzeiger 4 Wochen nach dem ersten Training, Prüfzeit 12 Wochen). Schwellen aus `wettregel.json`
+(`wettregel.schwellen`), im Dashboard zum Ausprobieren änderbar. Aus mit `PT2026_TOTO=0`; ein Fehler im Toto-Teil
+lässt den Rest des Dashboards stehen. Tests: `pytest tests/test_toto_dashboard.py`.
+
 Tests: `pytest tests/test_value_bets.py`. Mit `VALUE_BETS_DATA=<BASE>/racecards` und
 `VALUE_BETS_RESULTS=<BASE>/parquet/pmu_races` laufen auch die Referenzzahlen vom 18.–20.10.2026 mit, zum
 Beispiel ¼ Kelly → 2404,00 € bei 18 Wetten.

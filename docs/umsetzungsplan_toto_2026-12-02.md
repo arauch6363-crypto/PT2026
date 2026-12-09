@@ -19,7 +19,13 @@ Danach die ersten drei Toto-Tage (04.–06.12.) gegen Endquote und Einlauf gepr�
 
 **Stand 08.12.2026:** Modell 1 wird als Rang-Logit über die Plätze 1–3 trainiert (Q59). Arbeitspaket 3 (Training)
 ist umgesetzt (`toto_modell.py`, Einbau in `tagesablauf.morgen`); was dabei festgelegt wurde, steht unter
-„Umsetzung Arbeitspaket 3“. Nächster Schritt ist Arbeitspaket 4 (Dashboard), sobald das erste Training gelaufen ist.
+„Umsetzung Arbeitspaket 3“.
+
+**Stand 09.12.2026:** Probetraining auf der VM mit den Tagen 04.–08.12. (nicht abgelegt): 58 Rennen, Modell 1 gegen
+Markt 2 min −0,053 (z −0,6), Modell 2 gegen Platzhalter −0,033 (z −6,5), Sieger-Abschlag 0,970. Arbeitspaket 4
+(Dashboard) ist umgesetzt (`toto_dashboard.py`, Abschnitt im Value-Dashboard), siehe „Umsetzung Arbeitspaket 4“;
+dazu die Prüfung „wirkt jedes Merkmal geradlinig?“ im Training und ADR 0004 zum Schattenmodus. Damit sind alle
+Arbeitspakete umgesetzt; offen bleiben die „Offenen Punkte für später“.
 
 ## Ziel
 
@@ -299,7 +305,7 @@ Q19 wurde offen gelassen. Die Empfehlung gilt, bis der Nutzer etwas anderes sagt
      Daten nennt das Protokoll die auffälligen Stufen (|z| ≥ 3, streng, weil rund 150 Stufen gleichzeitig geprüft
      werden). Lesbar mit `toto_modell.geradlinig_text(m1["geradlinig"], "bew_5_2_rel")`. Ein Befund wird nicht direkt
      übernommen, sondern als Variante (Kennzeichen, Stufe, Wechselwirkung) in der rollierenden Prüfung bestätigt.
-4. **Dashboard**: Trainingsteil sowie der Abschnitt Toto-Schattenmodus in `value_bets.py` und
+4. **Dashboard** (**umgesetzt** am 09.12.2026, siehe „Umsetzung Arbeitspaket 4“): Trainingsteil sowie der Abschnitt Toto-Schattenmodus in `value_bets.py` und
    `value_dashboard_template.html`. Der Abschnitt nutzt den eingestellten Filter (`auswahl()`) als Wettregel und
    zeigt die Strategien A, B, C und D (Q28, Q31, Q34), dazu die gültige Einstellung mit Datum (Q30, Q33a). Die
    Vorgabe des Dashboards kommt seit PR #310 schon aus `wettregel.json`; die Schwellen und das fristauslösende
@@ -307,7 +313,37 @@ Q19 wurde offen gelassen. Die Empfehlung gilt, bis der Nutzer etwas anderes sagt
    die Fristen aus Q33b (vier Wochen nach dem ersten Training) und Q33c (12 Wochen, frühestens 01.03.2027).
    Strategie A lässt sich vorziehen, weil sie nur vorhandene Daten braucht.
 
-Danach die Begriffe ins Glossar und gegebenenfalls ein ADR zum Schattenmodus.
+Danach die Begriffe ins Glossar (**erledigt** mit Arbeitspaket 3) und gegebenenfalls ein ADR zum Schattenmodus
+(**erledigt**: `docs/adr/0004-toto-schattenmodus.md`).
+
+### Umsetzung Arbeitspaket 4 (09.12.2026)
+
+- **Aufteilung:** `toto_dashboard.py` liefert, was nicht vom Filter abhängt (Schattenwerte je Starter als Spalten
+  `t_tv`, `t_ms`, `t_eq`, `t_ab`, `t_ver`, `t_q2`, `t_pp` im Pool, verknüpft über `race_id` und Startnummer; Training,
+  Modell-Fit, Fristen, Schwellen als `DATA.toto`). Die Strategien rechnet die Seite (`totoStrategien` im Template),
+  weil sie der eingestellten Regel folgen (Q26); getestet mit node wie die Simulation.
+- **Strategien** je 1 Einheit Sieg zur Endquote, ohne Steuer, totes Rennen geteilt; Nichtstarter, offene Rennen und
+  Regel-Picks ohne Endquote zählen nicht (Zahl wird genannt). A = Regel-Picks (Chance „Karte“), B = davon Toto-Value ≥
+  Schwelle B, C = alle Starter mit Toto-Value ≥ Toto-Kandidat, D = B ∪ Kandidaten außerhalb der Regel (Haken „höchstens
+  1 je Rennen“: nur in Rennen ohne B-Pick, dort der mit dem höchsten Toto-Value, Q34). Verglichen über die Tage mit
+  Schattenzeilen einer eingefrorenen Version (`vN`); Platzhalter-Zeilen zählen weder dort noch im Modell-Fit. A über
+  alle Renntage seit 18.10. steht darunter. t gegen A aus den Tagessummen (Mittel ÷ Standardfehler); für den Zusatz
+  in D der t-Wert seines eigenen Gewinns.
+- **Zeitraum:** „seit“ dem `ab` der gültigen Einstellung (`wettregel.frist_ab`: jüngster Eintrag, dessen Auswahl
+  ohne `st` oder Schwellen sich ändert, Q50), „rückwirkend“ davor, „gesamt“.
+- **Schwellen** aus `wettregel.json` (`wettregel.schwellen`, fehlen sie in einem Eintrag, gilt der vorige); im
+  Dashboard zum Ausprobieren änderbar, mit Hinweis, wenn sie abweichen. Der Schattenmodus nimmt die
+  Kandidaten-Schwelle seit heute auch aus `wettregel.json` (`toto_schatten._kandidat_ab`).
+- **Modell-Fit** (Q16, Q33b) kumuliert je Tag, nur Rennen, in denen alle gewerteten Starter eine Schattenzeile einer
+  eingefrorenen Version haben: Log-Loss des Siegers (Modell 1, Markt 2 min, Markt Endquote, Power) mit gepaartem z,
+  mittlerer absoluter log-Fehler von Modell 2 gegen „Endquote = Quote 2 min“ auf allen Startern und auf den Siegern
+  (mit Sieger-Abschlag). Die Seite zeigt den letzten Stand.
+- **Training** (Q18, Q21): je Version Tage, Rennen, Strafen, Sieger-Abschlag und rollierende Prüfung; für die jüngste
+  die Gewichte beider Modelle ± Standardfehler, die Gerade des üblichen Abstands Festkurs ↔ Toto und die auffälligen
+  Stufen der Prüfung „geradlinig“.
+- **Fristen:** früher Anzeiger = erstes Training + 28 Tage (Q33b), Prüfzeit = `ab` + 84 Tage (Q33c).
+- **Sicherheit:** `PT2026_TOTO=0` lässt den Toto-Teil aus; `toto_dashboard.ergaenzen` fängt jeden Fehler ab, dann
+  erscheint das Dashboard ohne den Abschnitt. Der Abschnitt ist bei „Claude-Tipps“ ausgeblendet.
 
 ### Umsetzung Arbeitspaket 3 (08.12.2026)
 

@@ -40,6 +40,10 @@ p { margin: 0; }
 .stand { margin-top: 4px; color: var(--text2); font-size: 12px; }
 .num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 .klein { font-size: 12px; color: var(--text2); }
+.schwellen { display: flex; gap: 12px; flex-wrap: wrap; margin: 6px 0 10px; }
+.toto_training { margin: 12px 0; } .toto_training summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
+.toto_training table { width: 100%; border-collapse: collapse; font-size: 12px; } .toto_training td, .toto_training th { padding: 4px 6px; text-align: right; border-bottom: 1px solid var(--line); }
+.toto_training td:first-child, .toto_training th:first-child { text-align: left; } .toto_training .tw { overflow-x: auto; }
 .pos { color: var(--good); } .neg { color: var(--bad); } .akz { color: var(--accent); }
 
 .seg { display: grid; gap: 2px; padding: 3px; background: var(--seg); border-radius: 10px; }
@@ -299,6 +303,27 @@ button.wz { min-height: 44px; cursor: pointer; }
   Siege gegen die Erwartung des Modells (antippen: z); ROI = 1 € Sieg zum Festkurs, vor Steuer; Hälften nach Renntagen; FK = Festkurs.</p>
 <div class="tabelle" id="rang_tab"></div>
 <p class="klein" id="rang_text"></p>
+
+<div id="toto_bereich" hidden>
+  <h2>Toto-Schattenmodus</h2>
+  <p class="klein">Die Regel wählt aus, das Toto-Modell siebt aus. Je 1 Einheit Sieg zur echten Endquote, ohne Steuer;
+    <b>A</b> Regel allein · <b>B</b> Regel-Picks mit Toto-Value ≥ Schwelle B · <b>C</b> alle Toto-Kandidaten ·
+    <b>D</b> B plus Toto-Kandidaten außerhalb der Regel. Verglichen über dieselben Tage (Schattenzeilen einer
+    eingefrorenen Modellversion); t = Unterschied zu A aus den Tagessummen.</p>
+  <p class="klein" id="toto_fristen"></p>
+  <div class="schwellen">
+    <label class="feld" title="Strategie B: Regel-Picks mit Toto-Value mindestens …; gültig ist der Wert aus wettregel.json">Schwelle B (Toto-Value ≥ %) <input type="number" id="t_sb" step="1" inputmode="decimal"></label>
+    <label class="feld" title="Toto-Kandidat (C und Zusatz in D): Toto-Value mindestens …; gültig ist der Wert aus wettregel.json">Toto-Kandidat ab (%) <input type="number" id="t_sc" step="1" inputmode="decimal"></label>
+  </div>
+  <div class="seg" role="group" aria-label="Zeitraum Toto" id="toto_teil"></div>
+  <div class="tabelle" id="toto_tab"></div>
+  <p class="klein" id="toto_text"></p>
+  <h3>Modelle gegen ihre Platzhalter</h3>
+  <p class="klein">Früher Anzeiger (Q33b), gemessen auf allen Startern mit Schattenzeile einer eingefrorenen Version;
+    kleiner ist besser, z &lt; −2 heißt „klar besser“.</p>
+  <div class="tabelle" id="toto_fit"></div>
+  <details class="toto_training"><summary>Training</summary><div id="toto_training"></div></details>
+</div>
 
 <h2>Bank &amp; Ergebnis</h2>
 <div class="kacheln" id="kacheln"></div>
@@ -758,9 +783,58 @@ function claudeAuswertung(pool, variant = 'level50', wettart = 'sieg', bank = 10
             gewinn_toto: rhu(gToto, 2), roi_toto: einsatz ? gToto / einsatz : null};
   });
 }
+// Toto-Schattenmodus (Q28, Q31, Q34): je 1 Einheit Sieg zur Endquote, ohne Steuer, totes Rennen geteilt.
+// A = Regel allein, B = Regel-Picks mit Toto-Value ≥ Schwelle B, C = alle Toto-Kandidaten (Toto-Value ≥ Schwelle C),
+// D = B ∪ Toto-Kandidaten außerhalb der Regel (mit „höchstens 1 je Rennen“: nur in Rennen ohne B-Pick, dort der mit dem
+// höchsten Toto-Value). Verglichen über dieselben Tage: die mit Schattenzeilen einer eingefrorenen Version (vN).
+// ab (JJJJ-MM-TT): ehrlich bewertet ab hier (Q33a), davor „rückwirkend“. t: Unterschied zu A aus den Tagessummen.
+const _tModell = r => typeof r.t_ver === 'string' && /^v\d+$/.test(r.t_ver);
+const _tGewinn = r => r.won ? r.toto_end / Math.max(r.sieger_n || 1, 1) - 1 : -1;
+function totoStrategien(pool, F, schw, ab) {
+  const wertbar = r => r.settled && r.nr !== true && r.toto_end > 1;
+  const regelAlle = auswahl(mitWert(chanceWaehlen(pool, 'karte')), {...F, claude: false, chance: 'karte'})
+    .filter(r => r.settled && r.nr !== true);
+  const schl = r => r.race_id + '#' + r.no, inRegel = new Set(regelAlle.map(schl));
+  const tage = [...new Set(pool.filter(_tModell).map(r => r.date))].sort(), tagSet = new Set(tage);
+  const A_alle = regelAlle.filter(wertbar);
+  const A = A_alle.filter(r => tagSet.has(r.date));
+  const B = A.filter(r => _tModell(r) && r.t_tv >= schw.toto_value_b - 1e-9);
+  const C = pool.filter(r => wertbar(r) && tagSet.has(r.date) && _tModell(r) && r.t_tv >= schw.toto_kandidat - 1e-9);
+  let zusatz = C.filter(r => !inRegel.has(schl(r)));
+  if (F.eins_je_rennen) {
+    const mitB = new Set(B.map(r => r.race_id)), best = {};
+    for (const r of zusatz) if (!mitB.has(r.race_id) && (!best[r.race_id] || r.t_tv > best[r.race_id].t_tv)) best[r.race_id] = r;
+    zusatz = Object.values(best);
+  }
+  const S = {A, B, C, D: [...B, ...zusatz], D_zusatz: zusatz};
+  const abKey = String(ab || '').replace(/-/g, '');
+  const teile = {gesamt: () => true, ehrlich: r => r.date >= abKey, rueckwirkend: r => r.date < abKey};
+  const summe = rs => { const g = _summe(rs.map(_tGewinn)); return {n: rs.length, gewinn: g, roi: rs.length ? g / rs.length : null,
+    sieger: rs.filter(r => r.won).length}; };
+  const jeTag = rs => { const m = {}; for (const r of rs) m[r.date] = (m[r.date] || 0) + _tGewinn(r); return m; };
+  const out = {tage, ab, ohne_quote: regelAlle.filter(r => !(r.toto_end > 1)).length, strategien: {}, a_alle: {},
+    picks: Object.fromEntries(Object.entries(S).map(([k, rs]) => [k, rs.map(schl)]))};
+  for (const [teil, f] of Object.entries(teile)) {
+    out.a_alle[teil] = summe(A_alle.filter(f));
+    const tt = tage.filter(d => f({date: d})), a = jeTag(A.filter(f));
+    for (const [k, rs] of Object.entries(S)) {
+      const x = summe(rs.filter(f));
+      if (k !== 'A') {
+        const xt = jeTag(rs.filter(f)), d = tt.map(t => (xt[t] || 0) - (k === 'D_zusatz' ? 0 : (a[t] || 0)));
+        const se = _se(d);
+        x.t = se ? (d.reduce((s, v) => s + v, 0) / d.length) / se : null;
+      }
+      (out.strategien[k] = out.strategien[k] || {})[teil] = x;
+    }
+  }
+  let lauf = {A: 0, B: 0, C: 0, D: 0};
+  const proTag = Object.fromEntries(Object.keys(lauf).map(k => [k, jeTag(S[k])]));
+  out.verlauf = tage.map(t => { for (const k in lauf) lauf[k] += proTag[k][t] || 0; return {date: t, ...lauf}; });
+  return out;
+}
 // SIM-END
 
-if (typeof module !== 'undefined') module.exports = {fktKlasse, simulieren, claudeAuswertung, rhu, wochenBlick, isoWoche, totoErgebnis, totoVerlauf};
+if (typeof module !== 'undefined') module.exports = {fktKlasse, simulieren, totoStrategien, claudeAuswertung, rhu, wochenBlick, isoWoche, totoErgebnis, totoVerlauf};
 </script>
 <script>
 (function () {
@@ -771,7 +845,8 @@ if (typeof module !== 'undefined') module.exports = {fktKlasse, simulieren, clau
   const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
   const ok = v => v !== null && v !== undefined && isFinite(v);
   const nf = (v, nk = 2) => ok(v) ? v.toLocaleString('de-DE', {minimumFractionDigits: nk, maximumFractionDigits: nk}) : '–';
-  const sg = (v, nk = 1) => ok(v) ? (v > 0 ? '+' : v < 0 ? '−' : '') + nf(Math.abs(v), nk) : '–';
+  const sg = (v, nk = 1) => { if (!ok(v)) return '–'; const r = +v.toFixed(nk);   // gerundet 0: ohne Vorzeichen
+    return (r > 0 ? '+' : r < 0 ? '−' : '') + nf(Math.abs(v), nk); };
   const eur = (v, nk = 0) => ok(v) ? nf(v, nk) + ' €' : '–';
   let EH = '€', ND = 0;                      // Siegwetten: Euro, bei Claude-Tipps Einheiten (E) mit einer Nachkommastelle
   const ein = (v, nk = ND) => ok(v) ? nf(v, nk) + ' ' + EH : '–';
@@ -1158,6 +1233,71 @@ if (typeof module !== 'undefined') module.exports = {fktKlasse, simulieren, clau
         + `<span>${g.gruppe} <span class="n">· ${g.n}</span></span><span>${g.siege}</span>`
         + `<span class="${klasse(g.roi_fk)}">${roi(g.roi_fk)}</span><span class="${klasse(g.roi_toto)}">${roi(g.roi_toto)}</span></div>`).join('');
   }
+  // ---- Toto-Schattenmodus (Arbeitspaket 4, toto_dashboard.py; Strategien wie totoStrategien)
+  const TOTO = DATA.toto || null;
+  let totoTeil = 'ehrlich';
+  if (TOTO) { $('t_sb').value = rhu(100 * TOTO.schwellen.toto_value_b, 1); $('t_sc').value = rhu(100 * TOTO.schwellen.toto_kandidat, 1); }
+  const fdi = d => d ? `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}` : '–';
+  function totoZeigen(F, cl) {
+    $('toto_bereich').hidden = cl || !TOTO;
+    if (cl || !TOTO) return;
+    const fr = TOTO.fristen, vs = TOTO.training.versionen;
+    $('toto_fristen').textContent = `Gültige Einstellung seit ${fdi(fr.ab)} (wettregel.json): ehrlich bewertet ab da, `
+      + `frühestens bewährt am ${fdi(fr.pruefung_bis)} (12 Wochen, Q33c). `
+      + (fr.erstes_training ? `Erstes Training ${fdi(fr.erstes_training)}, früher Anzeiger am ${fdi(fr.frueher_anzeiger)} (Q33b).`
+        : 'Noch kein Toto-Training.');
+    const schw = {toto_value_b: zahl($('t_sb').value) / 100, toto_kandidat: zahl($('t_sc').value) / 100};
+    const abw = Math.abs(schw.toto_value_b - TOTO.schwellen.toto_value_b) > 1e-9 || Math.abs(schw.toto_kandidat - TOTO.schwellen.toto_kandidat) > 1e-9;
+    const T = totoStrategien(pool, F, schw, fr.ab);
+    segment($('toto_teil'), [['ehrlich', `seit ${fdi(fr.ab).slice(0, 6)}`], ['rueckwirkend', 'rückwirkend'], ['gesamt', 'gesamt']],
+      totoTeil, k => { totoTeil = k; neu(); });
+    const NAMEN = {A: 'A Regel', B: 'B Regel + Toto-Value', C: 'C Toto-Kandidaten', D: 'D = B + Zusatz', D_zusatz: '… davon Zusatz'};
+    const zeile = k => { const x = T.strategien[k][totoTeil];
+      return `<div class="wz"><span>${NAMEN[k]} <span class="n">· ${x.n}</span></span><span class="${klasse(x.gewinn)}">${x.n ? sg(x.gewinn, 1) + ' E' : '–'}</span>`
+        + `<span class="${klasse(x.roi)}">${ok(x.roi) ? sg(100 * x.roi, 0) + ' %' : '–'}</span><span>${k === 'A' ? '' : ok(x.t) ? sg(x.t, 1) : '–'}</span></div>`; };
+    $('toto_tab').innerHTML = '<div class="wz kopfz"><span>Strategie · Wetten</span><span>Gewinn</span><span>ROI</span><span>t gg. A</span></div>'
+      + (T.tage.length ? ['A', 'B', 'C', 'D', 'D_zusatz'].map(zeile).join('')
+        : '<p class="leer">noch keine Schattenzeilen einer trainierten Version – B, C und D erscheinen nach dem ersten Training</p>');
+    const aa = T.a_alle[totoTeil];
+    $('toto_text').textContent = `Regel allein über alle Renntage (auch vor dem Schattenmodus): ${aa.n} Wetten, `
+      + `${aa.n ? sg(aa.gewinn, 1) + ' E, ROI ' + sg(100 * aa.roi, 0) + ' %' : '–'}`
+      + (T.tage.length ? ` · Schattentage ${fdk(T.tage[0])} – ${fdk(T.tage[T.tage.length - 1])} (${T.tage.length})` : '')
+      + (T.ohne_quote ? ` · ${T.ohne_quote} Regel-Picks ohne Endquote nicht gezählt` : '')
+      + (abw ? ' · Schwellen weichen von wettregel.json ab: nur zum Ausprobieren, nicht die gültige Einstellung' : '');
+    totoFit();
+    totoTraining(vs);
+  }
+  function totoFit() {
+    const tg = TOTO.fit.tage, x = tg.length ? tg[tg.length - 1] : null;
+    const z = (p) => p && ok(p.z) ? `<span class="${p.z <= -2 ? 'pos' : p.z >= 2 ? 'neg' : ''}">${sg(p.z, 1)}</span>` : '–';
+    const reihe = (name, n, a, b, p) => `<div class="wz"><span>${name} <span class="n">· ${n}</span></span><span>${nf(a, 3)}</span><span>${nf(b, 3)}</span><span>${z(p)}</span></div>`;
+    $('toto_fit').innerHTML = '<div class="wz kopfz"><span>Kennzahl · n</span><span>Modell</span><span>Vergleich</span><span>z</span></div>'
+      + (!x ? '<p class="leer">noch keine Schattenzeilen einer trainierten Version mit Ergebnis</p>' : [
+        x.m1.rennen ? reihe('M1 Log-Loss gg. Markt 2 min', x.m1.rennen, x.m1.modell, x.m1.markt_2, x.m1.gegen_markt_2) : '',
+        x.m1.rennen ? reihe('M1 gg. Power', x.m1.rennen, x.m1.modell, x.m1.power, x.m1.gegen_power) : '',
+        x.m1.rennen ? `<div class="wz"><span>Markt Endquote <span class="n">(obere Marke)</span></span><span></span><span>${nf(x.m1.markt_end, 3)}</span><span></span></div>` : '',
+        x.m2.starter ? reihe('M2 Fehler, alle Starter', x.m2.starter, x.m2.modell, x.m2.platzhalter, x.m2.gegen_platzhalter) : '',
+        x.m2.sieger ? reihe('M2 Fehler, Sieger', x.m2.sieger, x.m2.modell_sieger, x.m2.platzhalter_sieger, x.m2.gegen_platzhalter_sieger) : '',
+      ].join(''));
+  }
+  function totoTraining(vs) {
+    const a = TOTO.training.aktuell;
+    if (!vs.length || !a) { $('toto_training').innerHTML = '<p class="klein">Noch kein Toto-Training (erstes nach 7 Tagen Daten, danach montags).</p>'; return; }
+    const pz = p => p && ok(p.differenz) ? `${sg(p.differenz, 3)} (z ${sg(p.z, 1)})` : '–';
+    const ver = '<div class="tw"><table><tr><th>Version</th><th>trainiert</th><th>Tage · Rennen</th><th>Strafe M1 / M2</th><th>Abschlag</th><th>M1 − Markt 2 min</th><th>M2 − Platzh.</th></tr>'
+      + vs.slice().reverse().map(v => `<tr><td>v${v.version}</td><td>${fdi(v.trainiert_am)}</td><td>${v.tage} · ${v.rennen}</td>`
+        + `<td>${kurz(v.strafe_m1)} / ${kurz(v.strafe_m2)} ${v.strafe_art === 'fest' ? '(fest)' : '(KV)'}</td><td>${nf(v.sieger_abschlag, 3)}</td>`
+        + `<td>${pz(v.pruefung && v.pruefung.modell_1.gegen_markt_2)}</td><td>${pz(v.pruefung && v.pruefung.modell_2.gegen_platzhalter_alle)}</td></tr>`).join('')
+      + '</table></div>';
+    const gew = (titel, zs) => `<p class="klein"><b>${titel}</b> (Gewichte auf standardisierten Merkmalen, ± Standardfehler)</p>`
+      + '<div class="tw"><table><tr><th>Merkmal</th><th>Gewicht</th><th>± SE</th></tr>'
+      + zs.map(z => `<tr><td>${esc(z.merkmal)}</td><td>${sg(z.gewicht, 3)}</td><td>${nf(z.se, 3)}</td></tr>`).join('') + '</table></div>';
+    const g = a.gerade_fk_toto;
+    $('toto_training').innerHTML = ver
+      + gew(`Modell 1 (v${a.version}, Markt-Siegchance)`, a.m1) + gew(`Modell 2 (v${a.version}, Endquote-Prognose, R² ${nf(a.r2_m2, 3)})`, a.m2)
+      + (g ? `<p class="klein">Üblicher Abstand Festkurs ↔ Toto 2 min: log(FK ÷ Toto) = ${nf(g.a, 3)} ${g.c < 0 ? '−' : '+'} ${nf(Math.abs(g.c), 3)} · log Toto (Q46)</p>` : '')
+      + `<p class="klein">Wirkt jedes Merkmal geradlinig? ${a.auffaellig && a.auffaellig.length ? 'Auffällig: ' + esc(a.auffaellig.join('; ')) : 'nichts auffällig (|z| ≥ 3)'}</p>`;
+  }
   function neu() {
     fktZeigen();
     const w = leseFelder();
@@ -1211,6 +1351,7 @@ if (typeof module !== 'undefined') module.exports = {fktKlasse, simulieren, clau
     segment($('bank_quelle'), [['fk', 'zum Festkurs'], ['toto', 'zum Toto']], bankQuelle, q => { bankQuelle = q; neu(); });
     const [bq, dq] = bankQuelle === 'toto' ? totoVerlauf(b, d, start) : [b, d];
     bankChart(bq, dq, start, (cl ? cWa : w.wa) === 'ew');
+    totoZeigen(F, cl);
     aenderungen(d);
     letzte = b;
     picksKnopf();
@@ -1238,6 +1379,7 @@ if (typeof module !== 'undefined') module.exports = {fktKlasse, simulieren, clau
     b.addEventListener('input', () => { if (+b.value < +v.value) v.value = b.value; reglerZeigen(); });
   }
   for (const id of FELDER) $(id).addEventListener('input', neu);
+  for (const id of ['t_sb', 't_sc']) $(id).addEventListener('input', neu);
   reglerZeigen();
   const datumNeu = () => { datumAnwenden(); neu(); };
   for (const id of ['d_von', 'd_bis']) $(id).addEventListener('change', datumNeu);
