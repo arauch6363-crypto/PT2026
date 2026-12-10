@@ -144,7 +144,9 @@ Datum, höchstens zwei je Einsicht) dienen nur dem Wiedererkennen der Lage; das 
 - **[ausschlaggebend]** `G-GEWICHT-KLASSE-BODEN` **Veto** Aufgewicht + Höchstgewicht (ab etwa 62 kg) auf Collant/Lourd + Klassenfrage zusammen → keine
   Wette, auch bei Rang 1 und +67 %. *Verdansk 11.11., Tulpar 16.11.*
 - **[gewichtig]** `G-CLAIMER-AUFSTIEG` Aufstieg aus Claimern ins Handicap, bei kurzer Quote schwerer; ein nur marginal höherer
-  Klassenindex der Claimer gleicht nicht aus. *Crew Dragon (107–111 gegen 101), Lovely Warrior.*
+  Klassenindex der Claimer gleicht nicht aus. Stammt die Handicap-Form nur aus Rennen etwa 10 Punkte Klassenindex und
+  mehr unter heute und läuft das Pferd über seiner letzten Siegmarke, lautet das Urteil keine Wette.
+  *Crew Dragon (107–111 gegen 101); Roulette 24.11.*
 - **[gewichtig]** `G-STARTFOLGE` Dichte Startfolge („die Luft könnte raus sein“). *Teardrop Explodes.*
 - **[gewichtig]** `P-BRITE` Britischer Trainer reist an. *Kenergy 10.11.*
 - **[gewichtig]** `P-PROVINZ` Von großen Bahnen in die Provinz. *Teardrop Explodes.*
