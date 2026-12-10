@@ -246,7 +246,7 @@ def test_ausloeser_erstmals_und_abstammung():
               "pref": {"horse": {"going": [{"label": "Slow", "runs": 4}, {"label": "Very slow", "runs": 0, "today": True}]}}}, r)
     a = blatt.ausloeser(z, r)
     assert "F-BODEN-NEU erstmals Lourd (Bodengruppe Very slow)" in a
-    assert "F-DISTANZ-NEU erstmals diese Distanzgruppe (2400 m)" in a
+    assert "F-DISTANZ-NEU" not in kennungen_der_ausloeser(a)
     assert "G-ABSTAMMUNG gesamt -15, heute 1. Lauf auf Boden" in a
     assert "F-BELAG-NEU" not in kennungen_der_ausloeser(a)
     r2 = _rennen_a(going="PSF STANDARD", going_label="PSF")

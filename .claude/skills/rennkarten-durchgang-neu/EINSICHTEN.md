@@ -197,3 +197,4 @@ unter der Kennung rechts mit. Gestrichene Regeln ohne Nachfolger: `ALT` → gest
 - `P-MARKE-HOCH` → gestrichen
 - `P-MARKE-BEWIESEN` → gestrichen
 - `U-KURZE-QUOTE` → gestrichen
+- `F-DISTANZ-NEU` → gestrichen
