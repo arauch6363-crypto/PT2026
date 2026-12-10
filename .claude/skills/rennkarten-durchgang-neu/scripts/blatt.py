@@ -606,8 +606,6 @@ def ausloeser(z: dict, r: dict) -> list[str]:
             out.append("F-BELAG-NEU erstmals " + ("PSF" if psf else "Gras"))
         if len(cgd) == 3 and cgd[1] == "◦" and going in SEHR_WEICH:
             out.append(f"F-BODEN-NEU erstmals {r.get('going')} (Bodengruppe {r.get('going_label')})")
-        if len(cgd) == 3 and cgd[2] == "◦":
-            out.append(f"F-DISTANZ-NEU erstmals diese Distanzgruppe ({r.get('distance')} m)")
         ap = (x.get("abst_pass") or {}).get("gesamt")
         neu = min(belag, gruppen.get(r.get("going_label"), 0))
         if ap is not None and ap <= ABSTAMMUNG_GESAMT and neu < ABSTAMMUNG_LAEUFE:
