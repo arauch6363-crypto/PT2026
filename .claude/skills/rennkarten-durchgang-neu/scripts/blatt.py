@@ -1,7 +1,7 @@
 """Kandidaten-Blätter für den Skill rennkarten-durchgang-neu.
 
 Liest die Kartendaten von racecard.py – ``racecard_JJJJMMTT_daten.json.gz`` (Normalfall), ``…_daten.json`` oder die
-HTML-Karte (eingebettetes ``const DATA = …``) – und druckt je Rennen die Fakten, die die Prüfliste des Skills braucht – für Kandidaten (Value ≥ +5 %) und je Rennen bis zu
+HTML-Karte (eingebettetes ``const DATA = …``) – und druckt je Rennen die Fakten, die die Prüfliste des Skills braucht – für Kandidaten (Value ≥ 0 %) und je Rennen bis zu
 zwei Maßstäbe (die zwei Besten im Festkurs, die keine Kandidaten sind; nie eine Wette).
 
 Aufruf (aus einem beliebigen Ordner, Karte als Argument):
@@ -28,7 +28,7 @@ GRUPPE = {"lourd": "Very slow", "très lourd": "Very slow", "tres lourd": "Very 
 SEHR_WEICH = {"très souple", "tres souple", "collant", "lourd", "très lourd", "tres lourd"}
 TRAINER_NEU_LAEUFE = 5       # Trainerwechsel in so vielen letzten Läufen eigens zeigen
 FENSTER_STARTS = 42          # Tage für die Startfolge (Gegenargument ab etwa 4 Starts)
-VALUE_MIN = 0.05             # Kandidat ab +5 % Value (5 % Steuer auf den Gewinn)
+VALUE_MIN = 0.0              # Kandidat ab 0 % Value
 MASSSTAEBE = 2               # so viele Maßstäbe je Rennen
 SAME = {"K": "Bahn", "D": "Distanz", "B": "Boden"}   # Kennzeichen der angehängten älteren Läufe
 DIST_TOL = 200               # Meter für „ähnliche Distanz“ beim Referenzlauf

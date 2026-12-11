@@ -11,8 +11,8 @@ Nutzer zusätzlich `LERNSCHLEIFE.md`.
 
 ## Ziel und Leitfrage
 
-Es geht um **Siegwetten zum Festkurs**. Ausgangsmenge sind nur **Kandidaten** (Value mindestens +5 %, weil 5 % Steuer
-vom Gewinn abgehen; keine Kursgrenze); alle anderen Starter sind Gegner. Über jeden Kandidaten fällt ein
+Es geht um **Siegwetten zum Festkurs**. Ausgangsmenge sind nur **Kandidaten** (Value mindestens 0 %; keine
+Kursgrenze); alle anderen Starter sind Gegner. Über jeden Kandidaten fällt ein
 **Gesamturteil**: Wette, kleine Wette oder keine Wette – aus dem Gesamteindruck, nicht aus einer Rechnung.
 
 Die **Leitfrage** jedes Urteils: **Reicht es für den Sieg?** Ein Pferd, das solide laufen und im Geld landen wird, ist
@@ -236,7 +236,7 @@ Wette statt kleiner Wette.
 `U-FAUSTREGEL` **Faustregel** (Orientierung, keine Rechenregel; Abweichungen ausdrücklich nennen). Die Kursspanne
 entscheidet, ob der Kurs reicht; die Faustregel sagt, wie viel Beweislage bei welchem Value nötig ist:
 
-- Value knapp über der Grenze (+5 bis etwa +10 %): nur bei klarer, überzeugender Beweislage (z. B. CGD, Bewährung auf
+- Value knapp über der Grenze (+0 bis etwa +10 %): nur bei klarer, überzeugender Beweislage (z. B. CGD, Bewährung auf
   sehr weichem Boden, Marke unter letzter Platzmarke).
 - +10 % bis +50 %: höchstens ein Fragezeichen und kein gewichtiges Gegenargument.
 - Über +50 %: ein bis zwei Fragezeichen tragbar, **wenn genug für das Pferd spricht**. Viel Value ohne Pro-Argumente

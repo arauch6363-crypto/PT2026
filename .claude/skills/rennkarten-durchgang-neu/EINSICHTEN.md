@@ -155,7 +155,7 @@ Datum, höchstens zwei je Einsicht) dienen nur dem Wiedererkennen der Lage; das 
 
 ## Gesamturteil, Maßstab, Rennvergleich
 
-- **[ausschlaggebend]** `U-VALUE-DUENN` **Veto** Dünner Value (knapp über +5 %) und „wird gut laufen“ reicht nicht; es braucht etwas
+- **[ausschlaggebend]** `U-VALUE-DUENN` **Veto** Dünner Value (knapp über 0 %) und „wird gut laufen“ reicht nicht; es braucht etwas
   Überzeugendes, sonst ist der Kurs „nicht mehr wert“. *Trevilly 10.11. (+7 %).*
 - **[gewichtig]** `U-VIELE-FRAGEN` Viele Fragezeichen bei mittlerem Value (+15 bis +35 %) → keine Wette, auch mit starkem Trainer und
   bestem ARR. *Ozark James, Giovanni Giorgio (sieglos, Pause, erstmals Wallach, erstmals 2000 m).*
