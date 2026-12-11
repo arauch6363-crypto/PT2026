@@ -117,6 +117,9 @@ Ohne Pausen (VM immer an, z. B. mit Instanzzeitplan): statt der Schritte auf der
 
 ## Ablauf je Tag
 
+Den ganzen Tag Schritt für Schritt (Zeiten, Pausen, Zustandsdateien, Meldungen) beschreibt die Haupt-README im
+Abschnitt „Ein Tag auf der VM“. Kurz:
+
 `vm/lauf.sh` (beim Hochfahren): `git pull`, Drive einbinden (rclone mount mit lokalem Cache; ist die Einbindung leer, wird sie neu aufgebaut), dann `taeglich.py`:
 `tagesablauf.ergebnisse_holen` (wie Notebook Abschnitt 2, gleiche Stand-Datei – Colab überspringt danach) und
 `tagesablauf.morgen` (wie Abschnitt 3a). Das Notebook bleibt unverändert nutzbar; läuft beides am selben Tag,
