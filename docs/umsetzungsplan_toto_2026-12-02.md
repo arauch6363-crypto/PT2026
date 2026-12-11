@@ -29,6 +29,8 @@ Markt 2 min −0,053 (z −0,6), Modell 2 gegen Platzhalter −0,033 (z −6,5),
 dazu die Prüfung „wirkt jedes Merkmal geradlinig?“ im Training und ADR 0004 zum Schattenmodus. Damit sind alle
 Arbeitspakete umgesetzt; offen bleiben die „Offenen Punkte für später“.
 
+**Stand 11.12.2026:** Abgleich mit Benter (zweistufiges bedingtes Logit, Markt als Merkmal, Hürde Markt allein): Der Aufbau entspricht ihm. Umgesetzt wird daraus λ_k je Stufe im Rang-Logit von Modell 1 (Q65); Einsatz zum Toto und Kombiwetten stehen unter „Offene Punkte für später“.
+
 ## Ziel
 
 Ein Modell, das ohne Festkurswetten Value findet. Hintergrund: Der Buchmacher wird wegen zu hoher Gewinne
@@ -230,6 +232,7 @@ Platzanteil selbst als Ziel bräuchte wieder einen Eichschritt auf den Sieg, der
 | # | Entscheidung |
 |---|---|
 | Q59 | **Modell 1 als Rang-Logit über die Plätze 1–3 (ergänzt Q7, Q20, Q45).** Das bedingte Logit wird in Stufen geschätzt: Stufe 1 der Sieger unter allen Startern, Stufe 2 der Zweite unter den übrigen, Stufe 3 der Dritte unter dem Rest. Alle Stufen teilen Koeffizienten und Ausgangswert `log p_power`, der je Stufe unter den verbliebenen Startern neu normiert wird; `_clogit_offset` nimmt die Stufen als zusätzliche „Rennen“. Die Koeffizienten liegen damit direkt auf der Skala der Siegchance, ein Eichschritt entfällt; nach einer Woche etwa 135 statt 45 Ereignisse. **Stufengewichte gedämpft** (Vorgabe Sieg 1, Zweiter 0,5, Dritter 0,25), weil Toto-Signale den Sieg stärker vorhersagen können als Platz 2 oder 3 (spätes Geld im Siegpool, um Platz 3 wird oft weniger hart geritten) und sonst der Quotenfall verwässert würde. Die reine Sieg-Fassung läuft in der rollierenden Prüfung (Q45) als Vergleich mit; gewertet wird immer nur der Log-Loss des Siegers (Q44). Ab 6 Wochen entscheidet die zeitliche Kreuzvalidierung, ob die Plätze bleiben und wie stark sie zählen. Plätze über `tagesergebnis.lesen()` (`Starter.pos`, Q51); tote Rennen auf einer Stufe teilen das Ereignis. Modell 2 bleibt unverändert (es lernt ohnehin auf allen Startern). |
+| Q65 | **λ_k je Stufe im Rang-Logit (ergänzt Q59; entschieden am 11.12.2026 nach dem Abgleich mit Benter).** Q59 rechnete Stufe 2 und 3 mit voller Stärke, also wie Harville. `einlauf.py` zeigt aber an unseren eigenen Einläufen, dass Harville die Favoriten auf den hinteren Plätzen überschätzt (λ_2 ≈ 0,8, λ_3 ≈ 0,65). Weil alle Stufen dieselben Koeffizienten teilen, drücken Platz 2 und 3 dann die Gewichte von `l_power` und `l_toto` nach unten: Die Siegchance wird zu flach, Außenseiter bekommen scheinbaren Toto-Value. In einer Simulation (λ_2 = λ_3 = 0,6, wahres Gewicht 0,70) schätzt das Rang-Logit ohne λ 0,57 (Stufengewichte 1/0,5/0,25) bzw. 0,50 (alle 1), mit λ 0,69. Deshalb ist die Stärke in Stufe k λ_k · (log p_power + Merkmale · b) (Chapman/Staelin, Henery). λ kommt aus `einlauf.laden(base)["markt"]` (geschätzt auf den Endquoten der Historie; ohne Datei die Vorgabe 1 / 0,8 / 0,65), λ_1 ist immer 1. Es wird in `m1_vN.json` als `stufen_lambda` eingefroren. Die Vorhersage (Stufe 1) ändert sich dadurch nicht. Die rollierende Prüfung rechnet die Fassung ohne λ (`harville`) mit; `lambda_gegen_harville` ist der gepaarte Vergleich, das Dashboard zeigt deren Log-Loss neben „nur Sieg“. Wie die Stufengewichte gehört λ zum Modell, eine Änderung setzt die Frist nicht neu in Gang. Das Power-Modell braucht das nicht: Es hat keine Stufen, seine Siegchance wird nur auf den Siegern geeicht. |
 
 ### Training
 
@@ -470,6 +473,8 @@ Browser dauert.
 
 ## Offene Punkte für später
 
+- **Toto-Einsatz nach Benter** (Abgleich vom 11.12.2026), vor echten Toto-Wetten: Kelly mit Markt-Siegchance und Endquote-Prognose × Sieger-Abschlag statt Modell-Siegchance und Festkurs; der Druck des eigenen Einsatzes auf die Quote (Isaacs) in die Value-Rechnung (ändert Q13, sobald die Poolgröße bekannt ist); keine Untergrenze, die Kelly aufhebt; mehrere Pferde je Rennen nach Smoczynski & Tomkins (2010); Teil von Kelly nach der Schätzunsicherheit (Baker & McHale 2013).
+- **Kombiwetten im Toto** (Couplé, Trio, Tiercé) mit Markt-Siegchance und λ aus `einlauf.py`; bei Benter kam der größte Teil des Gewinns aus Kombiwetten.
 - Schwelle für den Toto-Kandidaten (+10 %) aus den Schattendaten neu wählen. Jede neue Schwelle ist ein neuer
   Eintrag in `wettregel.json` und setzt die Frist neu in Gang (Q33a, Q33c).
 - Schwelle für Strategie B (Toto-Value ≥ 0) aus den Schattendaten wählen (Q28), ebenso als neuer Eintrag.

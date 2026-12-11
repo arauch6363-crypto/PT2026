@@ -115,7 +115,7 @@ Die Toto-Quoten eines Starters zu den festen Abfragezeitpunkten 60, 30, 15, 5 un
 _Avoid_: Kursverlauf, Festkurs-Verlauf (den gibt es nicht)
 
 **Markt-Siegchance**:
-Die Siegchance eines Starters nach Modell 1, das die Power-Siegchance mit Value-Faktor, Schichten, Festkurs, Toto-Quote 2 min und Quotenverlauf verbindet (Rang-Logit über die Plätze 1–3, `toto_modell.py`).
+Die Siegchance eines Starters nach Modell 1, das die Power-Siegchance mit Value-Faktor, Schichten, Festkurs, Toto-Quote 2 min und Quotenverlauf verbindet (Rang-Logit über die Plätze 1–3, in Stufe k mit λ_k des Einlauf-Modells, `toto_modell.py`).
 _Avoid_: faire Quote mit Markt (faire Quote ist 1 ÷ Modell-Siegchance), Marktchance (die Chance nach der Endquote)
 
 **Endquote-Prognose**:

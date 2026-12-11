@@ -1,7 +1,9 @@
 """Toto-Modelle trainieren (Arbeitspaket 3 aus docs/umsetzungsplan_toto_2026-12-02.md).
 
 Modell 1 (Markt-Siegchance): bedingtes Logit mit festem Ausgangswert log Power-Siegchance (sieg_blind), trainiert als
-Rang-Logit über die Plätze 1–3 mit gedämpften Stufengewichten (Q7, Q59); L2-Strafe zum Platzhalter (Koeffizienten 0).
+Rang-Logit über die Plätze 1–3 mit gedämpften Stufengewichten (Q7, Q59); in Stufe k wird die Stärke mit λ_k des
+Einlauf-Modells (Markt) malgenommen, weil Harville die Favoriten auf den hinteren Plätzen überschätzt (Q65); L2-Strafe
+zum Platzhalter (Koeffizienten 0).
 Modell 2 (Endquote-Prognose): Ridge auf log(Endquote ÷ Toto-Quote 2 min), Achsenabschnitt ohne Strafe, danach je
 Rennen normiert (Q47); dazu der Sieger-Abschlag (Q42).
 
@@ -32,10 +34,12 @@ from typing import Callable
 import numpy as np
 import pandas as pd
 
+import einlauf
 import toto_schatten as ts
 
 LETZTE = ts.LETZTE
 STUFEN_GEWICHTE = (1.0, 0.5, 0.25)   # Sieg, Zweiter, Dritter (Q59)
+STUFEN_LAMBDA = tuple(einlauf.VORGABE[:3])   # λ_k je Stufe ohne geschätzte Einlauf-Datei (Q65); λ_1 = 1
 M1_STRAFE = 50.0                     # feste L2-Strafe bis CV_AB_TAGE (Q45): etwa die Information einer Woche
 M2_STRAFE = 500.0                    # … Modell 2: etwa die Starter einer Woche (Ridge, standardisiert)
 CV_AB_TAGE = 42                      # ab so vielen Tagen Daten wählt die zeitliche Kreuzvalidierung die Strafe (Q20)
@@ -283,9 +287,18 @@ def _m1_rennen(df: pd.DataFrame) -> pd.DataFrame:
     return df[ok.astype(bool)]
 
 
-def stufen(df: pd.DataFrame, gewichte=STUFEN_GEWICHTE) -> pd.DataFrame:
+def _lambda(lam) -> tuple[float, ...]:
+    """λ_1 … λ_3 der Stufen (Q65): aus lam (Liste ab λ_1, z. B. einlauf.laden(base)["markt"]) oder die Vorgabe;
+    λ_1 ist immer 1, damit die Stufe des Siegers auf der Skala der Siegchance bleibt."""
+    lam = list(STUFEN_LAMBDA if lam is None else lam)
+    lam = (lam + [lam[-1]] * 3)[:len(STUFEN_GEWICHTE)]
+    return (1.0, *(float(x) for x in lam[1:]))
+
+
+def stufen(df: pd.DataFrame, gewichte=STUFEN_GEWICHTE, lam=None) -> pd.DataFrame:
     """Rang-Logit: je Rennen Stufe k = 1, 2, 3 mit den Startern, die nicht vor Platz k ins Ziel kamen (ohne Platz:
-    in jeder Stufe), Ereignis = Platz k (totes Rennen: geteilt), Gruppengewicht = Stufengewicht."""
+    in jeder Stufe), Ereignis = Platz k (totes Rennen: geteilt), Gruppengewicht = Stufengewicht, `_lam` = λ_k (Q65)."""
+    lam = _lambda(lam)
     teile = []
     pos = df["pos"].fillna(np.inf)
     for k, w in enumerate(gewichte, start=1):
@@ -299,23 +312,33 @@ def stufen(df: pd.DataFrame, gewichte=STUFEN_GEWICHTE) -> pd.DataFrame:
         d["_y"] = (ev / n_ev)[d.index]
         d["_g"] = d["race_id"].astype(str) + f"#{k}"
         d["_w"] = w
+        d["_lam"] = lam[k - 1]
         teile.append(d)
-    return pd.concat(teile) if teile else df.iloc[:0].assign(_y=[], _g=[], _w=[])
+    return pd.concat(teile) if teile else df.iloc[:0].assign(_y=[], _g=[], _w=[], _lam=[])
 
 
-def m1_anpassen(df: pd.DataFrame, g: dict, l2: float = M1_STRAFE, gewichte=STUFEN_GEWICHTE) -> dict:
-    """Modell 1 auf grund()-Zeilen (mit pos, sieg); g: Geraden aus geraden()."""
+def _stufen_clogit(s: pd.DataFrame, F: np.ndarray, l2: float) -> tuple[np.ndarray, np.ndarray]:
+    """Rang-Logit auf den Zeilen aus stufen(): Stärke in Stufe k = λ_k · (log p_power + F · b) (Q65)."""
+    la = s["_lam"].to_numpy(float)
+    return _clogit(la * s["l_power"].to_numpy(float), la[:, None] * F, s["_y"].to_numpy(), s["_g"].to_numpy(),
+                   s["_w"].to_numpy(), l2)
+
+
+def m1_anpassen(df: pd.DataFrame, g: dict, l2: float = M1_STRAFE, gewichte=STUFEN_GEWICHTE, lam=None) -> dict:
+    """Modell 1 auf grund()-Zeilen (mit pos, sieg); g: Geraden aus geraden(); lam: λ je Stufe (Liste ab λ_1, ohne:
+    STUFEN_LAMBDA). In Stufe k ist die Stärke λ_k · (log p_power + Merkmale · b) – b bleibt auf der Skala der
+    Siegchance, die Vorhersage (Stufe 1) braucht λ nicht (Q65)."""
+    lam = _lambda(lam)
     d = _m1_rennen(relativ(df, g))
     if d.empty:
         raise ValueError("Modell 1: kein Rennen mit Sieger und Power-Siegchance")
     mittel, streuung = _skalierung(d, M1_MERKMALE)
-    s = stufen(d, gewichte)
-    F = _matrix(s, M1_MERKMALE, mittel, streuung)
-    b, se = _clogit(s["l_power"].to_numpy(), F, s["_y"].to_numpy(), s["_g"].to_numpy(), s["_w"].to_numpy(), l2)
+    s = stufen(d, gewichte, lam)
+    b, se = _stufen_clogit(s, _matrix(s, M1_MERKMALE, mittel, streuung), l2)
     return {"modell": 1, "merkmale": M1_MERKMALE, "mittel": mittel, "streuung": streuung, "geraden": g,
             "koeffizienten": {c: round(float(v), 6) for c, v in zip(M1_MERKMALE, b)},
             "standardfehler": {c: round(float(v), 6) for c, v in zip(M1_MERKMALE, se)},
-            "strafe": l2, "stufen_gewichte": list(gewichte), "rennen": int(d["race_id"].nunique()),
+            "strafe": l2, "stufen_gewichte": list(gewichte), "stufen_lambda": list(lam), "rennen": int(d["race_id"].nunique()),
             "starter": int(len(d)), "ereignisse": int(s["_g"].nunique())}
 
 
@@ -423,7 +446,7 @@ def _paar(a: pd.Series, b: pd.Series) -> dict:
 
 
 def _rollierend(df: pd.DataFrame, l1: float, l2: float, pruefen: Callable[[], None],
-                starter: list | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
+                starter: list | None = None, lam=None) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Jede Woche ab der zweiten mit Modellen aus allen Wochen davor vorhersagen. Rückgabe: je Rennen Log-Loss des
     Siegers (Modell 1, Sieg-Fassung, Power, Markt 2 min, Markt Endquote) und je Starter Prognose von Modell 2 (mit
     dessen Merkmalen, relativ wie im Modell). starter: Liste, an die je Woche die Starter-Vorhersagen von Modell 1 mit
@@ -436,7 +459,7 @@ def _rollierend(df: pd.DataFrame, l1: float, l2: float, pruefen: Callable[[], No
         g = geraden(vor)
         m1v, hm = _m1_rennen(vor), _m1_rennen(hier)
         if m1v["race_id"].nunique() >= 2 and not hm.empty:
-            p1 = _m1_vorhersage(m1_anpassen(vor, g, l1), hm)
+            p1 = _m1_vorhersage(m1_anpassen(vor, g, l1, lam=lam), hm)
             if starter is not None:
                 r = relativ(hm, g)
                 starter.append(r[M1_MERKMALE].assign(woche=wo, sieg=r["sieg"].to_numpy(), p=p1,
@@ -444,6 +467,7 @@ def _rollierend(df: pd.DataFrame, l1: float, l2: float, pruefen: Callable[[], No
             ll = pd.DataFrame({
                 "modell": _ll_sieger(p1, hm),
                 "nur_sieg": _ll_sieger(_m1_vorhersage(m1_anpassen(vor, g, l1, (1.0, 0.0, 0.0)), hm), hm),
+                "harville": _ll_sieger(_m1_vorhersage(m1_anpassen(vor, g, l1, lam=(1.0, 1.0, 1.0)), hm), hm),
                 "power": _ll_sieger(_softmax(hm["l_power"].to_numpy(), hm["race_id"].astype(str).to_numpy()), hm),
                 "karte": _ll_sieger(_softmax((hm["l_power"] + hm["l_schicht"]).to_numpy(),
                                              hm["race_id"].astype(str).to_numpy()), hm),
@@ -484,11 +508,12 @@ def _pruefung(ll: pd.DataFrame, p2: pd.DataFrame) -> dict:
     if not ll.empty:
         out["modell_1"] = {"rennen": int(len(ll)), "wochen": int(ll["woche"].nunique()),
                            "log_loss": {k: round(float(ll[k].mean()), 4)
-                                        for k in ("modell", "nur_sieg", "power", "karte", "gleich", "markt_2",
-                                                  "markt_end")},
+                                        for k in ("modell", "nur_sieg", "harville", "power", "karte", "gleich",
+                                                  "markt_2", "markt_end")},
                            "gegen_markt_2": _paar(ll["modell"], ll["markt_2"]),
                            "gegen_power": _paar(ll["modell"], ll["power"]),
-                           "rang_gegen_sieg": _paar(ll["modell"], ll["nur_sieg"])}
+                           "rang_gegen_sieg": _paar(ll["modell"], ll["nur_sieg"]),
+                           "lambda_gegen_harville": _paar(ll["modell"], ll["harville"])}
         out["modell_1"]["anteile"] = anteile(out["modell_1"]["log_loss"])
     if not p2.empty:
         fm = np.abs(np.log(p2["eq"] / p2["prog"]))
@@ -505,12 +530,12 @@ def _pruefung(ll: pd.DataFrame, p2: pd.DataFrame) -> dict:
     return out
 
 
-def _kreuzvalidierung(df: pd.DataFrame, pruefen) -> dict:
+def _kreuzvalidierung(df: pd.DataFrame, pruefen, lam=None) -> dict:
     """Zeitliche Kreuzvalidierung (Q20): je Vielfaches der festen Strafe rollierend vorhersagen, die Strafe mit dem
     kleinsten Fehler gewinnt (Modell 1: Log-Loss des Siegers, Modell 2: mittlerer quadratischer log-Fehler)."""
     erg = {}
     for f in CV_FAKTOREN:
-        ll, p2 = _rollierend(df, M1_STRAFE * f, M2_STRAFE * f, pruefen)
+        ll, p2 = _rollierend(df, M1_STRAFE * f, M2_STRAFE * f, pruefen, lam=lam)
         erg[f] = (float(ll["modell"].mean()) if not ll.empty else np.inf,
                   float((np.log(p2["eq"] / p2["prog"]) ** 2).mean()) if not p2.empty else np.inf)
     f1 = min(erg, key=lambda f: erg[f][0])
@@ -668,17 +693,18 @@ def trainieren(base, tag: date, frist: datetime | None = None, uhr: Callable[[],
     if roh.empty:
         raise ValueError("keine Trainingsdaten (Toto-Datei, Karte und Ergebnis)")
     df = grund(roh)
+    lam = einlauf.laden(base)["markt"]                    # λ der Stufen von Modell 1 (Q65)
     pruefen()
     tage = sorted(df["tag"].dt.date.unique())
     spanne = (tage[-1] - tage[0]).days + 1
     if spanne >= CV_AB_TAGE:
-        cv = _kreuzvalidierung(df, pruefen)
+        cv = _kreuzvalidierung(df, pruefen, lam)
         l1, l2, art = cv["m1"], cv["m2"], "kreuzvalidierung"
     else:
         cv, l1, l2, art = None, M1_STRAFE, M2_STRAFE, "fest"
     pruefen()
     s1: list = []
-    ll, p2 = _rollierend(df, l1, l2, pruefen, starter=s1)
+    ll, p2 = _rollierend(df, l1, l2, pruefen, starter=s1, lam=lam)
     pruefung = _pruefung(ll, p2)
     gerade = geradlinig(pd.concat(s1, ignore_index=True) if s1 else pd.DataFrame(), p2)
     if spanne >= GERADLINIG_AB_TAGE:
@@ -686,7 +712,7 @@ def trainieren(base, tag: date, frist: datetime | None = None, uhr: Callable[[],
             + ("; ".join(gerade["auffaellig"]) or "nichts"))
     pruefen()
     g = geraden(df)
-    m1, m2 = m1_anpassen(df, g, l1), m2_anpassen(df, g, l2)
+    m1, m2 = m1_anpassen(df, g, l1, lam=lam), m2_anpassen(df, g, l2)
     pruefen()
     kopf = {"trainiert_am": str(tag), "daten_von": str(tage[0]), "daten_bis": str(tage[-1]), "tage": len(tage),
             "strafe_art": art, "kreuzvalidierung": cv, "pruefung": pruefung}
