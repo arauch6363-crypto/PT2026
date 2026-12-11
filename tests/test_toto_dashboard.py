@@ -135,7 +135,7 @@ def _node(pool, aufrufe):
     sim = t[t.index("// SIM-START"):t.index("// SIM-END")]
     js = (sim + f"\nconst pool = zeilen({json.dumps(vb.dashboard_daten(pool))});\n"
           f"const A = {json.dumps(aufrufe)};\n"
-          "console.log(JSON.stringify(A.map(([f, s, ab]) => totoStrategien(pool, f, s, ab))));")
+          "console.log(JSON.stringify(A.map(x => totoStrategien(pool, ...x))));")
     return json.loads(subprocess.run([node, "-e", js], capture_output=True, text=True, check=True).stdout)
 
 
@@ -222,3 +222,76 @@ def test_strategien_e_platz1_modell1_und_f_hoechster_kelly(pool_sch):
     v = T["verlauf"]
     assert v[-1]["E"] == pytest.approx(st["E"]["gesamt"]["gewinn"]) and v[-1]["F"] == pytest.approx(st["F"]["gesamt"]["gewinn"])
     assert all(x["ver"] == 1 for x in v)                                         # Version je Schattentag (Trainingsmarken)
+
+
+# ---------------------------------------------------------------- Einsatz der Toto-Strategien (€, Startbank 1.000 €)
+def _rhu(x):
+    from decimal import ROUND_HALF_UP, Decimal
+    return float(Decimal(repr(abs(x))).quantize(Decimal("1"), rounding=ROUND_HALF_UP)) * (1 if x >= 0 else -1)
+
+
+def _sim_hand(rows, keys, art, regel):
+    """Nachgerechnet: zeitliche Folge (Tag, Rennen, Nummer), Bank zu Beginn des Tages, unter 1 € keine Wette."""
+    nach = {f"{r['race_id']}#{r['no']}": r for r in rows}
+    rs = sorted((nach[k] for k in keys), key=lambda r: (r["date"], r["race_id"], r["no"]))
+    bank, tag, bs, wetten = 1000.0, None, 1000.0, {}
+    for r in rs:
+        if r["date"] != tag:
+            tag, bs = r["date"], bank
+        if art == "level10":
+            roh = 10
+        elif art == "level1p":
+            roh = 0.01 * bs
+        else:
+            if regel:
+                k = (r["p"] * r["fk_sieg"] - 1) / (r["fk_sieg"] - 1) if r["p"] is not None and (r["fk_sieg"] or 0) > 1 else None
+            else:
+                q = r["t_eq"] * (r["t_ab"] if (r["t_ab"] or 0) > 0 else 1) - 1
+                k = r["t_tv"] / q if q > 0 else None
+            roh = bs * k / 8 if k is not None and k > 0 else 0
+        st = _rhu(max(0.0, roh))
+        if st < 1:
+            continue
+        g = st * ((r["toto_end"] / max(r["sieger_n"] or 1, 1) - 1) if r["won"] else -1)
+        wetten[f"{r['race_id']}#{r['no']}"] = (st, g)
+        bank += g
+    return wetten
+
+
+@pytest.mark.parametrize("art", ["kelly8", "level1p", "level10"])
+def test_strategien_einsatz_in_euro_wie_von_hand(pool_sch, art):
+    _, _, p2, _ = pool_sch
+    T1, T = _node(p2, [[F, S, "2000-01-01"], [F, S, "2000-01-01", art]])
+    sp = vb.dashboard_daten(p2)["spalten"]
+    rows = [dict(zip(sp, r)) for r in vb.dashboard_daten(p2)["zeilen"]]
+    assert T["art"] == art and T["start"] == 1000 and T1["art"] == "einheit"
+    assert T["picks"] == T1["picks"]                                             # Auswahl unabhängig vom Einsatz
+    for k in ("A", "B", "C", "E", "F"):
+        w = _sim_hand(rows, T["picks"][k], art, k == "A")
+        x = T["strategien"][k]["gesamt"]
+        assert x["n"] == len(w), k
+        assert x["einsatz"] == pytest.approx(sum(st for st, _ in w.values())), k
+        assert x["gewinn"] == pytest.approx(sum(g for _, g in w.values())), k
+        assert T["verlauf"][-1][k] == pytest.approx(x["gewinn"]), k
+        assert {s: v["st"] for s, v in T["wetten"]["gesamt"][k].items()} == {s: st for s, (st, _) in w.items()}, k
+    st = T["strategien"]
+    assert st["D"]["gesamt"]["gewinn"] == pytest.approx(sum(v["g"] for v in T["wetten"]["gesamt"]["D"].values()))
+    assert st["D_zusatz"]["gesamt"]["gewinn"] == pytest.approx(
+        sum(v["g"] for s, v in T["wetten"]["gesamt"]["D"].items() if s in set(T["picks"]["D_zusatz"])))
+    if art == "level10":                                                         # fest: das 10-Fache von 1 E
+        for k in ("A", "B", "C", "D", "E", "F"):
+            assert st[k]["gesamt"]["n"] == T1["strategien"][k]["gesamt"]["n"]
+            assert st[k]["gesamt"]["gewinn"] == pytest.approx(10 * T1["strategien"][k]["gesamt"]["gewinn"])
+
+
+def test_strategien_einsatz_bank_je_zeitraum_neu(pool_sch):
+    _, _, p2, tage = pool_sch
+    ab = f"{tage[2][:4]}-{tage[2][4:6]}-{tage[2][6:]}"
+    T = _node(p2, [[F, S, ab, "level1p"]])[0]
+    sp = vb.dashboard_daten(p2)["spalten"]
+    rows = [dict(zip(sp, r)) for r in vb.dashboard_daten(p2)["zeilen"]]
+    nach = {f"{r['race_id']}#{r['no']}": r for r in rows}
+    ehrlich = [k for k in T["picks"]["C"] if nach[k]["date"] >= tage[2]]
+    w = _sim_hand(rows, ehrlich, "level1p", False)                               # Bank ab 1.000 € am ersten ehrlichen Tag
+    assert T["strategien"]["C"]["ehrlich"]["gewinn"] == pytest.approx(sum(g for _, g in w.values()))
+    assert T["verlauf_je"]["ehrlich"][0]["date"] >= tage[2]
