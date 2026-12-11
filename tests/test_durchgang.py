@@ -248,11 +248,11 @@ def test_zwei_massstaebe_als_liste():
         dg.zusammenfuehren("2026-11-19", [r])
 
 
-def test_kandidat_braucht_mindestens_fuenf_prozent_value():
+def test_kandidat_braucht_mindestens_null_prozent_value():
     def x(no, p, fk):
         return {"no": no, "power": {"sieg": p}, "fk": {"sieg": fk}}
-    r = {"runners": [x(1, 0.25, 4.2), x(2, 0.25, 4.0), x(3, 0.25, 4.19)]}   # Value +5 %, 0 %, +4,75 %
-    assert dg.kandidaten(r) == [1]
+    r = {"runners": [x(1, 0.25, 4.2), x(2, 0.25, 4.0), x(3, 0.25, 3.99)]}   # Value +5 %, 0 %, −0,25 %
+    assert dg.kandidaten(r) == [1, 2]
 
 
 # ---------------------------------------------------------------- Regelkennungen

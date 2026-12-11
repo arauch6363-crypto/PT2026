@@ -18,7 +18,7 @@ Skills“). Läuft in einer Claude-Code-Sitzung im Repo; REPO = Wurzel des Repos
    insbesondere nichts unter docs/ oder tests/ außer der Karte. Fakten nur über
    `python3 -I REPO/.claude/skills/rennkarten-durchgang-neu/scripts/blatt.py <Karte> <RxCy>`; gib nie die ganze Karte
    aus. Lies keinen Code (durchgang.py, blatt.py): Was die Prüfung verlangt, sagen ihre Meldungen. Bewerte jeden
-   Kandidaten (Value mindestens +5 %) dieses Rennens, kein anderes Rennen. Schreibe dein Ergebnis
+   Kandidaten (Value mindestens 0 %) dieses Rennens, kein anderes Rennen. Schreibe dein Ergebnis
    als JSON nach LAUF/<race_id>_<n>.json mit den Feldern race_id, status (bearbeitet), vergleich (Rennvergleich mit
    Grenze und Maßstab), hinweis (z. B. Boden nur angenommen), massstab (Liste der MASSSTAB-Pferde aus dem Blatt,
    höchstens zwei: je no, horse, fk, befund – ein bis zwei Sätze, kein Urteil; leere Liste, wenn das Blatt keinen
@@ -73,4 +73,4 @@ Skills“). Läuft in einer Claude-Code-Sitzung im Repo; REPO = Wurzel des Repos
 3. `python3 -I REPO/testsatz.py ausschnitt KARTE <race_id>` legt `tests/testsatz_durchgang/karten/<race_id>.json.gz` an.
 4. In `tests/testsatz_durchgang/erwartet.json` unter `testfaelle` das Rennen mit den Urteilen des Nutzers eintragen
    (je Kandidat horse, urteil, art; bei Ermessen oder „Claudes Sicht behalten“ zusätzlich `erlaubt` mit Claudes
-   Urteil). Kandidaten unter +5 % Value gehören nicht hinein.
+   Urteil). Starter unter 0 % Value gehören nicht hinein.

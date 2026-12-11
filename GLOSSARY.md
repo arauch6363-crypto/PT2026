@@ -157,7 +157,7 @@ _Avoid_: Modell-Siegchance (die enthält Value-Faktor und Schichten)
 ### Auswahl
 
 **Kandidat**:
-Ein Starter mit Value von mindestens +5 % (darunter frisst die Steuer von 5 % auf den Gewinn den Vorteil). Nur Kandidaten werden in der Analyse angesehen; eine Kursgrenze gibt es nicht.
+Ein Starter mit Value von mindestens 0 %. Nur Kandidaten werden in der Analyse angesehen; eine Kursgrenze gibt es nicht.
 _Avoid_: Value-Pferd, Tipp
 
 **Maßstab**:
@@ -294,7 +294,7 @@ _Avoid_: Trefferquote (das ist die Übereinstimmung mit dem Nutzer im Testsatz),
 
 ## Relationships
 
-- Ein **Kandidat** ist ein Starter, dessen **Value** mindestens +5 % beträgt.
+- Ein **Kandidat** ist ein Starter, dessen **Value** mindestens 0 % beträgt.
 - Jedes Rennen hat höchstens zwei **Maßstäbe**; die **Kandidaten** werden in der Leitfrage gegen sie gemessen, gewettet werden sie nie.
 - **Value** entsteht aus **Festkurs** und **Modell-Siegchance**; der **Value-Faktor** geht nicht ein.
 - Über jeden **Kandidaten** fällt ein **Gesamturteil**; lautet es ja, ist er eine **Wette**.

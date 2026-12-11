@@ -16,9 +16,9 @@ def nummern(kz):
     return [z["x"]["no"] for z, _ in blatt.massstaebe(kz)]
 
 
-def test_ist_kandidat_ab_fuenf_prozent():
-    assert blatt.ist_kandidat(_z(1, 4.2, 0.05))
-    assert not blatt.ist_kandidat(_z(1, 4.0, 0.049))
+def test_ist_kandidat_ab_null_prozent():
+    assert blatt.ist_kandidat(_z(1, 4.0, 0.0))
+    assert not blatt.ist_kandidat(_z(1, 3.9, -0.001))
     assert not blatt.ist_kandidat(_z(1, None, None))
 
 
@@ -28,8 +28,8 @@ def test_zwei_beste_nach_festkurs_ohne_kandidaten():
 
 
 def test_kandidaten_werden_uebersprungen_auch_mehrere():
-    kz = [_z(1, 2.0, 0.2), _z(2, 3.0, 0.1), _z(3, 4.0, 0.02), _z(4, 6.0, -0.1), _z(5, 9.0, -0.4)]
-    assert nummern(kz) == [3, 4]                        # Nr. 3 mit +2 % ist kein Kandidat mehr
+    kz = [_z(1, 2.0, 0.2), _z(2, 3.0, 0.1), _z(3, 4.0, -0.02), _z(4, 6.0, -0.1), _z(5, 9.0, -0.4)]
+    assert nummern(kz) == [3, 4]                        # Nr. 3 mit −2 % ist kein Kandidat
 
 
 def test_ohne_festkurs_kein_massstab():

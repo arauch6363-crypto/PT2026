@@ -40,7 +40,7 @@ PARIS = ZoneInfo("Europe/Paris")
 DATEI = re.compile(r"durchgang_(\d{8})_(\d{4})\.json$")
 URTEILE = {"wette": 1.0, "klein": 0.5, "nein": 0.0}          # Urteil des Skills → Einheiten
 KENNZEICHEN = {"wette": "NAP", "klein": "BET"}               # Kennzeichen auf der Karte
-VALUE_MIN = 0.05                                             # Kandidat ab +5 % Value (wie blatt.py)
+VALUE_MIN = 0.0                                              # Kandidat ab 0 % Value (wie blatt.py)
 MASSSTAEBE = 2                                               # höchstens so viele Maßstäbe je Rennen
 STATUS = ("bearbeitet", "kein_festkurs", "gelaufen", "araber", "keine_kandidaten", "fehler")
 

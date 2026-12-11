@@ -85,7 +85,7 @@ PY
   (/home/claude/pt2026/GLOSSARY.md, EINSICHTEN.md und DATEN.md im Skill-Ordner) und arbeite strikt nach dem Skill. Fakten
   nur über `python3 -I /home/claude/pt2026/.claude/skills/rennkarten-durchgang-neu/scripts/blatt.py KARTE <RxCy>`;
   gib nie die ganze Karte aus. Lies keinen Code (durchgang.py, blatt.py): Was die Prüfung verlangt, sagen ihre
-  Meldungen. Bewerte jeden Kandidaten (Value mindestens +5 %) dieses Rennens, kein anderes Rennen. Schreibe dein
+  Meldungen. Bewerte jeden Kandidaten (Value mindestens 0 %) dieses Rennens, kein anderes Rennen. Schreibe dein
   Ergebnis als JSON nach /home/claude/rd/rennen_<race_id>.json mit den Feldern race_id, status (bearbeitet), vergleich
   (Rennvergleich mit Grenze und Maßstab), hinweis (z. B. Boden nur angenommen oder Start in wenigen Minuten), massstab
   (Liste der MASSSTAB-Pferde aus dem Blatt, höchstens zwei: je no, horse, fk, befund – ein bis zwei Sätze, kein Urteil;

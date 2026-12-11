@@ -22,7 +22,7 @@ etwa monatlich, die **Regeln des Nutzers**: im Value-Dashboard, Abschnitt Claude
 - Der Testsatz schützt nur vor **Rückschritten**. Weil die Regeln aus denselben Fällen abgeleitet sind, sagt eine hohe
   Trefferquote nichts darüber, wie gut der Skill auf neue Rennen überträgt; das zeigt erst die nächste Durchsicht.
 - Fälle vom 10. und 11.11.2026 (Interview) fehlen im Testsatz: Für diese Tage ist kein Kartenstand mehr erreichbar.
-  Fälle, deren Pferd nach heutiger Regel kein Kandidat ist (Value unter +5 %), zählen nicht.
+  Fälle, deren Pferd nach heutiger Regel kein Kandidat ist (Value unter 0 %), zählen nicht.
 
 ## Nachtrag 21.11.2026: gestufter Testsatz
 

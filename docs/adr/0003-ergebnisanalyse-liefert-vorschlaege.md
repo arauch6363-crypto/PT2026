@@ -9,7 +9,7 @@ ob er sich verallgemeinern lässt, beurteilt der Nutzer aus seiner Erfahrung. Ob
 
 Untersucht werden **verpasste Sieger** (abgelehnter Kandidat gewinnt) und **verlorene Claude-Tipps**. Treffer gehen nur
 ins Regelprotokoll. Sieger, die Maßstab oder gar kein Kandidat waren, werden gezählt, aber sie erzeugen keinen
-Vorschlag am Skill, denn sie betreffen den Kandidaten-Filter (Value ≥ +5 %), nicht den Durchgang. Jeder Vorschlag
+Vorschlag am Skill, denn sie betreffen den Kandidaten-Filter (Value ≥ 0 %), nicht den Durchgang. Jeder Vorschlag
 nennt den Datenpunkt, wie er **vor dem Rennen** auf der Karte stand, und die **Gegenprobe**: wie viele Verlierer
 desselben Tages ihn ebenfalls hatten.
 
