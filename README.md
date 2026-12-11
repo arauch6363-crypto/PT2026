@@ -1,15 +1,217 @@
-# PT2026 – Tracking-Daten französischer Flachrennen
+# PT2026 – Siegwetten auf französische Galopp-Flachrennen
 
-Sammelt französische **Flachrennen** (bereits gelaufen) aus dem PMU-Programm und
-sucht dazu die Tracking-PDFs von France Galop.
+PT2026 sammelt alle französischen Galopp-Flachrennen. Aus diesen Daten entstehen jeden Tag drei Dinge:
+- eine **Rennkarte** mit eigenem Modell (Power, faire Quote, Value),
+- **Siegwetten zum Festkurs** (Claude-Durchgang und Wett-Agent),
+- ein **Dashboard**, das alle Wetten nachrechnet.
 
-* **Code** (dieses Repository): die `.py`-Dateien.
-* **Daten und Workflow**: Google Drive. Dort liegt das Notebook
-  `tracking_workflow.ipynb`, das in Google Colab ausgeführt wird und sich den
-  Code aus diesem Repository holt. Alle erzeugten Dateien (PDFs, Parquet,
-  Fortschritt, Bahncodes) werden ebenfalls in Drive abgelegt.
+Dazu kommt der **Toto-Schattenmodus**: Er zeichnet den Verlauf der PMU-Siegquote vor dem Start auf und prüft im
+Vorwärtstest, ob ein eigenes Toto-Modell die Auswahl verbessert.
 
-## Ablauf
+* **Code**: dieses Repository (öffentlich). Die VM holt sich bei jedem Start den Stand von `main`.
+* **Daten**: Google Drive, Ordner `PT_tracking`. Die VM bindet ihn über rclone ein; Colab und die Claude-Aufgaben
+  lesen ihn direkt.
+* **Betrieb**: Den Tag fährt eine VM in der Google Cloud (`vm/`), ohne Colab. Das Notebook
+  `tracking_workflow.ipynb` ist nur noch der Rückfall und der Ort für das Modelltraining.
+
+## Ein Tag auf der VM
+
+Grundlage ist der Lauf, wie er derzeit auf der VM läuft: `vm/lauf.sh` → `taeglich.py` → `tagesablauf.py`. Alle
+Zeiten sind französische Zeit (Europe/Paris). Die Einrichtung steht in [vm/README.md](vm/README.md).
+
+```
+06:45  Cloud Scheduler startet die VM (Job pt2026-morgen)
+       └─ vm/lauf.sh: git pull · Drive einbinden (rclone) · Drive-Cache vorladen · taeglich.py
+          ├─ 1  Ergebnisse der Vortage holen           tagesablauf.ergebnisse_holen
+          ├─ 2  Value-Dashboard bauen                   value_bets.start (+ Toto-Teil)
+          ├─ 3  Toto-Training, falls fällig (montags)   toto_modell.trainieren, höchstens 10 min
+          └─ Leerlauf > 60 min bis zur Karte? → Weck-Job stellen, Drive-Uploads abwarten, VM aus
+T−100  VM wird geweckt (Job pt2026-wecken), lauf.sh setzt fort (Karte noch nicht da)
+T−90   4  Rennkarte bauen (T = erstes Rennen des Tages)   racecard.run, ohne Festkurse
+          └─ Boden nur angenommen? kurz vor den Festkursen France Galop erneut fragen, Karte ggf. neu bauen
+je Veranstaltung ab ihrem ersten Rennen − 50 min:
+       5  Festkurse holen (Wettstar)                    racecard.festkurse_aktualisieren
+          alle 10 min bis zum ersten Start, danach alle 30 min, bis alle Rennen Festkurse haben
+          └─ neue Festkurse → Claude-Aufgabe „Racecard-Durchgang“ per API-Trigger
+                └─ Durchgang je Rennen → durchgang_JJJJMMTT_HHMM.json in Drive
+                   → Wett-Agent setzt NAP/BET/MODELL bei Wettstar → markierte Karte im Artefakt „Racecard heute“
+je Rennen 60, 30, 15, 5 und 2 min vor dem Start:
+       6  Toto-Quote erfassen                           toto.Erfassung; nach der 2-min-Abfrage Schattenzeilen
+letztes Rennen + 5 min: Tag fertig → VM aus (bei Lücken > 60 min zwischendurch ebenfalls Pause)
+```
+
+### Die Schritte im Einzelnen
+
+1. **Ergebnisse holen** (`tagesablauf.ergebnisse_holen`, einmal am Tag, nur im ersten Lauf). Das Notebook (Abschnitt 2)
+   macht dasselbe und benutzt dieselbe Stand-Datei `notebook_stand.json`. Was zuerst läuft, holt; das andere
+   überspringt.
+   - **Tracking** (`pipeline.run`): PMU-Programm der offenen Tage → `pmu_races`/`pmu_runners`, frühere Läufe
+     (`pmu_laeufe_extern`), PMU-Prognosen (`pmu_prognosen`), Tracking-PDFs von France Galop → `tracking_*`.
+   - **PMU-Basis** (`pmu_basis.run`): Siegerzeiten, Kommentare, Dividenden (`pmu_dividends`).
+   - **Standardzeiten** (`standardzeiten.run`, nur neu rechnen).
+
+   Gehen die Ergebnisse schief, wird kein Stand vermerkt. Der Tag läuft weiter, der nächste Lauf holt erneut.
+2. **Value-Dashboard** (`value_bets.start`) → `racecards/value_dashboard.html`. Es rechnet alle Renntage seit dem
+   18.10.2026 neu: Tipp-Strategie, Claude-Tipps, Kombiwetten und den Toto-Schattenmodus (Strategien A–F). Ein Fehler
+   hier hält den Tag nicht auf.
+3. **Toto-Training** (`toto_modell`). Das erste Training läuft 7 Tage nach der ersten Toto-Datei, danach jeden Montag,
+   höchstens 10 min lang.
+   - Liegt bis zur Karte zu wenig Zeit, läuft es nach der Karte, sonst am Tagesende.
+   - Eine neue Version (`toto/modelle/vN`) gilt ab dem nächsten Rennen. Schlägt das Training fehl, bleibt die alte
+     Version aktiv.
+4. **Rennkarte** (`racecard.run`) 90 min vor dem ersten Rennen, noch ohne Festkurse und ohne Übersetzung.
+   - Ergebnis: `racecards/racecard_JJJJMMTT.html` und die Kartendaten `racecard_JJJJMMTT_daten.json.gz`.
+   - Den Boden holt die Karte selbst, nacheinander aus PMU, `boden_manuell.json` und France Galop.
+   - Hatte eine Gras-Bahn nur die Annahme und meldet France Galop später einen Boden, wird die Karte vor den ersten
+     Festkursen einmal neu gebaut.
+   - PMU-Fehler: 4 Versuche, je 3 min Abstand.
+5. **Festkurse je Veranstaltung** (Reunion) über `racecard.festkurse_aktualisieren` (Wettstar, Playwright).
+   - Abgefragt wird ab 50 min vor dem ersten Rennen der Veranstaltung: alle 10 min bis zu ihrem ersten Start, danach
+     alle 30 min. Geholt werden nur Rennen ohne Festkurs.
+   - Eine Veranstaltung ohne einen einzigen Festkurs gilt nach 2 Abfragen als reine Toto-Veranstaltung und wird
+     nicht mehr gefragt (`racecards/.fk_aufgegeben_JJJJMMTT.json`).
+   - Jede Abfrage mit neuen Festkursen schreibt Karte und Kartendaten neu, samt Modell-Tipps (`vb.tipps_setzen`) und
+     den Urteilen aller Durchgänge des Tages.
+   - Danach startet sie die **Claude-Aufgabe „Racecard-Durchgang“**
+     (`tagesablauf.durchgang_nach_festkursen`, Merker `racecards/.durchgang_ausgeloest_JJJJMMTT.json`). Übergeben
+     werden nur Rennen mit neuen Festkursen, die noch nicht gestartet sind.
+   - Die Aufgabe ([claude_projekt/aufgabe_durchgang.md](claude_projekt/aufgabe_durchgang.md)) arbeitet je offenem
+     Rennen mit einem Subagenten und dem Skill `rennkarten-durchgang-neu`. Rennen mit Wette prüft ein zweiter
+     Subagent.
+   - Die Aufgabe legt `racecards/durchgang_JJJJMMTT_HHMM.json` in Drive ab, startet den **Wett-Agenten**
+     (`agent_wettstar/ausloesen.py`: NAP 10 €, BET und MODELL je 5 €, als Sieg-Festkurs bei Wettstar) und
+     veröffentlicht die markierte Karte im Artefakt „Racecard heute“.
+6. **Toto-Erfassung** (`toto.py`, an, außer `PT2026_TOTO=0`): je Rennen der Karte (ohne Araber und reine
+   Toto-Veranstaltungen) die PMU-Siegquote aller Starter 60, 30, 15, 5 und 2 min vor dem Start →
+   `toto/toto_JJJJMMTT.csv`.
+   - Verpasste Fenster (3 min Toleranz) werden nicht nachgeholt.
+   - Nach der 2-min-Abfrage schreibt `toto_schatten` die Schattenzeilen der aktiven Modellversion nach
+     `toto/schatten/schatten_JJJJMMTT.csv`: Markt-Siegchance, Endquote-Prognose, Toto-Value, Kandidat.
+   - Die Festkurs-Abfrage hat Vorrang, die Toto-Abfragen laufen in den Wartezeiten.
+
+### Pausen: Die Maschine läuft nur, wenn etwas zu tun ist
+
+Mit `PT2026_PAUSEN=1` (in `~/.pt2026.env`) prüft `tagesablauf.morgen` vor jedem Warten, wie lange es bis zum nächsten
+Schritt ist. Das kann die Karte, die Festkurse einer späteren Veranstaltung oder eine Toto-Abfrage sein.
+
+- **Mehr als 60 min Leerlauf:** `taeglich.wecken_planen` stellt den Cloud-Scheduler-Job `pt2026-wecken` auf 10 min
+  vor diesen Schritt, und der Lauf endet mit „Pause bis …“. `vm/lauf.sh` wartet dann die Drive-Uploads ab (höchstens
+  10 min), hängt Drive aus und fährt die Maschine herunter.
+- **Wecken:** Beim nächsten Hochfahren beginnt `lauf.sh` von vorn. `taeglich.py` erkennt am Stand
+  `logs/.tag_JJJJMMTT.json`, dass Ergebnisse und Dashboard erledigt sind. Liegen die Kartendaten des Tages schon in
+  Drive, baut es die Karte nicht neu und setzt bei den Festkursen bzw. der Toto-Erfassung fort.
+- **Wecken nicht planbar:** Klappt das Stellen des Weck-Jobs nicht, meldet der Lauf „Wecken nicht geplant“ und
+  wartet mit laufender Maschine.
+
+### Zustand, Protokoll, Meldungen
+
+| Datei (in `PT_tracking`) | Wozu |
+|---|---|
+| `logs/taeglich_JJJJMMTT.log` | Protokoll des Tages (jede Zeile sofort, auch in Drive lesbar) |
+| `logs/.tag_JJJJMMTT.json` | Ergebnisse und Dashboard heute erledigt (Fortsetzung nach Pause) |
+| `notebook_stand.json` | Ergebnisse heute geholt (gemeinsam mit dem Notebook) |
+| `racecards/.fk_aufgegeben_JJJJMMTT.json` | Veranstaltungen ohne Festkurse, nicht mehr abfragen |
+| `racecards/.durchgang_ausgeloest_JJJJMMTT.json` | Rennen, die schon einem Durchgang übergeben wurden |
+
+**Push-Nachrichten** über ntfy (`NTFY_TOPIC`):
+- Start, Kartenbau und Beginn der Festkurs-Abfrage kommen leise.
+- Normal kommen: Karte gebaut, Festkurse da, Boden nur angenommen, Pause bis …, Toto-Training, Ende.
+- Mit hoher Priorität kommen Fehler: „fehlgeschlagen“ und „nicht gebaut“.
+
+**Konfiguration** in `~/.pt2026.env` auf der VM (nur für den Nutzer lesbar, nie ins Repo):
+
+| Variable | Bedeutung |
+|---|---|
+| `PT2026_PAUSEN=1` | Maschine bei Leerlauf aus (Cloud Scheduler weckt) |
+| `NTFY_TOPIC` | Thema für Push-Nachrichten (optional) |
+| `DURCHGANG_TOKEN`, `DURCHGANG_ID` | Schlüssel und `trig_…` des API-Triggers „Racecard-Durchgang“; ohne: nur Meldung |
+| `PT2026_TOTO=0` | Toto-Erfassung und Toto-Teil des Dashboards aus |
+| `PT2026_WECKJOB`, `PT2026_REGION` | anderer Weck-Job bzw. andere Region (Vorgabe `pt2026-wecken`, `europe-west3`) |
+
+### Bedienen
+
+```bash
+gcloud compute ssh pt2026 --zone europe-west3-b
+touch ~/.nicht_abschalten            # zum Arbeiten: nach dem Lauf NICHT herunterfahren (danach wieder löschen)
+systemctl --user start pt2026        # einen Lauf von Hand starten
+journalctl --user -u pt2026 -f       # Ausgabe live
+cd ~/pt2026 && ~/venv/bin/python taeglich.py --base ~/drive/PT_tracking --nur-ergebnisse   # nur Ergebnisse
+~/venv/bin/python taeglich.py --base ~/drive/PT_tracking --ohne-ergebnisse                  # nur Dashboard/Karte/Festkurse
+~/venv/bin/python taeglich.py --base ~/drive/PT_tracking --erzwingen                        # Ergebnisse erneut holen
+```
+
+Von Hand geht auch: `racecard.festkurse_aktualisieren(BASE)`, um Festkurse sofort zu holen; das löst ebenfalls den
+Durchgang aus (`durchgang=False`: ohne). `value_bets.start(BASE)` baut das Dashboard neu.
+
+**Wichtig:** Colab-Automatik (`MODUS = 'automatik'` im Notebook) und VM nie am selben Tag laufen lassen, sonst bauen
+beide die Karte.
+
+## Außerhalb des Tageslaufs
+
+| Was | Wann / wie |
+|---|---|
+| **Ergebnisanalyse** eines Renntags (Durchgänge gegen den Einlauf, Vorschläge für den Skill) | Claude-Aufgabe, von Hand gestartet: [claude_projekt/aufgabe_ergebnisanalyse.md](claude_projekt/aufgabe_ergebnisanalyse.md), Skill `ergebnis-analyse`, `ergebnis_analyse.py`, Seite `ergebnisanalyse_seite.html` (ADR 0003) |
+| **Durchsicht** der Claude-Urteile durch den Nutzer | Claude-Code-Sitzung im Repo: [claude_projekt/aufgabe_durchsicht.md](claude_projekt/aufgabe_durchsicht.md) |
+| **Testsatz** des Skills (Urteile gegen die des Nutzers) | `testsatz.py`, [claude_projekt/aufgabe_testsatz.md](claude_projekt/aufgabe_testsatz.md) (ADR 0002) |
+| **Merkzettel** (Pferd für die nächsten 3 Starts vormerken) | `merkzettel.json` im Repo, Skill `merkzettel`; die Karte zeigt die Einträge |
+| **Wettregel** (Modell-Tipps, Einsatz, Toto-Schwellen) | `wettregel.json` mit Datum je Fassung, gelesen von `wettregel.py` (Karte, Wett-Agent, Dashboard) |
+| **Power- und Value-Modell** neu trainieren | in Colab: `power_modell.trainieren(BASE)`, danach `trainieren_wert(BASE)` und `einlauf.aus_historie(BASE)` (siehe unten) |
+| **Auswertungen** | `tipp_auswertung`, `regel_backtest`, `hypothesen_backtest`, `kombi.rueckrechnung`, `morgenquote_abgleich` (siehe unten) |
+
+Entscheidungen stehen als ADR in [docs/adr/](docs/adr/), Begriffe in [GLOSSARY.md](GLOSSARY.md), Merkmale des
+Power-Modells in [MERKMALE.md](MERKMALE.md), der Toto-Plan in
+[docs/umsetzungsplan_toto_2026-12-02.md](docs/umsetzungsplan_toto_2026-12-02.md).
+
+## Daten in Drive (`PT_tracking`)
+
+```
+PT_tracking/
+  parquet/<tabelle>/<JJJJMMTT>.parquet
+        pmu_races, pmu_runners, pmu_dividends,   Rennen, Starter (Endquote, Einlauf), Dividenden
+        pmu_laeufe_extern, pmu_prognosen,        frühere Läufe außerhalb des Programms, PMU-Prognose
+        tracking_status,                         eine Zeile je gelaufenem Flachrennen (mit/ohne Tracking)
+        tracking_races, _runners, _sections, _leader, _obstacles, fehler
+  racecards/
+        racecard_JJJJMMTT.html                   Rennkarte (eigenständige HTML)
+        racecard_JJJJMMTT_daten.json.gz          Kartendaten (Grundlage für Durchgang, Dashboard, Toto)
+        durchgang_JJJJMMTT_HHMM.json             Ergebnis eines Claude-Durchgangs
+        value_dashboard.html                     Dashboard (bei jedem Lauf überschrieben)
+  toto/toto_JJJJMMTT.csv                         Toto-Quotenverlauf je Starter
+  toto/schatten/schatten_JJJJMMTT.csv            Schattenzeilen (Toto-Modell, Vorwärtstest)
+  toto/modelle/                                  Versionen v1, v2 … der Toto-Modelle
+  modelle/                                       Power-, Value-, Einlauf-Modell, Merkmal-Zwischenspeicher
+  standardzeiten/                                Standardzeiten, Going Allowances
+  auswertung/                                    Protokolle und Berichte (value_protokoll.csv, tipps_protokoll …)
+  logs/                                          Tagesprotokolle, Stand je Tag
+  pdfs/  track_codes.csv  fortschritt.json       Tracking-PDFs, gelernte Bahncodes, erledigte Tage
+```
+
+`race_id` (z. B. `20260919R3C5` = Datum, Reunion, Course) ist in allen Tabellen und Dateien gleich.
+
+## Module
+
+| Rolle | Dateien |
+|---|---|
+| Tagesablauf | `vm/lauf.sh`, `taeglich.py` (Lauf, Protokoll, ntfy, Wecken), `tagesablauf.py` (Ergebnisse, Karte, Festkurse, Toto, Pausen) |
+| Daten holen | `pmu.py`, `pipeline.py`, `pmu_basis.py`, `prognose_basis.py`, `france_galop.py`, `parse_tracking.py`, `standardzeiten.py`, `boden_fg.py`, `wettstar.py` |
+| Kennzahlen | `rtr_arr.py`, `tempo_delta.py`, `timeform_ratings.py`, `speedfig.py`, `kommentare.py`, `bahn_orte.py`, `bahn_profil.py` |
+| Modelle | `power_modell.py` (Power, Value, faire Quote), `einlauf.py` (Platz/Einlauf), `kombi.py` (Kombiwetten) |
+| Rennkarte | `racecard.py`, `racecard_template.html`, `karte.py` (Kartenspeicher), `uebersetzen.py`, `vollblut.py`, `claude_export.py` |
+| Wetten | `wettregel.py` + `wettregel.json`, `durchgang.py`, `agent_wettstar/` (Wett-Agent), `.claude/skills/rennkarten-durchgang-neu/` |
+| Toto | `toto.py` (Erfassung), `toto_schatten.py` (Schattenzeilen), `toto_modell.py` (Training), `toto_dashboard.py` |
+| Dashboard | `value_bets.py`, `value_dashboard_template.html` |
+| Auswertung | `tagesergebnis.py`, `ergebnis_analyse.py`, `testsatz.py`, `tipp_auswertung.py`, `regel_backtest.py`, `hypothesen_backtest.py`, `morgenquote_abgleich.py` |
+
+Tests: `python -m pytest -q tests` (ohne Internet; Node für die Rechnungen der Seiten). Selbsttest der Pipeline:
+`python selftest.py`.
+
+---
+
+# Referenz
+
+Die folgenden Abschnitte beschreiben die Bausteine im Detail.
+
+## Datenbasis: PMU-Programm und Tracking
 
 ```
 PMU-Programm  ──►  französische Flachrennen, die schon gelaufen sind
@@ -29,7 +231,7 @@ Das PMU-Programm ist die Grundgesamtheit: jedes gelaufene Flachrennen bekommt
 eine Zeile in `tracking_status` – mit oder ohne Tracking. So lässt sich jederzeit
 beantworten, wie vollständig die Tracking-Abdeckung ist.
 
-## Warum der Aufwand bei den Bahnen?
+### Warum der Aufwand bei den Bahnen?
 
 Tracking ist eine Eigenschaft von **Renntag und Rennen**, nicht von der Bahn:
 
@@ -60,46 +262,7 @@ Tracking ist eine Eigenschaft von **Renntag und Rennen**, nicht von der Bahn:
 * Wird ein Bahncode erst später gefunden, haben früher verarbeitete Tage Lücken.
   Jeder Lauf prüft deshalb am Ende, für welche erledigten Tage inzwischen ein
   passender Code bekannt ist, und trägt diese Tage nach.
-
-## Dateien
-
-| Datei | Inhalt |
-|---|---|
-| `pmu.py` | PMU-Programm: Rennen, Starter, Filter (Frankreich / Flach / gelaufen) |
-| `france_galop.py` | Bahncodes, PDF-Suche und -Download, Gegenprüfung des Bahnnamens |
-| `parse_tracking.py` | Tracking-PDF → Tabellen (Zwischenzeiten, Abschnitte, Kennzahlen) |
-| `pipeline.py` | Tagesablauf, Fortschritt, Parquet-Ausgabe, Auswertungshilfen |
-| `racecard.py` | Interaktive Race Card für die heutigen Rennen (HTML) |
-| `tempo_delta.py` | ΔL600 A / ΔB200 A: Schlusstempo gegen die Erwartung, verglichen innerhalb Tag × Kurs × Going, mit Klassenkorrektur |
-| `pmu_basis.py` | Wissensbasis aus der PMU-Schnittstelle: Rennen (mit Siegerzeit, Kommentar), Starter (mit Kommentar, Zeit), Dividenden |
-| `standardzeiten.py` | Siegerzeiten aus dem PMU-Programm über lange Historie sammeln, Standardzeiten je Konfiguration des Tages |
-| `timeform_ratings.py` | TR: Zeit-Rating nach Timeform-Art (Standardzeiten, Going Allowance) mit Finishing-Speed-Upgrade, Backtest |
-| `rtr_arr.py` | Ratings aus PT_Vorarbeiten: RTR (Elo-artiges Rating nach dem Rennen) und ARR (Leistung im Rennen) |
-| `tipp_auswertung.py` | Claude-Tipps (Ausgabe des Skills) gegen die Ergebnisse: Treffsicherheit, Stufen, Angle-Typen, Wett-Ergebnis |
-| `power_modell.py` | Power-Modell: LightGBM sagt Pos = (Starter − Platz) / (Starter − 1) voraus (Merkmale nur aus Läufen vor dem Renntag), einmal trainiert, die Race Card zeigt daraus „Power“ |
-| `hypothesen_backtest.py` | Hypothesen H1–H8 (Rennverlauf, Überreaktion, Handicap-Erhöhung, Tempo × Stil, Presse-Konsens, Duell-Rangfolge, Form gegen Quotenerwartung, Jockey kennt das Pferd) per A/E und bedingtem Logit |
-| `regel_backtest.py` | Regeln des Skills gegen die Datenbank prüfen: A/E gegen den Markt (Endquote) je Regel |
-| `racecard_template.html` | Layout der Race Card (mobiles Design aus Claude Design: Markup in `<template id="tpl">`, Logik in `class Component`, kleine Laufzeit für `sc-for`/`sc-if`/`{{ }}`); die Daten werden als JSON eingesetzt, Dunkelmodus über Farb-Tokens |
-| `selftest.py` | Selbsttest ohne Internet (`python selftest.py`) |
-
-## Ausgabe in Drive
-
-```
-<ORDNER>/
-  pdfs/                     heruntergeladene Tracking-PDFs
-  parquet/<tabelle>/<JJJJMMTT>.parquet
-        pmu_races, pmu_runners,
-        tracking_status,                 ← eine Zeile je gelaufenem Flachrennen
-        tracking_races, tracking_runners, tracking_sections,
-        tracking_leader, tracking_obstacles, fehler
-  track_codes.csv           gelernte Bahncodes
-  fortschritt.json          erledigte Tage
-```
-
-`race_id` (z. B. `20260919R3C5` = Datum, Reunion, Course) ist in allen Tabellen
-gleich, PMU- und Tracking-Daten lassen sich darüber direkt verbinden.
-
-## Ohne Colab benutzen
+### Pipeline ohne Colab
 
 ```bash
 pip install -r requirements.txt
@@ -110,7 +273,6 @@ base = Path('daten')
 tp.run('2022-01-01', base=base, pdf_dir=base/'pdfs', max_tage=5)
 "
 ```
-
 ## Tipp-Auswertung (Skill gegen die Ergebnisse)
 
 Die Ausgabe von Claude je Renntag (Markdown mit dem Protokoll-Block ```json {"tipps": [...]}``` am Ende, Skill C2) in
@@ -664,41 +826,10 @@ Je Starter:
   geschätzt; mehr Starter = schnelleres Tempo). Beim Scrollen bleibt eine Kurzzeile des Rennens oben fixiert.
 * Racing-Post-Kürzel **C / D / CD / BF**, Tage seit dem letzten Lauf, Gewicht, Rating, Startbox.
 
-## Automatischer Tagesablauf (`tagesablauf.py`)
-
-Im Notebook Abschnitt 3a, Einstellung `MODUS = 'automatik'` (Vorgabe). `tagesablauf.morgen(BASE)` läuft nach dem
-Holen der Ergebnisse (Abschnitt 2) bis zum Ende des Tages – Colab muss offen bleiben:
-
-1. Value-Dashboard bauen.
-2. Rennkarte `KARTE_VORLAUF_MIN` (90) Minuten vor dem ersten Rennen des Tages, ohne Festkurse und Übersetzung; Boden
-   aus PMU, `boden_manuell.json` oder France Galop. Hatte eine Gras-Bahn nur die Annahme und France Galop meldet bis
-   kurz vor den Festkursen einen Boden, wird die Karte einmal neu gebaut.
-3. Je Reunion ab `FK_VORLAUF_MIN` (50) Minuten vor ihrem ersten Rennen `racecard.festkurse_aktualisieren` (nur
-   fehlende Rennen): bis zum ersten Start alle `FK_TAKT_MIN` (10) Minuten, danach alle `FK_TAKT_NACH_START_MIN` (30) –
-   jede Abfrage mit neuen Festkursen stößt einen Durchgang an. Gefragt wird, bis alle Rennen der Reunion Festkurse
-   haben oder jedes Rennen ohne Festkurs gestartet ist (Wettstar gibt Festkurse teils in Etappen frei). Araber zählen nicht. Die Claude-Tipps plant danach die Aufgabe „Racecard-Durchgang“.
-
-**Rückfall:** `MODUS = 'manuell'` – dann baut Abschnitt 3 die Karte wie bisher, Festkurse von Hand mit
-`racecard.festkurse_aktualisieren(BASE)`.
-
-**Claude-Tipps automatisch:** `racecard.festkurse_aktualisieren` (automatisch im Tagesablauf oder von Hand) startet
-danach die Aufgabe „Racecard-Durchgang“ über ihren API-Trigger (experimentell,
-`POST https://api.anthropic.com/v1/claude_code/routines/<trig_…>/fire`) – für Rennen der heutigen Karte mit neuen
-Festkursen, die noch nicht gestartet und noch keinem Durchgang übergeben sind (`tagesablauf.durchgang_nach_festkursen`,
-Merker `racecards/.durchgang_ausgeloest_JJJJMMTT.json`; Araber zählen nicht). Ohne Festkurse kein Durchgang;
-abschalten mit `festkurse_aktualisieren(BASE, durchgang=False)`. Einrichten: auf claude.ai/code/routines eine Aufgabe mit Auslöser **API** anlegen (Text: siehe
-`claude_projekt/aufgabe_durchgang.md`) → **Generate token**; Schlüssel (`sk-ant-oat01-…`, wird nur einmal angezeigt)
-als Colab-Secret `DURCHGANG_TOKEN`, die ID aus der Fire-URL (`trig_…`) als `DURCHGANG_ID` (Notebook-Zugriff an) bzw.
-auf der VM beides in `~/.pt2026.env`. Ohne Schlüssel: Meldung,
-Durchgang von Hand starten. Grenzen: 30 Starts je Stunde und Aufgabe.
-
-**Ohne Notebook (VM):** `python3 taeglich.py --base <PT_tracking>` ruft `tagesablauf.ergebnisse_holen` (dasselbe wie
-Abschnitt 2, dieselbe Stand-Datei) und danach `tagesablauf.morgen` auf; Protokoll in `logs/taeglich_JJJJMMTT.log`,
-Push-Nachrichten über ntfy (`NTFY_TOPIC`). Einrichtung der VM: `vm/README.md`.
-
 ## Durchgänge und Claude-Tipps (`durchgang.py`)
 
-Die geplante Aufgabe „Racecard-Durchgang“ (von Hand gestartet, sobald Festkurse auf der Karte stehen) geht mit dem
+Die Claude-Aufgabe „Racecard-Durchgang“ (per API-Trigger aus `racecard.festkurse_aktualisieren`, sobald Rennen neue
+Festkurse haben; siehe „Ein Tag auf der VM“, Schritt 5) geht mit dem
 Skill `rennkarten-durchgang-neu` alle offenen Rennen der heutigen Karte durch, je Rennen ein eigener Subagent, und legt
 das Ergebnis als `racecards/durchgang_JJJJMMTT_HHMM.json` ab (warum nicht in der HTML: `docs/adr/0001-durchgang-in-eigener-datei.md`).
 Ein zweiter Start am selben Tag bearbeitet nur Rennen, die noch in keinem Durchgang stehen.
@@ -718,12 +849,15 @@ Ein zweiter Start am selben Tag bearbeitet nur Rennen, die noch in keinem Durchg
   zum Platz-Festkurs der Karte). „Bank im Verlauf“ und „Zum Toto ausgezahlt“ zeigen dieselben Wetten zum Toto. Tabelle
   **Claude-Tipps** (`vb.claude_auswertung(pool, variant, wettart)`): NAP, BET und abgelehnte Kandidaten (als volle
   Wette) mit denselben Einsätzen aus fester Bank 1.000 € (ohne Zinseszins), ROI zum Festkurs und zum Toto. Kandidaten eines Durchgangs bleiben im Pool, auch wenn ihr Kurs danach unter Value 0 fiel.
-- **Zeitplan:** Die Aufgabe „Racecard-Durchgang“ plant sich selbst: am Ende jedes Laufs fragt sie
-  `durchgang.py naechster` und setzt ihren nächsten Start (35 min vor dem ersten Rennen der nächsten Veranstaltung;
-  fehlen dann die Festkurse, alle 10 min erneut, bis das erste Rennen startet). Die Aufgabe „Racecard-Planer“
-  (stündlich am Vormittag/Nachmittag) stößt das an, sobald die Karte des Tages in Drive liegt oder später Festkurse
-  dazukommen. Grundlage ist allein die Karte – sie enthält nur die Rennen, die gewettet werden (französische
-  Flachrennen, ohne Araber).
+- **Auslösung:** `tagesablauf.durchgang_nach_festkursen` startet die Aufgabe über `POST
+  https://api.anthropic.com/v1/claude_code/routines/<trig_…>/fire` (Schlüssel `DURCHGANG_TOKEN`, ID `DURCHGANG_ID`;
+  einrichten: auf claude.ai/code/routines Aufgabe mit Auslöser **API** anlegen → **Generate token**). Ohne Schlüssel
+  nur eine Meldung; Grenze 30 Starts je Stunde und Aufgabe. Grundlage ist allein die Karte – sie enthält nur die
+  Rennen, die gewettet werden (französische Flachrennen, ohne Araber).
+- **Wett-Agent:** am Ende jedes Durchgangs mit neuen Tipps `agent_wettstar/ausloesen.py` (siehe
+  [agent_wettstar/README.md](agent_wettstar/README.md)): NAP/BET des Durchgangs plus MODELL-Tipps nach `wettregel.json`,
+  als Festkurs-Siegwetten bei Wettstar, nur zum Festkurs beim Durchgang oder besser; Doppelschutz über die Sessions des
+  Agenten.
 - **Format** einer Durchgang-Datei: `{"datum", "stand", "skill", "rennen": [{"race_id", "status" (bearbeitet,
   kein_festkurs, gelaufen, araber, keine_kandidaten, fehler), "vergleich", "hinweis", "kandidaten": [{"no", "horse",
   "urteil" (wette, klein, nein), "einheiten", "fk", "mq" (nur ältere Dateien), "spanne", "p_modell", "value", "pro", "gegen", "fragen",
@@ -942,23 +1076,9 @@ Der frühere Skill `rennkarten-durchgang` (Prognose-Abgleich mit blinder JSON) i
 
 **Seit 11/2026 keine blinde Datei, seit 12/2026 auch keine Marktdatei mehr:** Die blinde `racecard_JJJJMMTT_claude.json` (alter Skill `rennkarten-durchgang`) entsteht nicht mehr (`racecard.CLAUDE_BLIND = False`), ebenso die Marktdatei `racecard_JJJJMMTT_markt.json` (`racecard.MARKT_DATEI = False`; einschalten mit `True`). Der Durchgang liest die Kartendaten. `tipp_auswertung` rechnet Prognose-Chance und -Rang ohne Marktdatei aus den Kartendaten (`claude_export.export_markt`), Hypothese H5 liest Prognose und Konsens direkt dort.
 
-**Claude-Version der Karte** (`claude_export.py`): Neben `racecard_JJJJMMTT.html` schreibt `racecard.run` zwei
-Dateien (abschalten mit `claude=False`), passend zu den zwei Teilen des Skills:
-
-- **`racecard_JJJJMMTT_claude.json` – blind (Teil 1):** **alle Daten der Karte** außer Markt- und Presseangaben
-  (`claude_export.OHNE_MARKT`: Prognose, cote probable, Tipps, Konsens, Cribles, Rennkommentar), auch Detailinfos, die
-  der Skill heute nicht nutzt. Starter nach **Startnummer**, damit die Reihenfolge die Prognose nicht verrät. Nichtstarter getrennt (`nichtstarter`, Nummern in `nr`).
-  Vorgerechnet: `reihenfolge`, `bias_rel`, `luecke`.
-- **`racecard_JJJJMMTT_markt.json` – Markt (Teil 2):** je Rennen `prono` (Rennkommentar, Tipps, Konsens, Cribles),
-  `marge`, `reihenfolge` nach Prognose-Rang und je Starter `prono` und `p_prog` (Potenzmethode).
-- **Weggelassen** sind außerdem Trikots, je Formzeile die volle Gegnerliste (es bleiben `rivals_nah` und
-  `rivals_stat`) und die Zwischenwerte der Berechnung (`claude_export.OHNE_FORMZEILE`). Neue Felder der Karte kommen
-  automatisch mit; ein Selbsttest prüft, dass beide Dateien zusammen vollständig sind und die blinde Datei keine
-  Marktangaben enthält.
-- **Zur Analyse** in claude.ai: Teil 1 nur mit der blinden Datei, die Marktdatei erst danach. Die HTML-Karte bleibt als
-  Rückfall, ist aber nicht blind.
-- **Auswertung:** Der Protokoll-Block trägt `p_blind` (Teil 1) und `p`; `tipp_auswertung` vergleicht Claude blind,
-  Prognose und – mit nachgetragenem `fk` – Festkurs per Log-Loss und Brier.
+**Claude-Version der Karte** (`claude_export.py`): schreibt auf Wunsch die blinde `racecard_JJJJMMTT_claude.json`
+(alle Daten ohne Markt- und Presseangaben) und die Marktdatei `racecard_JJJJMMTT_markt.json`; beides ist aus
+(`racecard.CLAUDE_BLIND`, `racecard.MARKT_DATEI`), der Skill liest die Kartendaten.
 
 **claude.ai:** Der Durchgang läuft nur über die automatische Aufgabe: Sie klont das Repo nach `/home/claude/pt2026` und
 arbeitet nach `claude_projekt/aufgabe_durchgang.md`; `blatt.py` liest die Karte dabei über `karte.py` aus dem Repo.
