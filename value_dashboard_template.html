@@ -1402,7 +1402,8 @@ if (typeof module !== 'undefined') module.exports = {fktKlasse, simulieren, toto
           const pz = x => sg(100 * x, 0) + ' %';
           return `<p class="klein"><b>Erklärungsanteile von Modell 1</b> (v${v.version}, ${p1.rennen} Prüfrennen; Gewinn an Log-Loss gegenüber „alle gleich“ ${nf(an.gesamt, 3)}): `
             + `Power ${pz(an.power)} · Value-Faktor und Schichten ${pz(an.value_faktor_schichten)} · Markt und Verlauf ${pz(an.markt_verlauf)}. `
-            + `Log-Loss: alle gleich ${nf(l.gleich, 3)} · Power ${nf(l.power, 3)} · Karte ${nf(l.karte, 3)} · Modell 1 ${nf(l.modell, 3)} · Markt 2 min ${nf(l.markt_2, 3)}</p>`; })()
+            + `Log-Loss: alle gleich ${nf(l.gleich, 3)} · Power ${nf(l.power, 3)} · Karte ${nf(l.karte, 3)} · Modell 1 ${nf(l.modell, 3)} · Markt 2 min ${nf(l.markt_2, 3)}`
+            + (ok(l.nur_sieg) ? ` · Modell 1 nur Sieg ${nf(l.nur_sieg, 3)}` : '') + (ok(l.harville) ? ` · Modell 1 ohne λ (Harville) ${nf(l.harville, 3)}` : '') + '</p>'; })()
       + `<p class="klein">Wirkt jedes Merkmal geradlinig? ${a.auffaellig && a.auffaellig.length ? 'Auffällig: ' + esc(a.auffaellig.join('; ')) : 'nichts auffällig (|z| ≥ 3)'}</p>`;
   }
   function neu() {

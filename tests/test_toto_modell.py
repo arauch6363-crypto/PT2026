@@ -106,6 +106,41 @@ def test_stufen_rang_logit_mit_totem_rennen():
     assert tm.stufen(df, (1.0, 0.0, 0.0))["_g"].unique().tolist() == ["R#1"]
 
 
+def test_stufen_lambda_je_stufe():
+    df = pd.DataFrame({"race_id": "R", "no": [1, 2, 3, 4, 5], "pos": [1, 2, 3, 4, 5]})
+    s = tm.stufen(df)
+    assert [s.loc[s["_g"] == f"R#{k}", "_lam"].iloc[0] for k in (1, 2, 3)] == list(tm.STUFEN_LAMBDA)
+    assert tm.STUFEN_LAMBDA[0] == 1.0 and tm.STUFEN_LAMBDA[1] < 1.0       # Harville überschätzt Favoriten (Q65)
+    s = tm.stufen(df, lam=[0.9, 0.7])                         # λ_1 immer 1, fehlende Stufen: letzter Wert
+    assert [s.loc[s["_g"] == f"R#{k}", "_lam"].iloc[0] for k in (1, 2, 3)] == [1.0, 0.7, 0.7]
+
+
+def test_rang_logit_mit_lambda_trifft_gewicht_der_siegchance():
+    """Einlauf wie im Einlauf-Modell: Platz k ∝ p^λ_k mit λ_2 = λ_3 = 0,6. Mit λ trifft das Rang-Logit das wahre
+    Gewicht der Siegchance; ohne λ (Harville) zieht es die Plätze 2 und 3 zu flach nach unten (Q65)."""
+    rng = np.random.default_rng(5)
+    lam, wahr, zeilen = (1.0, 0.6, 0.6), 0.7, []
+    for r in range(2500):
+        x = rng.normal(0, 1, 8)
+        p = np.exp(wahr * x) / np.exp(wahr * x).sum()
+        rest, pos = list(range(8)), np.full(8, np.nan)
+        for k in range(3):
+            w = p[rest] ** lam[k] / (p[rest] ** lam[k]).sum()
+            j = rest[int(rng.choice(len(rest), p=w))]
+            pos[j] = k + 1
+            rest.remove(j)
+        zeilen.append(pd.DataFrame({"race_id": f"R{r}", "no": range(8), "pos": pos, "x": x,
+                                    "l_power": np.log(1 / 8)}))
+    df = pd.concat(zeilen, ignore_index=True)
+    gew = (1.0, 1.0, 1.0)
+    s = tm.stufen(df, gew, lam)
+    b, se = tm._stufen_clogit(s, s[["x"]].to_numpy(), 0.0)
+    assert b[0] == pytest.approx(wahr, abs=3 * se[0])
+    s1 = tm.stufen(df, gew, (1.0, 1.0, 1.0))
+    b1, _ = tm._stufen_clogit(s1, s1[["x"]].to_numpy(), 0.0)
+    assert b1[0] < wahr - 3 * se[0]                              # Harville: Gewicht zu klein, Siegchance zu flach
+
+
 def test_clogit_findet_bekanntes_gewicht():
     rng = np.random.default_rng(3)
     off, F, y, g = [], [], [], []
@@ -142,6 +177,9 @@ def test_trainieren_schreibt_version_und_montagsregel(tmp_path):
     assert m1["strafe_art"] == "fest" and m1["strafe"] == tm.M1_STRAFE and m2["strafe"] == tm.M2_STRAFE
     assert set(m1["koeffizienten"]) == set(tm.M1_MERKMALE) and set(m2["koeffizienten"]) == set(tm.M2_MERKMALE)
     assert m1["stufen_gewichte"] == [1.0, 0.5, 0.25]
+    assert m1["stufen_lambda"] == list(tm.STUFEN_LAMBDA)          # ohne Einlauf-Datei: Vorgabe (Q65)
+    assert "lambda_gegen_harville" in m1["pruefung"]["modell_1"]
+    assert "harville" in m1["pruefung"]["modell_1"]["log_loss"]
     assert m1["ereignisse"] > m1["rennen"]                       # Plätze 2 und 3 zählen mit (Q59)
     assert 0.5 < m2["sieger_abschlag"] < 1.5
     assert m1["pruefung"]["modell_1"]["rennen"] > 0              # rollierend ab der zweiten Woche
