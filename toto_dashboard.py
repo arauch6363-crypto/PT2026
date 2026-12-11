@@ -1,6 +1,6 @@
 """Toto-Teil des Value-Dashboards (Arbeitspaket 4 aus docs/umsetzungsplan_toto_2026-12-02.md).
 
-Python liefert, was nicht vom Filter des Dashboards abhängt; die Strategien A–D rechnet die Seite selbst, weil sie
+Python liefert, was nicht vom Filter des Dashboards abhängt; die Strategien A–F rechnet die Seite selbst, weil sie
 der eingestellten Regel folgen (Q26, Q28, Q31, Q34).
 
     import toto_dashboard as td

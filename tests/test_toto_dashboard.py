@@ -192,3 +192,33 @@ def test_strategien_schwelle_b_hoch_leert_b(pool_sch):
     T = _node(p2, [[F, {"toto_value_b": 9, "toto_kandidat": 9}, "2000-01-01"]])[0]
     assert T["strategien"]["B"]["gesamt"]["n"] == 0 and T["strategien"]["C"]["gesamt"]["n"] == 0
     assert T["strategien"]["A"]["gesamt"]["n"] > 0
+
+
+def test_strategien_e_platz1_modell1_und_f_hoechster_kelly(pool_sch):
+    _, _, p2, _ = pool_sch
+    T = _node(p2, [[F, S, "2000-01-01"]])[0]
+    sp = vb.dashboard_daten(p2)["spalten"]
+    rows = [dict(zip(sp, r)) for r in vb.dashboard_daten(p2)["zeilen"]]
+    m = [r for r in rows if r["nr"] is not True and r["date"] in T["tage"] and r["t_ver"] == "v1"]
+
+    def bester(mass):
+        best = {}
+        for r in m:
+            x = mass(r)
+            if x is not None and (r["race_id"] not in best or x > best[r["race_id"]][1]):
+                best[r["race_id"]] = (r, x)
+        return [r for r, _ in best.values() if r["settled"] and (r["toto_end"] or 0) > 1]
+
+    def kelly(r):
+        q = r["t_eq"] * (r["t_ab"] if (r["t_ab"] or 0) > 0 else 1) - 1
+        k = r["t_tv"] / q if q > 0 else None
+        return k if k is not None and k > 0 else None
+
+    E, Fk = bester(lambda r: r["t_ms"]), bester(kelly)
+    st = T["strategien"]
+    assert E and st["E"]["gesamt"]["n"] == len(E) and st["E"]["gesamt"]["gewinn"] == pytest.approx(_gewinn(E))
+    assert st["F"]["gesamt"]["n"] == len(Fk) and st["F"]["gesamt"]["gewinn"] == pytest.approx(_gewinn(Fk))
+    assert len({k.split("#")[0] for k in T["picks"]["E"]}) == len(T["picks"]["E"])   # höchstens einer je Rennen
+    v = T["verlauf"]
+    assert v[-1]["E"] == pytest.approx(st["E"]["gesamt"]["gewinn"]) and v[-1]["F"] == pytest.approx(st["F"]["gesamt"]["gewinn"])
+    assert all(x["ver"] == 1 for x in v)                                         # Version je Schattentag (Trainingsmarken)
