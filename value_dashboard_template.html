@@ -138,6 +138,7 @@ p { margin: 0; }
 .wz > :first-child { text-align: left; font: 13px var(--sans); }
 .wz.kopfz { font: 500 11px var(--sans); color: var(--text2); border-bottom-color: var(--line); }
 .wz.kopfz > :first-child { font: inherit; }
+.wz.akt { background: var(--chip); box-shadow: inset 3px 0 0 var(--accent); }
 button.wz { min-height: 44px; cursor: pointer; }
 .wz.an { background: color-mix(in srgb, var(--accent) 10%, var(--panel)); font-weight: 600; }
 .wz.an > :first-child { font-weight: 600; }
@@ -362,6 +363,11 @@ button.wz { min-height: 44px; cursor: pointer; }
     kleiner ist besser, z &lt; −2 heißt „klar besser“.</p>
   <div class="tabelle" id="toto_fit"></div>
   <details class="toto_training"><summary>Training</summary><div id="toto_training"></div></details>
+  <h3>Picks einer Strategie</h3>
+  <p class="klein">Strategie wählen (oder Zeile in der Tabelle antippen); im gewählten Zeitraum, neueste zuerst. Gewinn je
+    1 Einheit zur Endquote; TV = Toto-Value, M1 = Siegchance Modell 1, Kelly = Toto-Kelly.</p>
+  <div class="seg" role="group" aria-label="Strategie für die Pick-Liste" id="toto_wahl"></div>
+  <div class="tabelle" id="toto_picks"></div>
 </div>
 
 <p class="fussnote">Kurse = Festkurse zum Stand der Karte (festkurse_stand), keine Endkurse · unter etwa 30 Wetten kaum
@@ -1261,7 +1267,7 @@ if (typeof module !== 'undefined') module.exports = {fktKlasse, simulieren, toto
   }
   // ---- Toto-Schattenmodus (Arbeitspaket 4, toto_dashboard.py; Strategien wie totoStrategien)
   const TOTO = DATA.toto || null;
-  let totoTeil = 'ehrlich';
+  let totoTeil = 'ehrlich', totoWahl = 'A';
   if (TOTO) { $('t_sb').value = rhu(100 * TOTO.schwellen.toto_value_b, 1); $('t_sc').value = rhu(100 * TOTO.schwellen.toto_kandidat, 1); }
   const fdi = d => d ? `${d.slice(8, 10)}.${d.slice(5, 7)}.${d.slice(0, 4)}` : '–';
   function totoZeigen(F, cl) {
@@ -1280,11 +1286,14 @@ if (typeof module !== 'undefined') module.exports = {fktKlasse, simulieren, toto
     const NAMEN = {A: 'A Regel', B: 'B Regel + Toto-Value', C: 'C Toto-Kandidaten', D: 'D = B + Zusatz', D_zusatz: '… davon Zusatz',
       E: 'E Platz 1 Modell 1', F: 'F höchster Kelly'};
     const zeile = k => { const x = T.strategien[k][totoTeil];
-      return `<div class="wz"><span>${NAMEN[k]} <span class="n">· ${x.n}</span></span><span class="${klasse(x.gewinn)}">${x.n ? sg(x.gewinn, 1) + ' E' : '–'}</span>`
+      return `<div class="wz${totoWahl === k ? ' akt' : ''}" data-strat="${k}" style="cursor:pointer" title="Picks unten zeigen"><span>${NAMEN[k]} <span class="n">· ${x.n}</span></span><span class="${klasse(x.gewinn)}">${x.n ? sg(x.gewinn, 1) + ' E' : '–'}</span>`
         + `<span class="${klasse(x.roi)}">${ok(x.roi) ? sg(100 * x.roi, 0) + ' %' : '–'}</span><span>${k === 'A' ? '' : ok(x.t) ? sg(x.t, 1) : '–'}</span></div>`; };
     $('toto_tab').innerHTML = '<div class="wz kopfz"><span>Strategie · Wetten</span><span>Gewinn</span><span>ROI</span><span>t gg. A</span></div>'
       + (T.tage.length ? ['A', 'B', 'C', 'D', 'D_zusatz', 'E', 'F'].map(zeile).join('')
         : '<p class="leer">noch keine Schattenzeilen einer trainierten Version – B, C und D erscheinen nach dem ersten Training</p>');
+    $('toto_tab').querySelectorAll('[data-strat]').forEach(z => { z.onclick = () => {
+      totoWahl = z.dataset.strat; neu(); $('toto_picks').scrollIntoView({behavior: 'smooth', block: 'start'}); }; });
+    totoPicks(T, fr.ab, NAMEN);
     const aa = T.a_alle[totoTeil];
     $('toto_text').textContent = `Regel allein über alle Renntage (auch vor dem Schattenmodus): ${aa.n} Wetten, `
       + `${aa.n ? sg(aa.gewinn, 1) + ' E, ROI ' + sg(100 * aa.roi, 0) + ' %' : '–'}`
@@ -1294,6 +1303,28 @@ if (typeof module !== 'undefined') module.exports = {fktKlasse, simulieren, toto
     totoVerlaufChart(T, fr.ab, vs);
     totoFit();
     totoTraining(vs);
+  }
+  // Pick-Liste der gewählten Strategie (Schlüssel race_id#no aus totoStrategien), im gewählten Zeitraum
+  function totoPicks(T, ab, NAMEN) {
+    const KEYS = ['A', 'B', 'C', 'D', 'D_zusatz', 'E', 'F'];
+    segment($('toto_wahl'), KEYS.map(k => [k, k === 'D_zusatz' ? 'D+' : k]), totoWahl, k => { totoWahl = k; neu(); });
+    $('toto_wahl').querySelectorAll('button').forEach(b => { b.title = NAMEN[b.dataset.k]; });
+    const abKey = String(ab || '').replace(/-/g, '');
+    const drin = {gesamt: () => true, ehrlich: d => d >= abKey, rueckwirkend: d => d < abKey}[totoTeil];
+    const nachSchl = new Map(pool.map(r => [r.race_id + '#' + r.no, r]));
+    const l = (T.picks[totoWahl] || []).map(s => nachSchl.get(s)).filter(r => r && drin(r.date))
+      .sort((a, b) => (b.date > a.date ? 1 : b.date < a.date ? -1 : 0) || String(a.race_id).localeCompare(String(b.race_id), 'de', {numeric: true}));
+    const summe = _summe(l.map(_tGewinn)), siege = l.filter(r => r.won).length;
+    $('toto_picks').innerHTML = `<p class="klein" style="padding:8px 14px">${esc(NAMEN[totoWahl])}: ${l.length} Picks · ${siege} Sieger · `
+      + `${l.length ? sg(summe, 1) + ' E · ROI ' + sg(100 * summe / l.length, 0) + ' %' : '–'}</p>`
+      + (l.length ? l.map(r => { const g = _tGewinn(r), k = _tKelly(r);
+        return `<div class="pick"><div style="min-width:0"><div class="n">${esc(r.horse)}</div>`
+          + `<div class="u">${fdk(r.date)} · ${esc(r.race)}${r.course ? ' ' + esc(r.course) : ''} · TV ${ok(r.t_tv) ? sg(100 * r.t_tv, 0) + ' %' : '–'}`
+          + ` · M1 ${ok(r.t_ms) ? nf(100 * r.t_ms, 1) + ' %' : '–'} · Kelly ${ok(k) ? sg(100 * k, 1) + ' %' : '–'}`
+          + `${ok(r.t_eq) ? ' · Prognose ' + nf(r.t_eq, 1) : ''} · ${esc(r.t_ver || '')}</div></div>`
+          + `<div class="r"><div class="num ${klasse(g)}">${sg(g, 2)} E</div>`
+          + `<div class="u">${r.pos === null || r.pos === undefined ? '–' : 'Platz ' + r.pos} · Toto ${nf(r.toto_end, 1)}</div></div></div>`; }).join('')
+        : '<p class="leer">keine Picks dieser Strategie im gewählten Zeitraum</p>');
   }
   // Verlauf der Strategien A–F (kumulierter Gewinn in Einheiten je Schattentag, im gewählten Zeitraum ab 0);
   // ◆ und senkrechte Linie: erster Schattentag nach einem Toto-Training (neue Modellversion)
