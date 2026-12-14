@@ -1454,9 +1454,17 @@ if (typeof module !== 'undefined') module.exports = {fktKlasse, simulieren, toto
           if (!an) return '<p class="klein">Erklärungsanteile: erst ab der nächsten Version (oder zu wenige Prüfrennen).</p>';
           const pz = x => sg(100 * x, 0) + ' %';
           return `<p class="klein"><b>Erklärungsanteile von Modell 1</b> (v${v.version}, ${p1.rennen} Prüfrennen; Gewinn an Log-Loss gegenüber „alle gleich“ ${nf(an.gesamt, 3)}): `
-            + `Power ${pz(an.power)} · Value-Faktor und Schichten ${pz(an.value_faktor_schichten)} · Markt und Verlauf ${pz(an.markt_verlauf)}. `
+            + `Power ${pz(an.power)} · Schichten der Karte ${pz(an.value_faktor_schichten)} · Markt und Verlauf (mit Value-Faktor) ${pz(an.markt_verlauf)}. `
             + `Log-Loss: alle gleich ${nf(l.gleich, 3)} · Power ${nf(l.power, 3)} · Karte ${nf(l.karte, 3)} · Modell 1 ${nf(l.modell, 3)} · Markt 2 min ${nf(l.markt_2, 3)}`
-            + (ok(l.nur_sieg) ? ` · Modell 1 nur Sieg ${nf(l.nur_sieg, 3)}` : '') + (ok(l.harville) ? ` · Modell 1 ohne λ (Harville) ${nf(l.harville, 3)}` : '') + '</p>'; })()
+            + (ok(l.nur_sieg) ? ` · Modell 1 nur Sieg ${nf(l.nur_sieg, 3)}` : '') + (ok(l.harville) ? ` · Modell 1 ohne λ (Harville) ${nf(l.harville, 3)}` : '') + '</p>'
+            + (() => { const am = p1.anteile_markt_zuerst, mp = a.markt_power, pw = p1.power_ueber_markt, gm = p1.gegen_markt_power;
+                if (!am) return '';
+                const zp = x => x && ok(x.differenz) ? `${sg(x.differenz, 3)} (z ${sg(x.z, 1)})` : '–';
+                return `<p class="klein"><b>Gegenrechnung mit dem Markt zuerst</b> (Q67, ${p1.anteile_markt_zuerst_rennen} Prüfrennen): `
+                  + `Markt 2 min ${pz(am.markt)} · Power über den Markt hinaus ${pz(am.power_ueber_markt)} · Modell 1 darüber hinaus ${pz(am.modell_1_darueber)}. `
+                  + `Log-Loss „Markt + Power“ ${nf(l.markt_power, 3)}; gegen Markt 2 min ${zp(pw)}, Modell 1 gegen „Markt + Power“ ${zp(gm)}.`
+                  + (mp ? ` Gewichte, die die Daten wählen (v${a.version}, ${mp.rennen} Rennen, ohne Strafe): Markt ${nf(mp.markt, 2)} ± ${nf(mp.markt_se, 2)}, Power ${nf(mp.power, 2)} ± ${nf(mp.power_se, 2)}.` : '')
+                  + '</p>'; })(); })()
       + `<p class="klein">Wirkt jedes Merkmal geradlinig? ${a.auffaellig && a.auffaellig.length ? 'Auffällig: ' + esc(a.auffaellig.join('; ')) : 'nichts auffällig (|z| ≥ 3)'}</p>`;
   }
   function neu() {

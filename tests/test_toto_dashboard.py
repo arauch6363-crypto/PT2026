@@ -83,6 +83,7 @@ def test_training_und_fristen(tmp_path):
     assert [v["version"] for v in tr["versionen"]] == [1]
     assert {z["merkmal"] for z in tr["aktuell"]["m1"]} == set(tm.M1_MERKMALE)
     assert all(z["se"] is not None for z in tr["aktuell"]["m2"])
+    assert {"markt", "power"} <= set(tr["aktuell"]["markt_power"])                   # Gewichte Markt : Power (Q67)
     fr = td.fristen(tr)
     assert fr["ab"] == wettregel.frist_ab() and fr["pruefung_bis"] == "2027-03-01"
     assert fr["frueher_anzeiger"] == str(START + timedelta(days=8 + 28))
