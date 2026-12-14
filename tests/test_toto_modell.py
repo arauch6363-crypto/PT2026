@@ -385,3 +385,40 @@ def test_anteile_summe_eins_und_trainingsbericht(tmp_path):
     p1 = erg["pruefung"]["modell_1"]
     assert {"gleich", "karte"} <= set(p1["log_loss"]) and p1["log_loss"]["gleich"] > p1["log_loss"]["power"]
     assert p1["anteile"]["power"] > 0
+    assert "markt_power" in p1["log_loss"] and p1["anteile_markt_zuerst_rennen"] > 0          # Gegenrechnung (Q67)
+    am = p1["anteile_markt_zuerst"]
+    assert am["markt"] + am["power_ueber_markt"] + am["modell_1_darueber"] == pytest.approx(1.0, abs=0.002)
+    assert {"differenz", "z"} <= set(p1["power_ueber_markt"]) and {"differenz", "z"} <= set(p1["gegen_markt_power"])
+    m1, _ = tm.laden(tmp_path)
+    assert {"markt", "power", "markt_se", "power_se", "rennen", "log_loss"} <= set(m1["diagnose"]["markt_power"])
+
+
+def test_anteile_markt_zuerst():
+    a = tm.anteile_markt_zuerst({"gleich": 2.5, "markt_2": 2.1, "markt_power": 2.05, "modell": 2.0})
+    assert a == {"gesamt": 0.5, "markt": 0.8, "power_ueber_markt": 0.1, "modell_1_darueber": 0.1}
+    assert tm.anteile_markt_zuerst({"gleich": 2.5, "markt_2": 2.1, "markt_power": float("nan"), "modell": 2.0}) is None
+    assert tm.anteile_markt_zuerst({"gleich": 2.5, "markt_2": 2.1, "modell": 2.0}) is None   # ältere Version
+
+
+def test_markt_power_findet_die_gewichte():
+    """Sieger aus Softmax(0,6 · log Markt + 0,5 · log Power): das Vergleichsmodell findet beide Gewichte; Rennen mit
+    fehlender Toto-Quote fallen heraus."""
+    rng = np.random.default_rng(11)
+    zeilen = []
+    for r in range(1500):
+        n = int(rng.integers(6, 14))
+        a, b = rng.normal(0, 1, n), rng.normal(0, 1, n)
+        lm = a - np.log(np.exp(a).sum())                       # log Markt-Siegchance
+        pp = np.exp(0.7 * a + b)
+        lp = np.log(pp / pp.sum())                             # log Power-Siegchance, mit dem Markt verknüpft
+        eta = 0.6 * lm + 0.5 * lp
+        sieger = int(rng.choice(n, p=np.exp(eta) / np.exp(eta).sum()))
+        q = 1 / np.exp(lm)
+        for i in range(n):
+            zeilen.append({"race_id": f"R{r}", "sieg": int(i == sieger), "l_power": lp[i],
+                           f"toto_{tm.LETZTE}": q[i] if not (r == 0 and i == 0) else np.nan})
+    w = tm.markt_power_anpassen(pd.DataFrame(zeilen))
+    assert w["rennen"] == 1499
+    assert abs(w["markt"] - 0.6) < 3 * w["markt_se"] and abs(w["power"] - 0.5) < 3 * w["power_se"]
+    assert w["markt_se"] < 0.15 and w["power_se"] < 0.15
+    assert tm.markt_power_anpassen(pd.DataFrame(zeilen[:5])) is None                       # weniger als 2 Rennen

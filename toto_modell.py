@@ -14,6 +14,8 @@ Rennen normiert (Q47); dazu der Sieger-Abschlag (Q42).
     toto_modell.markt_siegchance(m1, mk)           → Markt-Siegchance je Zeile (mk aus toto_schatten.merkmale)
     toto_modell.endquote_prognose(m2, mk)          → Endquote-Prognose je Zeile, je Rennen normiert
     toto_modell.geradlinig_text(m1["geradlinig"])  → je Merkmal und Stufe A/E bzw. Endquote ÷ Prognose (wirkt es geradlinig?)
+    toto_modell.markt_power_anpassen(df)           → Vergleichsmodell „Markt + Power“: freie Gewichte auf log Markt 2 min
+                                                     und log Power (Q67; Prüfung und Diagnose, nicht für Wetten)
 
 Trainingsdaten: je Tag mit Toto-Datei die Merkmale aus toto_schatten.merkmale() (dieselbe Funktion wie im
 Schattenmodus) mit dem Rennen aus der gespeicherten Karte (karte.py), Endquote, Plätze und Nichtstarter aus
@@ -350,6 +352,40 @@ def _m1_vorhersage(m1: dict, d: pd.DataFrame) -> np.ndarray:
     return _softmax(r["l_power"].to_numpy() + F @ b, r["race_id"].astype(str).to_numpy())
 
 
+def _markt_power_rennen(df: pd.DataFrame) -> pd.DataFrame:
+    """Rennen für „Markt + Power“: wie _m1_rennen, dazu Toto-Quote 2 min bei allen Startern."""
+    d = _m1_rennen(df)
+    ok = _f(d[f"toto_{LETZTE}"]).gt(0).groupby(d["race_id"]).transform("all")
+    return d[ok.astype(bool)]
+
+
+def _markt_power_matrix(d: pd.DataFrame) -> np.ndarray:
+    """Spalten: log Markt-Siegchance 2 min (1 ÷ Toto, je Rennen normiert), log Power-Siegchance."""
+    return np.column_stack([np.log(_markt(d, f"toto_{LETZTE}")), d["l_power"].to_numpy(float)])
+
+
+def markt_power_anpassen(df: pd.DataFrame) -> dict | None:
+    """Vergleichsmodell „Markt + Power“ (Q67): bedingtes Logit auf die Sieger mit freien Gewichten auf log Markt-
+    Siegchance 2 min und log Power-Siegchance, ohne Ausgangswert und ohne Strafe. Zeigt, was Power über den Markt
+    hinaus weiß und welches Verhältnis der Gewichte die Daten selbst wählen (Modell 1 schrumpft zu Power hin).
+    df: grund()-Zeilen mit sieg. None mit weniger als 2 Rennen."""
+    d = _markt_power_rennen(df)
+    if d["race_id"].nunique() < 2:
+        return None
+    g = d["race_id"].astype(str).to_numpy()
+    s = d["sieg"].to_numpy(float)
+    y = s / pd.Series(s).groupby(g).transform("sum").to_numpy()
+    b, se = _clogit(np.zeros(len(d)), _markt_power_matrix(d), y, g, np.ones(len(d)), 1e-6)
+    return {"markt": round(float(b[0]), 4), "power": round(float(b[1]), 4), "markt_se": round(float(se[0]), 4),
+            "power_se": round(float(se[1]), 4), "rennen": int(d["race_id"].nunique())}
+
+
+def _markt_power_vorhersage(w: dict, d: pd.DataFrame) -> np.ndarray:
+    """Siegchance „Markt + Power“ je Zeile von d (grund()-Zeilen); ohne Toto-Quote 2 min im Rennen: NaN."""
+    eta = _markt_power_matrix(d) @ np.array([w["markt"], w["power"]])
+    return _softmax(eta, d["race_id"].astype(str).to_numpy())
+
+
 def markt_siegchance(m1: dict, mk: pd.DataFrame) -> pd.Series:
     """Markt-Siegchance je Zeile von mk (toto_schatten.merkmale); Starter ohne Power-Siegchance: NaN."""
     d = grund(mk)
@@ -460,6 +496,7 @@ def _rollierend(df: pd.DataFrame, l1: float, l2: float, pruefen: Callable[[], No
         m1v, hm = _m1_rennen(vor), _m1_rennen(hier)
         if m1v["race_id"].nunique() >= 2 and not hm.empty:
             p1 = _m1_vorhersage(m1_anpassen(vor, g, l1, lam=lam), hm)
+            mp = markt_power_anpassen(vor)
             if starter is not None:
                 r = relativ(hm, g)
                 starter.append(r[M1_MERKMALE].assign(woche=wo, sieg=r["sieg"].to_numpy(), p=p1,
@@ -473,6 +510,7 @@ def _rollierend(df: pd.DataFrame, l1: float, l2: float, pruefen: Callable[[], No
                                              hm["race_id"].astype(str).to_numpy()), hm),
                 "gleich": _ll_sieger(_softmax(np.zeros(len(hm)), hm["race_id"].astype(str).to_numpy()), hm),
                 "markt_2": _ll_sieger(_markt(hm, f"toto_{LETZTE}"), hm),
+                "markt_power": (_ll_sieger(_markt_power_vorhersage(mp, hm), hm) if mp else np.nan),
                 "markt_end": _ll_sieger(_markt(hm, "endquote"), hm)})
             ll["woche"] = wo
             r1.append(ll)
@@ -489,9 +527,11 @@ def _rollierend(df: pd.DataFrame, l1: float, l2: float, pruefen: Callable[[], No
 
 def anteile(log_loss: dict) -> dict | None:
     """Erklärungsanteile von Modell 1 auf den Prüfrennen: Gewinn an Log-Loss gegenüber „alle gleich“ (jedes Pferd
-    1 ÷ Starter), aufgeteilt in Power-Siegchance, Value-Faktor und Schichten (Modell-Siegchance der Karte gegen Power)
-    und das, was Modell 1 mit Markt und Verlauf dazugewinnt. Summe 1; ein negativer Anteil heißt: dieser Schritt
-    hat auf den Prüfrennen geschadet."""
+    1 ÷ Starter), aufgeteilt in Power-Siegchance, Schichten der Karte (Modell-Siegchance der Karte gegen Power:
+    Kommentar, Prognose, Value mit κ; der Schlüssel heißt aus Verträglichkeit value_faktor_schichten) und das, was
+    Modell 1 mit Markt und Verlauf dazugewinnt (darin auch l_vf). Summe 1; ein negativer Anteil heißt: dieser Schritt
+    hat auf den Prüfrennen geschadet. Power steht zuerst und bekommt damit alles, was es mit dem Markt gemeinsam weiß;
+    die Gegenrechnung mit dem Markt zuerst ist anteile_markt_zuerst() (Q67)."""
     try:
         g, pw, k, m = (float(log_loss[x]) for x in ("gleich", "power", "karte", "modell"))
     except (KeyError, TypeError, ValueError):
@@ -503,18 +543,41 @@ def anteile(log_loss: dict) -> dict | None:
             "value_faktor_schichten": round((pw - k) / ges, 3), "markt_verlauf": round((k - m) / ges, 3)}
 
 
+def anteile_markt_zuerst(log_loss: dict) -> dict | None:
+    """Erklärungsanteile in der Gegenrichtung (Q67): Gewinn an Log-Loss gegenüber „alle gleich“, aufgeteilt in Markt
+    2 min allein, was Power über den Markt hinaus dazugewinnt („Markt + Power“ gegen Markt 2 min) und was Modell 1
+    darüber hinaus dazugewinnt (Verlauf, Quotenfall, Value-Faktor, Plätze 2–3, aber auch die Strafe zu Power hin).
+    Summe 1; negativ heißt: dieser Schritt hat auf den Prüfrennen geschadet."""
+    try:
+        g, mk, mp, m = (float(log_loss[x]) for x in ("gleich", "markt_2", "markt_power", "modell"))
+    except (KeyError, TypeError, ValueError):
+        return None
+    ges = g - m
+    if not ges > 1e-9 or any(math.isnan(x) for x in (g, mk, mp, m)):
+        return None
+    return {"gesamt": round(ges, 4), "markt": round((g - mk) / ges, 3), "power_ueber_markt": round((mk - mp) / ges, 3),
+            "modell_1_darueber": round((mp - m) / ges, 3)}
+
+
 def _pruefung(ll: pd.DataFrame, p2: pd.DataFrame) -> dict:
     out: dict = {"modell_1": {"rennen": 0}, "modell_2": {"starter": 0}}
     if not ll.empty:
         out["modell_1"] = {"rennen": int(len(ll)), "wochen": int(ll["woche"].nunique()),
                            "log_loss": {k: round(float(ll[k].mean()), 4)
                                         for k in ("modell", "nur_sieg", "harville", "power", "karte", "gleich",
-                                                  "markt_2", "markt_end")},
+                                                  "markt_2", "markt_power", "markt_end")},
                            "gegen_markt_2": _paar(ll["modell"], ll["markt_2"]),
                            "gegen_power": _paar(ll["modell"], ll["power"]),
                            "rang_gegen_sieg": _paar(ll["modell"], ll["nur_sieg"]),
                            "lambda_gegen_harville": _paar(ll["modell"], ll["harville"])}
         out["modell_1"]["anteile"] = anteile(out["modell_1"]["log_loss"])
+        voll = ll.dropna(subset=["markt_2", "markt_power"])            # Gegenrechnung nur auf denselben Rennen (Q67)
+        if len(voll):
+            out["modell_1"]["power_ueber_markt"] = _paar(voll["markt_power"], voll["markt_2"])
+            out["modell_1"]["gegen_markt_power"] = _paar(voll["modell"], voll["markt_power"])
+            out["modell_1"]["anteile_markt_zuerst"] = anteile_markt_zuerst(
+                {k: float(voll[k].mean()) for k in ("gleich", "markt_2", "markt_power", "modell")})
+            out["modell_1"]["anteile_markt_zuerst_rennen"] = int(len(voll))
     if not p2.empty:
         fm = np.abs(np.log(p2["eq"] / p2["prog"]))
         fp = np.abs(np.log(p2["eq"] / p2["q2"]))
@@ -649,6 +712,10 @@ def diagnose(df: pd.DataFrame, g: dict) -> dict:
         out["log_loss_in_stichprobe"] = {"power": round(float(_ll_sieger(_softmax(m["l_power"].to_numpy(), g_), m).mean()), 4),
                                          "markt_2": round(float(_ll_sieger(_markt(m, f"toto_{LETZTE}"), m).mean()), 4),
                                          "markt_end": round(float(_ll_sieger(_markt(m, "endquote"), m).mean()), 4)}
+        mp = markt_power_anpassen(df)                       # welches Verhältnis Markt : Power die Daten wählen (Q67)
+        if mp:
+            mr = _markt_power_rennen(m)
+            out["markt_power"] = {**mp, "log_loss": round(float(_ll_sieger(_markt_power_vorhersage(mp, mr), mr).mean()), 4)}
     fav = _f(df[f"toto_{LETZTE}"]) < FAVORIT_BIS
     r = relativ(df, g)
     out["favoriten_fall_125"] = {"roh": round(float(_f(df.loc[fav, "fall_125"]).mean()), 3) if fav.any() else None,
