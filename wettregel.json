@@ -1,5 +1,5 @@
 {
-  "beschreibung": "Gültige Einstellung (Wettregel + Toto-Schwellen) mit Datum, siehe docs/umsetzungsplan_toto_2026-12-02.md Q33a, Q35-Q37, Q50. Neuer Eintrag statt Änderung; ehrlich bewertet wird nur ab 'ab' des jüngsten Eintrags, der Auswahl ('filter' ohne 'st') oder 'schwellen' ändert – eine reine Einsatz-Änderung ('st', 'einsatz') setzt die Frist nicht neu in Gang (Q50). 'filter' hat dieselben Felder wie VORGABE in value_dashboard_template.html; value_bets setzt den jüngsten als Vorgabe ins Dashboard. 'einsatz' (ab 2026-12-08): Parameter der Einsatz-Formel in wettregel.py. 'rang1_wert' (ab 2026-12-14): Modell-Rang 1 mit Value ≥ diesem Wert ist immer ein Modell-Tipp (ohne Value-Faktor-Bedingung); gilt nur für Wett-Agent und Karte (wettregel.modell_tipps), nicht für Dashboard-/Toto-Auswahl, und setzt die Frist nicht neu.",
+  "beschreibung": "Gültige Einstellung (Wettregel + Toto-Schwellen) mit Datum, siehe docs/umsetzungsplan_toto_2026-12-02.md Q33a, Q35-Q37, Q50. Neuer Eintrag statt Änderung; ehrlich bewertet wird nur ab 'ab' des jüngsten Eintrags, der Auswahl ('filter' ohne 'st') oder 'schwellen' ändert – eine reine Einsatz-Änderung ('st', 'einsatz') setzt die Frist nicht neu in Gang (Q50). 'filter' hat dieselben Felder wie VORGABE in value_dashboard_template.html; value_bets setzt den jüngsten als Vorgabe ins Dashboard. 'einsatz' (ab 2026-12-08): Parameter der Einsatz-Formel in wettregel.py. 'rang1_wert' (ab 2026-12-14): Modell-Rang 1 mit Value > diesem Wert (Value = Festkurs × Siegchance − 1, nicht der Value-Faktor) ist immer ein Modell-Tipp (ohne Value-Faktor-Bedingung); gilt nur für Wett-Agent und Karte (wettregel.modell_tipps), nicht für Dashboard-/Toto-Auswahl, und setzt die Frist nicht neu.",
   "eintraege": [
     {
       "ab": "2026-12-07",
@@ -67,7 +67,7 @@
     },
     {
       "ab": "2026-12-14",
-      "grund": "Wett-Agent (und Karte): zusätzlich jedes Pferd mit Modell-Rang 1 und Value ≥ 10 % (rang1_wert), auch mit Value-Faktor unter vf; Einsatz wie MODELL. Schon gewettete Pferde (NAP/BET oder MODELL nach dem Filter) bekommen keine zweite Wette.",
+      "grund": "Wett-Agent (und Karte): zusätzlich jedes Pferd mit Modell-Rang 1 und Value > 0 (rang1_wert), auch mit Value-Faktor unter vf; Einsatz wie MODELL. Schon gewettete Pferde (NAP/BET oder MODELL nach dem Filter) bekommen keine zweite Wette.",
       "filter": {
         "st": "agent",
         "wa": "sieg",
@@ -89,7 +89,7 @@
         "tk": false,
         "tw": false
       },
-      "rang1_wert": 0.1,
+      "rang1_wert": 0.0,
       "einsatz": {
         "kelly": 0.125,
         "bank_teil": 0.01,
