@@ -282,15 +282,18 @@ hoher bis sehr hoher Value trägt eine kleine Wette).
 Ergebnis: Übereinstimmung (keine Wette). Werkzeug-Lücken: Trainer-A/E über 90 Tage fehlt im Blatt; Leitfrage und
 Bilanz des letzten Laufs wie oben.
 
+- Testsatz zu PR #334 (Stand 75be190): 89 %, Fehlerpunkte 0,33 statt 0,00, keine Rückschritte – Marseille R4C3
+  schwankend (Silgreypit 1 × klein, 2 × nein; Kursspanne, „weiche Elle“). Nutzer: „so übernehmen“ – gegen „Übernehmen:
+  nein“, ohne Ablage im Testsatz.
+
 ## Stand
 
 Skill v1 geschrieben: `.claude/skills/rennkarten-durchgang-neu/` (SKILL.md, DATEN.md, FAELLE.md, scripts/blatt.py), parallel zum alten Skill.
 
 ## Offen
 
-- 14.12.: Blatt umbauen – Leitfrage gegen Referenz-ARR von Maßstäben und anderen Kandidaten; Bilanz unter den
-  Bedingungen des letzten Laufs (Distanz, Boden, Richtung, Ausrüstung) bei Wechsel; Trainer-A/E 90 Tage. Testfall
-  für Chantilly R1C1 anlegen.
+- 14.12.: Testfall für Chantilly R1C1 anlegen; Kennung `F-PAUSE`/`G-PAUSE` klären (89c9a29 benannte sie in SKILL.md
+  um, blatt.py gibt weiter `F-PAUSE` aus – zwei Tests rot).
 - Q37 (Mindestquote unter +20 %) durch Q62 ersetzt; Q49–Q52 (höchstens zwei Wetten je Rennen, Debütanten, Trainer/Jockey, aufgewertet) vorläufig wie vorgeschlagen übernommen, nicht ausdrücklich bestätigt.
 - Rückmeldung zu Claudes Vorhersagen in 10.11. R1C5 fehlt.
 - `tipp_auswertung.py` auf den neuen Protokoll-Block (`wetten`) umstellen.
