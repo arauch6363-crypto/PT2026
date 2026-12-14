@@ -855,7 +855,7 @@ Ein zweiter Start am selben Tag bearbeitet nur Rennen, die noch in keinem Durchg
   nur eine Meldung; Grenze 30 Starts je Stunde und Aufgabe. Grundlage ist allein die Karte – sie enthält nur die
   Rennen, die gewettet werden (französische Flachrennen, ohne Araber).
 - **Wett-Agent:** am Ende jedes Durchgangs mit neuen Tipps `agent_wettstar/ausloesen.py` (siehe
-  [agent_wettstar/README.md](agent_wettstar/README.md)): NAP/BET des Durchgangs plus MODELL-Tipps nach `wettregel.json`,
+  [agent_wettstar/README.md](agent_wettstar/README.md)): NAP/BET des Durchgangs plus MODELL-Tipps nach `wettregel.json` (dazu jeder Modell-Rang 1 mit Value ≥ 10 %),
   als Festkurs-Siegwetten bei Wettstar, nur zum Festkurs beim Durchgang oder besser; Doppelschutz über die Sessions des
   Agenten.
 - **Format** einer Durchgang-Datei: `{"datum", "stand", "skill", "rennen": [{"race_id", "status" (bearbeitet,
