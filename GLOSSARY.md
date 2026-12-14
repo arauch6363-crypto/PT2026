@@ -30,6 +30,10 @@ _Avoid_: Gegenargument, Risiko, Zweifel
 Der jüngste frühere Lauf, der den heutigen Bedingungen (Belag, Bodengruppe, Distanz ±200 m) am nächsten kommt, höchstens etwa ein Jahr alt. Ein älterer Lauf auf derselben Bahn kann vorgehen; ein gestörter Lauf taugt nur eingeschränkt als Referenz.
 _Avoid_: Vergleichslauf, Formlauf
 
+**Elle**:
+Der Maßstab der Leitfrage für einen Kandidaten: der beste Referenzlauf (ARR, gewichtsbereinigt, höchstens etwa ein Jahr alt) unter den übrigen Kandidaten und den Maßstäben des Rennens. Der ARR-Schnitt eines Pferdes zählt nicht – ihn kann auch ein Pferd ohne vordere Plätze hoch halten.
+_Avoid_: Top-ARR, Bester im Feld
+
 **Bahnkategorie**:
 Einordnung der französischen Bahnen: groß (ParisLongchamp, Saint-Cloud, Chantilly, Deauville, Fontainebleau, Compiègne, Clairefontaine, Cagnes-sur-Mer), mittel (Marseille, Beauvais, Bordeaux, Toulouse, Pornichet, Vichy, Lyon, La Teste), sonst Provinz. Formen großer Bahnen übertragen sich besser.
 _Avoid_: Bahnklasse

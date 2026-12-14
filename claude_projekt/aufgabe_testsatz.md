@@ -25,7 +25,7 @@ Skills“). Läuft in einer Claude-Code-Sitzung im Repo; REPO = Wurzel des Repos
    nennt) und kandidaten: je Kandidat no, horse, urteil (wette, klein oder nein), fk (Festkurs laut Karte), spanne
    [von, bis], p_modell, value, pro (Liste kurzer Sätze), gegen (Liste), fragen (Liste),
    anker (ein Satz: fairer Modellkurs, Festkurs und was die Spanne davon verschiebt), leitfrage ({referenzlauf: Datum
-   JJJJ-MM-TT oder „keiner“, ref_arr, top_arr, massstab_arr: Liste je Maßstab} aus der Zeile „Leitfrage“ des Blatts),
+   JJJJ-MM-TT oder „keiner“, ref_arr, elle_arr, massstab_arr: Liste je Maßstab} aus der Zeile „Leitfrage“ des Blatts),
    ausschlag (ein Satz) – Kennungen wie im Skill unter „Kennungen“ beschrieben. Alle Kandidaten müssen enthalten sein.
    Prüfe die Datei mit `python3 -I REPO/durchgang.py pruefen LAUF/<race_id>_<n>.json --karte <Karte>` und korrigiere,
    bis sie „ok“ meldet; jede Meldung sagt, was fehlt oder der Regel widerspricht. Antworte mir danach nur mit einer Zeile je Kandidat: Nr Name – Urteil –

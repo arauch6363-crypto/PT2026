@@ -11,7 +11,7 @@ JSON-Format vor; es entspricht dem Ergebnis je Rennen unten.
 - Pro: …
 - Gegen: …
 - Fragezeichen: …
-- Leitfrage: Referenz-ARR … gegen Top-ARR … im Feld, Maßstäbe … und … – kann reichen / reicht nicht
+- Leitfrage: Referenz-ARR … gegen die Elle … (#…), Maßstäbe … und … – kann reichen / reicht nicht
 - Urteil: **Wette (1 Einheit)** – fair eher 9–11 (Anker: Modell fair 12,2, Festkurs 13; …). Ausschlag: … (P-CGD)
 …
 Maßstab 1: 3 Afterglow (FK 6,5): … (kurz, kein Urteil)
@@ -31,7 +31,7 @@ als `durchgang_JJJJMMTT_HHMM.json`, ausgewertet im Value-Dashboard), mit **allen
  "kandidaten": [{"no": 5, "horse": "ALGECIRAS", "urteil": "wette", "fk": 13.0, "spanne": [9, 11],
                  "p_modell": 0.082, "value": 0.07, "pro": ["Auf Collant gewonnen (P-BODEN-BEWAEHRT)"], "gegen": ["…"],
                  "fragen": ["…"], "anker": "Modell fair 12,2, Festkurs 13; CGD und Collant-Sieg schieben auf 9–11",
-                 "leitfrage": {"referenzlauf": "2026-10-20", "ref_arr": 31.2, "top_arr": 32.0, "massstab_arr": [32.4, 30.1]},
+                 "leitfrage": {"referenzlauf": "2026-10-20", "ref_arr": 31.2, "elle_arr": 32.0, "massstab_arr": [32.4, 30.1]},
                  "ausschlag": "CGD und Boden tragen den dünnen Value (P-CGD)"}]}
 ```
 

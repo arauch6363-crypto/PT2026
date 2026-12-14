@@ -195,10 +195,16 @@ def kennungen_der_ausloeser(liste):
     return [s.split()[0] for s in liste]
 
 
+def _gegner(no, fk, arr_schnitt, ref_arr, datum="2026-10-15", p=0.2):
+    return {"no": no, "horse": f"G{no}", "fk": {"sieg": fk}, "power": {"sieg": p}, "arr": {"adj": arr_schnitt},
+            "form_lines": [_lauf(date=datum, arr_adj=ref_arr)]}
+
+
 def test_ausloeser_referenzlauf_arr_rueckstand_und_alter():
-    r = _rennen_a(runners=[{"no": 1, "arr": {"adj": 30.0}}])
+    r = _rennen_a(runners=[_gegner(1, 3.0, 40.0, 30.0)])           # Maßstab: Schnitt 40, Referenzlauf 30
     z = _z_a({"arr": {"adj": 26.0}, "form_lines": [_lauf(date="2026-10-01", arr_adj=26.9)]}, r)
-    assert blatt.ausloeser(z, r)[0] == "G-ARR-UNTER Referenz-ARR 26,9 liegt 3,1 unter dem Besten im Feld (30,0 #1)"
+    assert blatt.ausloeser(z, r)[0] == ("G-ARR-UNTER Referenz-ARR 26,9 liegt 3,1 unter dem besten Referenzlauf "
+                                        "der Gegner (30,0 #1)")
     z["x"]["form_lines"] = [_lauf(date="2026-10-01", arr_adj=27.1)]           # 2,9 Punkte: kein Auslöser
     assert "G-ARR-UNTER" not in kennungen_der_ausloeser(blatt.ausloeser(z, r))
     z["x"]["form_lines"] = [_lauf(date="2025-10-01", arr_adj=29.0)]           # älter als ein Jahr
@@ -281,12 +287,44 @@ def test_ausloeser_nennen_nur_gueltige_kennungen():
 
 
 def test_leitfrage_zeile(capsys):
-    r = _rennen_a(runners=[{"no": 1, "horse": "TOP", "arr": {"adj": 30.0}}])
+    r = _rennen_a(runners=[{"no": 1, "horse": "TOP", "arr": {"adj": 35.0}}])
     k = _z_a({"form_lines": [_lauf(date="2026-10-01", arr_adj=27.5)]}, r)
-    m = {"x": {"no": 1, "horse": "TOP", "form_lines": [_lauf(date="2025-06-01", arr_adj=30.5)]}}
-    blatt.leitfrage(r, [k], [(m, "FK-Favorit")])
-    assert capsys.readouterr().out.strip() == ("Leitfrage – Referenz-ARR (ber.) gegen Top-ARR 30,0 (#1): Kandidat 3 X 27,5 "
-                                               "(2026-10-01, -2,5) · Maßstab 1: 1 TOP 30,5 (2025-06-01, +0,5, 538 Tage alt)")
+    m1 = {"x": {"no": 1, "horse": "TOP", "form_lines": [_lauf(date="2025-06-01", arr_adj=30.5)]}}   # zu alt
+    m2 = {"x": {"no": 2, "horse": "ZWEI", "form_lines": [_lauf(date="2026-11-01", arr_adj=28.0)]}}
+    blatt.leitfrage(r, [k], [(m1, "FK-Favorit"), (m2, "2. im Festkurs")])
+    assert capsys.readouterr().out.strip() == (
+        "Leitfrage – Referenz-ARR (ber.) gegen den besten Referenzlauf der übrigen Kandidaten und Maßstäbe, "
+        "Elle 28,0 (#2): Kandidat 3 X 27,5 (2026-10-01, -0,5 zu #2) · Maßstab 1: 1 TOP 30,5 (2025-06-01, +2,5 zu #2, "
+        "538 Tage alt – zählt nicht als Elle) · Maßstab 2: 2 ZWEI 28,0 (2026-11-01, +0,5 zu #3)")
+
+
+def test_wechsel_zum_letzten_lauf_zeigt_bilanz_beider_bedingungen():
+    ph = {"distance": [{"label": "1801-2000 m", "key": "1801-2000", "today": True, "runs": 16, "wins": 1, "places": 13},
+                       {"label": "1401-1600 m", "key": "1401-1600", "runs": 6, "wins": 0, "places": 1}],
+          "going": [{"label": "PSF", "today": True, "runs": 18, "wins": 1, "places": 12},
+                    {"label": "Slow", "runs": 6, "wins": 1, "places": 3}],
+          "richtung": [{"label": "Rechtskurs", "key": "right", "today": True, "runs": 18, "wins": 2, "places": 11},
+                       {"label": "Linkskurs", "key": "left", "runs": 5, "wins": 1, "places": 3}],
+          "blinkers": [{"label": "ohne", "today": True, "runs": 30, "wins": 4, "places": 20},
+                       {"label": "klassisch", "runs": 7, "wins": 1, "places": 4}]}
+    x = {"pref": {"horse": ph}, "form_lines": [_lauf(dist=1600, going="Souple", course="SAINT CLOUD",
+                                                     blinkers="OEILLERES_CLASSIQUE")]}
+    assert blatt.wechsel_letzter_lauf(x, {"distance": 1900}) == [
+        "Distanz zuletzt 1600 m (1401-1600 m): 6 L/0 S/1 P (17 %) · heute: 16 L/1 S/13 P (81 %)",
+        "Boden zuletzt Souple (Slow): 6 L/1 S/3 P (50 %) · heute: 18 L/1 S/12 P (67 %)",
+        "Richtung zuletzt Linkskurs (SAINT CLOUD): 5 L/1 S/3 P (60 %) · heute: 18 L/2 S/11 P (61 %)",
+        "Ausrüstung zuletzt klassisch: 7 L/1 S/4 P (57 %) · heute: 30 L/4 S/20 P (67 %)"]
+    x["form_lines"] = [_lauf(dist=1900, going="PSF STANDARD", course="CHANTILLY")]   # nichts gewechselt
+    assert blatt.wechsel_letzter_lauf(x, {"distance": 1900}) == []
+
+
+def test_matrix_mit_90_tagen():
+    x = {"trainer": "A", "ae": {"trainer": {"d365": {"ae": 1.0, "pos_idx": 100},
+                                            "d90": {"runs": 177, "wins": 5, "places": 26, "ae": 0.68, "prev": {"ae": 1.21}},
+                                            "d30": {"runs": 43, "wins": 1, "places": 5, "ae": 0.61}}}}
+    assert blatt.matrix(x, {"runners": [x]}, "trainer") == (
+        "365 Tage A/E+ 100 (1/1), Pos+ 100 (1/1) · 90 Tage 177 L/5 S/26 P, A/E 0,68 (90 Tage davor A/E 1,21) · "
+        "30 Tage 43 L/1 S/5 P, A/E 0,61")
 
 
 def test_ausloeser_im_blatt(capsys):

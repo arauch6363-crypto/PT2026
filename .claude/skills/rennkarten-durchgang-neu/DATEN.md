@@ -35,9 +35,9 @@ wo die Daten Lücken haben.
 | CGD | `cgd` | Je Buchstabe Bahn mit Belag (C), Bodengruppe (G), Distanzgruppe (D): Großbuchstabe = dort gewonnen, klein = platziert, · = gelaufen ohne Platz, ◦ = erstmals, – = unbekannt |
 | Vorlieben | `pref.horse.going/distance/course/richtung/blinkers/trainer` | **Gesamtbilanz** der Datenbank; `today` markiert die heutige Gruppe; das Blatt zeigt die Platzquote statt A/E |
 | A/E-Matrix | `ae.trainer/jockey/owner.d365`: `ae`, `pos_idx` | A/E+ = 100 × A/E Platz, Pos+ = Ø Platzierung als Index; das Blatt zeigt den Rang unter den Personen dieser Rolle im Rennen |
-| Trainer | `ae.trainer.d30` (Form), `pref.trainer.course/racetype/age` | `trend` hot/cold; Trainerwechsel aus `pref.horse.trainer` (Läufe beim heutigen Trainer gegen alle) – Blatt: „Trainer erst seit N Läufen“ (bis 5) |
+| Trainer | `ae.trainer.d90` (mit `prev.ae` = 90 Tage davor), `ae.trainer.d30` (Form), `pref.trainer.course/racetype/age` | `trend` hot/cold; Trainerwechsel aus `pref.horse.trainer` (Läufe beim heutigen Trainer gegen alle) – Blatt: „Trainer erst seit N Läufen“ (bis 5) |
 | Jockey | `ae.jockey.d365`, `pref.jockey.course/horse/trainer` | `pref.jockey.trainer` = Gespann |
-| Ratings | `arr.adj` (gewichtsbereinigt), `arr.rank`, `tr.heute`, `tr.rank`, `rtr.rank`, `summary.dl600_a` | Top-ARR des Feldes im Blattkopf; ΔL600 = Tempo der letzten 600 m gegen Erwartung (km/h), Ø der Läufe |
+| Ratings | `arr.adj` (gewichtsbereinigt), `arr.rank`, `tr.heute`, `tr.rank`, `rtr.rank`, `summary.dl600_a` | ARR-Schnitt des Feldes im Blattkopf (nur Information, nicht die Elle); ΔL600 = Tempo der letzten 600 m gegen Erwartung (km/h), Ø der Läufe |
 | Karriere | `career.all`: Läufe, Siege, Plätze (einschließlich Siege), Gewinn je Lauf | Platzquote und Gewinn je Lauf mit Rang im Feld |
 | Duelle | `duel_rank.score_l` | Längen vor (+) oder hinter (−) den Gegnern, direkt und indirekt |
 | Box | `draw_stat.dev`, `sig` | Abweichung der Ø relativen Platzierung aus dieser Box von 0,5 (1 = Sieger, 0 = Letzter): **positiv = Box besser**, negativ = schlechter; nur `sig` = belastbar (Blatt: „signifikant besser/schlechter“) |
@@ -54,14 +54,18 @@ ein belegtes Plus), `rivals_stat` (wie die Gegner danach liefen: aufgewertet, we
 
 ## Leitfrage und Auslöser (gerechnet von `blatt.py`)
 
-- **Leitfrage** (Rennkopf): je Kandidat und Maßstab der ARR (ber.) des Referenzlaufs mit Datum und Abstand zum Top-ARR
-  des Feldes (`arr.adj`); „keiner“ ohne Lauf ≈heute im Blatt, „N Tage alt“ ab 366 Tagen.
+- **Leitfrage** (Rennkopf): je Kandidat und Maßstab der ARR (ber.) des Referenzlaufs mit Datum und Abstand zur
+  **Elle ohne das Pferd selbst** („zu #N“) = bester `arr_adj` der Referenzläufe der übrigen Kandidaten und Maßstäbe;
+  „keiner“ ohne Lauf ≈heute im Blatt, „N Tage alt – zählt nicht als Elle“ ab 366 Tagen. Der ARR-Schnitt `arr.adj`
+  zählt nie als Elle.
+- **Wechsel zum letzten Lauf** (je Pferd): weicht der letzte Lauf in Distanz (200-m-Gruppe der Vorlieben), Bodengruppe,
+  Richtung (`bahn_layout.csv`) oder Ausrüstung von heute ab, die Bilanz unter beiden Bedingungen aus `pref.horse`.
 - **Auslöser** (je Pferd): Regeln, deren Bedingung reine Rechnung ist, mit Kennung und Zahl. Schwellen wie in
   `SKILL.md`/`EINSICHTEN.md`:
 
 | Kennung | Bedingung |
 |---|---|
-| `G-ARR-UNTER` | Referenz-ARR (ber.) 3 Punkte und mehr unter dem besten `arr.adj` der anderen Starter |
+| `G-ARR-UNTER` | Referenz-ARR (ber.) 3 Punkte und mehr unter der Elle (bester Referenzlauf der übrigen Kandidaten und Maßstäbe, höchstens 365 Tage alt) |
 | `G-KEIN-REFERENZ` | kein Lauf ≈heute im Blatt oder Referenzlauf älter als 365 Tage; steht er unter „Ältere Läufe“, nur ein Hinweis |
 | `F-AUFGEWICHT`, `G-UEBER-SIEGMARKE` | nur Handicap, `hcp_mark.kind` sieg: über 0 kg bzw. ab 1 kg über der letzten Siegmarke |
 | `G-GEWICHT-BODEN` | ab 62 kg auf Très souple, Collant, Lourd; mit Aufgewicht auf Collant/Lourd zusätzlich `G-GEWICHT-KLASSE-BODEN` (Klassenfrage offen) |
