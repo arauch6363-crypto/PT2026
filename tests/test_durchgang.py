@@ -259,7 +259,7 @@ def test_kandidat_braucht_mindestens_null_prozent_value():
 
 def test_kennungen_aus_dem_skill():
     k = dg.kennungen()
-    assert {"G-AUSRUESTUNG-WEG", "P-CGD", "F-PAUSE", "U-LEITFRAGE", "G-EXPOSED-ALT"} <= k
+    assert {"G-AUSRUESTUNG-WEG", "P-CGD", "G-PAUSE", "U-LEITFRAGE", "G-EXPOSED-ALT"} <= k
     assert all(x[0] in "FGPU" and x[1] == "-" for x in k)
 
 

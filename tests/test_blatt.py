@@ -240,10 +240,10 @@ def test_ausloeser_verbindungen_pause_trainerwechsel():
                                    "trainer": {"course": {"runs": 30, "ae": 0.5}},
                                    "horse": {"trainer": [{"runs": 2, "today": True}, {"runs": 9}]}}}, r)
     k = kennungen_der_ausloeser(blatt.ausloeser(z, r))
-    assert {"G-GESPANN-OHNE-SIEG", "G-TRAINER-KALT", "F-PAUSE", "F-TRAINERWECHSEL"} <= set(k)
+    assert {"G-GESPANN-OHNE-SIEG", "G-TRAINER-KALT", "G-PAUSE", "F-TRAINERWECHSEL"} <= set(k)
     z["x"].update(days=59, pref={"jockey": {"trainer": {"runs": 20, "wins": 1}},
                                  "trainer": {"course": {"runs": 29, "ae": 0.4}}})
-    assert not {"G-GESPANN-OHNE-SIEG", "G-TRAINER-KALT", "F-PAUSE", "F-TRAINERWECHSEL"} & set(kennungen_der_ausloeser(blatt.ausloeser(z, r)))
+    assert not {"G-GESPANN-OHNE-SIEG", "G-TRAINER-KALT", "G-PAUSE", "F-TRAINERWECHSEL"} & set(kennungen_der_ausloeser(blatt.ausloeser(z, r)))
 
 
 def test_ausloeser_erstmals_und_abstammung():
@@ -330,7 +330,7 @@ def test_matrix_mit_90_tagen():
 def test_ausloeser_im_blatt(capsys):
     x = {"no": 3, "horse": "X", "form_lines": [], "days": 90}
     blatt.blatt({"x": x, "fk": 5.0, "p": 0.2, "rang": 1, "n": 8, "value": 0.1}, {**RENNEN, "race_id": "20261121R1C1"}, 60)
-    assert "- Auslöser: G-KEIN-REFERENZ kein Lauf ≈heute im Blatt · F-PAUSE 90 Tage" in capsys.readouterr().out
+    assert "- Auslöser: G-KEIN-REFERENZ kein Lauf ≈heute im Blatt · G-PAUSE 90 Tage" in capsys.readouterr().out
 
 
 def test_laeuft_mit_python_I_aus_fremdem_ordner(tmp_path):

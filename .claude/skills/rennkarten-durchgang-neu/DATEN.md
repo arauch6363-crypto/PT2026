@@ -72,7 +72,7 @@ ein belegtes Plus), `rivals_stat` (wie die Gegner danach liefen: aufgewertet, we
 | `G-STARTFOLGE` | ab 4 Starts in 42 Tagen (Formzeilen) |
 | `G-GESPANN-OHNE-SIEG` | Gespann (`pref.jockey.trainer`) ab 20 Starts ohne Sieg |
 | `G-TRAINER-KALT` | Bahnbilanz des Trainers ab 30 Starts mit A/E bis 0,55 |
-| `F-PAUSE`, `F-TRAINERWECHSEL` | ab 60 Tagen seit dem letzten Start; Trainer erst seit höchstens 5 Läufen |
+| `G-PAUSE`, `F-TRAINERWECHSEL` | ab 60 Tagen seit dem letzten Start; Trainer erst seit höchstens 5 Läufen |
 | `F-BELAG-NEU`, `F-BODEN-NEU` | kein Lauf auf dem Belag (Vorlieben); CGD-Buchstabe G „◦“, nur ab Très souple |
 | `G-ABSTAMMUNG` | Abstammung gesamt −15 und schlechter, heute erster bis dritter Lauf auf Belag oder Bodengruppe |
 | `G-AUSRUESTUNG-WEG`, `P-AUSRUESTUNG-ZURUECK`, `F-AUSRUESTUNG-NEU` | Ausrüstung heute anders als im letzten Lauf und Platzquote mit ihr höher als ohne; ohne Läufe mit ihr: erstmals |
