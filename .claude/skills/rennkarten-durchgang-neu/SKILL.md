@@ -144,8 +144,6 @@ Reihenfolge wie der Nutzer sie geht. Jeder Punkt kann Pro-Argument, Gegenargumen
 - `F-BODEN-NEU` erstmals dieser Boden ab Très souple
 - `F-BELAG-NEU` erstmals dieser Belag
 - `F-KLASSE-HOCH` Bewährung nur aus tieferer Klasse (z. B. Claimer) oder erstmals deutlich höhere Klasse
-- `F-PAUSE` Rückkehr nach langer Pause (ab etwa 60 Tagen; wiegt weniger bei jungen Pferden und erfolgreichen
-  Trainern)
 - `F-TRAINERWECHSEL` Trainerwechsel
 - `F-AUFGEWICHT` **Aufgewicht** (nur im Handicap; umso größer, je exposed)
 - `F-KLASSENFRAGE` Klassenfrage (kleiner Stall, Formen nur aus schwachen Rennen)
@@ -169,6 +167,8 @@ Handicap-Form auf ähnlicher Marke.
 - `G-GEWICHT-BODEN` Gewicht ab etwa 62 kg auf Très souple oder schwerer. Ein Höchstgewicht darunter ist neutral;
   außerhalb des Handicaps steckt es schon in der gewichtsbereinigten Valeur.
 - `G-STARTFOLGE` dichte Startfolge
+- `G-PAUSE` Rückkehr nach langer Pause (ab etwa 60 Tagen; wiegt weniger bei jungen Pferden und erfolgreichen
+  Trainern)
 - `G-FORM-WEIT-WEG` Formen „weit weg von dem, was benötigt wird“
 - `G-TEMPO-VORNE` vorne laufend gegen schnelles Tempo
 - `G-STUTE` Stute gegen Hengste (bei jungen Pferden, leicht)
