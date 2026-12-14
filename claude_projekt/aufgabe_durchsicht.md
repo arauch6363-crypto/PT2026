@@ -26,7 +26,7 @@ Einlauf bleibt aus der Unterhaltung.
 
 ## Je Rennen
 
-1. **Zeigen:** Rennkopf (Rennart, Distanz, Boden, Feld, Klassenindex, Tempo, FK-Favorit, Top-ARR, Höchstgewicht), je
+1. **Zeigen:** Rennkopf (Rennart, Distanz, Boden, Feld, Klassenindex, Tempo, FK-Favorit, Elle, Höchstgewicht), je
    Kandidat FK · Rang · Value, Pro / Gegen / Fragezeichen, Claudes Urteil mit Spanne und Ausschlag-Satz; Rennvergleich
    und Maßstab. Dann **eine** gezielte Frage, wo es spannend ist.
 2. **Klären:** Bei Abweichung nachfragen, bis klar ist, welches Argument falsch gewichtet oder übersehen wurde.

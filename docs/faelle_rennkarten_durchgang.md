@@ -67,6 +67,7 @@ Die bisherigen Fälle sind nachträglich eingeordnet. Ausführliche Begründunge
 | Tulpar (16.11. Mans R3C8) | Übereinstimmung | FK 5, Rang 1/12, +17 %, Hcp, Collant, 62 kg | Scheuklappen zurück (Pro), Trainer heiß – aber 4,5 kg Aufgewicht, Höchstgewicht auf Collant, erstmals Very slow, ARR Rang 9/12: Verdansk-Muster. |
 | Piano Bar (16.11. Mans R3C7) | Übereinstimmung | FK 27, Rang 8/11, +38 % | Höchster ARR und Bahnsieg, Marke stark gefallen – aber Formkurve seit Monaten schwach, Trainer kalt, erstmals Very slow: kein Grund für den Sieg heute. |
 | Boomslang (18.11. Pau R2C3) | Übereinstimmung | FK 2,2, **Rang 1/8, +0 %**, Cond. 2j, PSF | Bester ARR mit Abstand, einziger Führender bei langsamem Tempo, Trainer in Pau und mit Zweijährigen stark, Abstammung trägt PSF (Vater zählt mehr) – aber „Value zu klein“ und das Debüt kam mit dem Verlauf von vorne. Anlass der Regel **Maßstab**: ohne Vergleich mit dem Zweiten im Festkurs (El Lagar) fehlte die Elle. |
+| Zacapo (14.12. Chantilly R1C1) | Übereinstimmung | FK 13, Rang 7/9, +2 %, Rennart unbekannt, PSF 1900 m | Referenzlauf 28,3 (TR 132, gegen den Verlauf) übertrifft beide Maßstäbe knapp, Bedingungen belegt, letzter Lauf über zu kurze 1600 m entschuldigt – aber Trainer kalt (30 T 1/43, 90 T 5/177) bei exposed Pferd (`U-KEIN-AUSWEG`), Vorteil gegen die Maßstäbe klein. Anlass: Leitfrage gegen Referenzläufe statt ARR-Schnitt; Blatt zeigt Bilanz unter den Bedingungen des letzten Laufs. |
 
 ## Abweichungen Claude ↔ Nutzer
 

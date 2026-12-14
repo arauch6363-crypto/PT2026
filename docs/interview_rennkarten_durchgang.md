@@ -266,12 +266,34 @@ relativ zum Feld gelesen.
 Ergebnis: Claude lernt (kleine Wette). Vom Nutzer als Regel formuliert: `U-SIEGER-FRAGEN` (gewichtig, Deckel: nur
 hoher bis sehr hoher Value trägt eine kleine Wette).
 
+### 14.12. Chantilly R1C1 – Zacapo (Nutzer: nein, FK 13, +2 %)
+
+- „Am Ende der zuletzt 10 Längen in Chantilly über 1600 Meter im geschlagenen Feld […] 1400 bis 1600 ist er 6-mal
+  gelaufen, das ist eigentlich nie gut gelaufen, also ich glaube, letztes Mal war einfach die Distanz zu kurz.“
+- „Die Form gerechnet könnte man sich schon vorstellen, dass er mit der 28,3 vom zweitletzten Start hier eine Rolle
+  spielen könnte, vor allem weil das TR so gut war.“
+- „Trainerform … in den letzten 30 Tagen ein Sieg bei 43 Starts, auf den letzten 90 Tagen sehr schlecht. Das
+  disqualifiziert ihn ein bisschen, sonst hätte ich ihn als kleine Wette mitgenommen.“
+- Vom Nutzer als Regel bestimmt: Die **Leitfrage** misst gegen die besten Referenzläufe der Gegner (Maßstäbe und
+  andere Kandidaten), nicht gegen den ARR-Schnitt (Top-ARR 33,2 von Matt Machine war ein Schnitt ohne vordere Plätze).
+- Vom Nutzer als Regel bestimmt: Bei einem Wechsel zeigt das Blatt die Bilanz auch unter den Bedingungen des letzten
+  Laufs – Distanz, Boden, Richtung, Ausrüstung.
+
+Ergebnis: Übereinstimmung (keine Wette). Werkzeug-Lücken: Trainer-A/E über 90 Tage fehlt im Blatt; Leitfrage und
+Bilanz des letzten Laufs wie oben.
+
+- Testsatz zu PR #334 (Stand 75be190): 89 %, Fehlerpunkte 0,33 statt 0,00, keine Rückschritte – Marseille R4C3
+  schwankend (Silgreypit 1 × klein, 2 × nein; Kursspanne, „weiche Elle“). Nutzer: „so übernehmen“ – gegen „Übernehmen:
+  nein“, ohne Ablage im Testsatz.
+
 ## Stand
 
 Skill v1 geschrieben: `.claude/skills/rennkarten-durchgang-neu/` (SKILL.md, DATEN.md, FAELLE.md, scripts/blatt.py), parallel zum alten Skill.
 
 ## Offen
 
+- 14.12.: Testfall für Chantilly R1C1 anlegen; Kennung `F-PAUSE`/`G-PAUSE` klären (89c9a29 benannte sie in SKILL.md
+  um, blatt.py gibt weiter `F-PAUSE` aus – zwei Tests rot).
 - Q37 (Mindestquote unter +20 %) durch Q62 ersetzt; Q49–Q52 (höchstens zwei Wetten je Rennen, Debütanten, Trainer/Jockey, aufgewertet) vorläufig wie vorgeschlagen übernommen, nicht ausdrücklich bestätigt.
 - Rückmeldung zu Claudes Vorhersagen in 10.11. R1C5 fehlt.
 - `tipp_auswertung.py` auf den neuen Protokoll-Block (`wetten`) umstellen.

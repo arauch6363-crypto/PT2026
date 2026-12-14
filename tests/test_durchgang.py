@@ -270,7 +270,7 @@ def test_zitierte_kennungen():
                               "ausschlag": ["P-CGD"]}
 
 
-LF = {"referenzlauf": "2026-11-01", "ref_arr": 30.5, "top_arr": 32.0, "massstab_arr": [31.0, None]}
+LF = {"referenzlauf": "2026-11-01", "ref_arr": 30.5, "elle_arr": 32.0, "massstab_arr": [31.0, None]}
 
 
 def _streng(*kand, rid="X"):
@@ -385,15 +385,20 @@ def test_streng_anker_und_leitfrage():
 
 
 def test_streng_leitfrage_gegen_karte():
-    karte = {"races": {"X": {"race_id": "X", "runners": [
-        {"no": 1, "arr": {"adj": 30.04}, "form_lines": [{"date": "2026-11-01"}, {"date": "2026-10-01"}]},
-        {"no": 2, "arr": {"adj": 32.0}}, {"no": 3, "nr": True, "arr": {"adj": 40.0}}]}}}
-    r = _streng((1, "nein", 6.0, 5.0))
+    """Elle = bester Referenzlauf der übrigen Kandidaten und Maßstäbe, nicht der ARR-Schnitt (arr.adj)."""
+    lauf = {"date": "2026-11-01", "course": "PAU", "dist": 1600, "going": "Souple"}
+    karte = {"races": {"X": {"race_id": "20261121R1C1", "course": "PAU", "distance": 1600, "going_label": "Slow",
+                             "runners": [
+        {"no": 1, "fk": {"sieg": 6.0}, "power": {"sieg": 0.2}, "arr": {"adj": 30.0},
+         "form_lines": [{**lauf, "arr_adj": 29.0}, {"date": "2026-10-01"}]},
+        {"no": 2, "fk": {"sieg": 3.0}, "power": {"sieg": 0.2}, "arr": {"adj": 40.0}, "form_lines": [{**lauf, "arr_adj": 32.0}]},
+        {"no": 3, "nr": True, "arr": {"adj": 40.0}}]}}}
+    r = _streng((1, "nein", 6.0, 5.0), rid="20261121R1C1")
     dg.rennen_pruefen_streng(r, karte=karte)
-    r["kandidaten"][0]["leitfrage"]["top_arr"] = 30.0
-    with pytest.raises(ValueError, match="Top-ARR 32"):
+    r["kandidaten"][0]["leitfrage"]["elle_arr"] = 40.0                 # ARR-Schnitt statt Referenzlauf
+    with pytest.raises(ValueError, match=r"Elle 32.0 \(#2\)"):
         dg.rennen_pruefen_streng(r, karte=karte)
-    r["kandidaten"][0]["leitfrage"].update(top_arr=32.0, referenzlauf="2026-09-01")
+    r["kandidaten"][0]["leitfrage"].update(elle_arr=32.0, referenzlauf="2026-09-01")
     with pytest.raises(ValueError, match="kein Lauf"):
         dg.rennen_pruefen_streng(r, karte=karte)
     with pytest.raises(ValueError, match="nicht in der Karte"):
@@ -424,7 +429,7 @@ def test_neue_felder_kommen_an_und_alte_dateien_bleiben_lesbar(tmp_path):
     q = _schreiben(tmp_path, "durchgang_20261112_1300.json", [alt])
     d = dg.mit_durchgaengen(_karte(), tmp_path)
     c6 = d["races"]["20261112R1C6"]["runners"][0]["claude"]
-    assert c6["pruefung"] == "Veto übersehen" and c6["leitfrage"]["top_arr"] == 32.0
+    assert c6["pruefung"] == "Veto übersehen" and c6["leitfrage"]["elle_arr"] == 32.0
     c2 = d["races"]["20261112R1C2"]["runners"][0]["claude"]
     assert c2["mq"] == 2.5 and c2["leitfrage"] is None and c2["urteil_vor_pruefung"] is None
     assert "R1C6" in dg.tabelle([p, q]) and "R1C2" in dg.tabelle([p, q])

@@ -16,8 +16,9 @@ Kursgrenze); alle anderen Starter sind Gegner. Über jeden Kandidaten fällt ein
 **Gesamturteil**: Wette, kleine Wette oder keine Wette – aus dem Gesamteindruck, nicht aus einer Rechnung.
 
 Die **Leitfrage** jedes Urteils: **Reicht es für den Sieg?** Ein Pferd, das solide laufen und im Geld landen wird, ist
-noch keine Siegwette. Gemessen wird an der besten zu heute passenden Leistung (ARR im Referenzlauf) gegen die besten
-Pferde des heutigen Feldes und gegen die Maßstäbe.
+noch keine Siegwette. Gemessen wird an der besten zu heute passenden Leistung (ARR im Referenzlauf) gegen die
+**Elle**: den besten Referenzlauf der übrigen Kandidaten und der Maßstäbe – nicht gegen den ARR-Schnitt des Feldes,
+den auch ein Pferd ohne vordere Plätze hoch halten kann.
 
 **Kennungen.** Jedes Argument der Listen unten und in `EINSICHTEN.md` trägt eine Kennung wie `G-AUSRUESTUNG-WEG`
 (F = Fragezeichen, G = Gegen, P = Pro, U = Urteil). Jeder Satz in Pro, Gegen und Fragezeichen, der sich auf eine
@@ -38,7 +39,7 @@ das Wort „Ermessen“, wenn keine passt. Gültig sind nur Kennungen aus `SKILL
    (`merkzettel.json`). In der Antwort immer erwähnen, mit Notiz – auch wenn das Pferd kein Kandidat ist; die Notiz ist
    eine Beobachtung des Nutzers, kein Value-Argument.
 2. **Rennen lesen** (Kopf des Blatts): Rennart, Klasse (Klassenindex), Feldgröße, Bodenangabe und Bodengruppe,
-   Distanz, Bahn und Richtung, erwartetes Tempo mit Laufstilen, FK-Favorit, Top-ARR und Top-Valeur im Feld,
+   Distanz, Bahn und Richtung, erwartetes Tempo mit Laufstilen, FK-Favorit, ARR-Schnitt und Top-Valeur im Feld,
    Höchstgewicht. Nur Vollblut; Araber, Anglo-Araber, AQPS nicht.
 3. **Maßstäbe** prüfen (Abschnitt unten; im Blatt `MASSSTAB 1/2` und `2/2`). Fertig, wenn je Maßstab Referenz-ARR
    und größtes Fragezeichen feststehen.
@@ -47,7 +48,7 @@ das Wort „Ermessen“, wenn keine passt. Gültig sind nur Kennungen aus `SKILL
    Urteil bestätigt (Satz mit der Kennung) oder mit Beleg entkräftet ist. Die Auslöser sind nur die Regeln, die sich
    rechnen lassen; die Prüfliste gilt ganz.
 5. **Gesamturteil** je Kandidat. Fertig, wenn die Leitfrage mit Zahlen beantwortet ist (Referenz-ARR des Kandidaten
-   gegen Top-ARR im Feld und gegen beide Maßstäbe; Blatt: Zeile „Leitfrage“ im Rennkopf) und Spanne und Ausschlag mit Kennung stehen.
+   gegen die Elle und gegen beide Maßstäbe; Blatt: Zeile „Leitfrage“ im Rennkopf) und Spanne und Ausschlag mit Kennung stehen.
 6. **Rennvergleich**: Kandidaten nach Beweislage ordnen, gegen die Maßstäbe stellen, Grenze ziehen.
 7. **Ausgabe**: im automatischen Durchgang das JSON-Format des Auftrags, sonst nach `AUSGABE.md`.
 
@@ -84,7 +85,7 @@ Reihenfolge wie der Nutzer sie geht. Jeder Punkt kann Pro-Argument, Gegenargumen
    (Blatt: Zeile „Lauf:“ darunter):
    - **kompetitiv?** Platz relativ zur Starterzahl und Abstand in Längen; knapp geschlagen im großen Feld ist oft ein
      sehr gutes Rennen.
-   - **ARR** des Laufs relativ zum Feld (Rang unter den Läufen der heutigen Starter) und gegen Top-ARR und Maßstäbe
+   - **ARR** des Laufs relativ zum Feld (Rang unter den Läufen der heutigen Starter) und gegen Elle und Maßstäbe
      (Leitfrage); TR bestätigt.
    - **Kommentar, Position, Tempo:** klarer Lauf, Effort in der Geraden, kämpferisch – oder behindert, „Nase im Wind“,
      außen herum. Von weit hinten Boden gutgemacht, als vorne gewonnen wurde, hinten bei langsamem oder vorne bei sehr
@@ -99,7 +100,8 @@ Reihenfolge wie der Nutzer sie geht. Jeder Punkt kann Pro-Argument, Gegenargumen
 3. **Läufe seit dem Referenzlauf (Hygienefaktor).** Die letzten ein bis zwei Läufe unter anderen Bedingungen nur
    prüfen, nicht bewerten: Lief das Pferd dort ordentlich, zählen sie nicht; war es völlig abgeschlagen (ARR und
    Abstand zusammen), ist fraglich, ob der Referenzlauf heute übertragbar ist. Kommentar, Box, Jockey und Quote
-   erklären einen schwachen Lauf oft.
+   erklären einen schwachen Lauf oft – ebenso die Bilanz unter den Bedingungen dieses Laufs (Blatt: „Wechsel zum
+   letzten Lauf“ für Distanz, Boden, Richtung, Ausrüstung): Lief das Pferd dort nie gut, ist der Lauf entschuldigt.
 4. **Vorlieben (Gesamtbilanz), dann Abstammung.** Boden, Distanz, Bahn, Richtung, Ausrüstung aus den **Vorlieben**
    des Blatts lesen, über die **Platzquote** (ein Sieg ist ein zusätzliches Plus) – die Formzeilen zeigen nur einen Teil
    der Läufe. Schon wenige Läufe zählen; eine Platzierung auf einem Boden belegt ihn. **Boden vergleichen:** Collant und
@@ -117,7 +119,8 @@ Reihenfolge wie der Nutzer sie geht. Jeder Punkt kann Pro-Argument, Gegenargumen
    weich genug. Bei jungen Pferden zählt zusätzlich die **Qualität** der Linie relativ zum Feld (Blatt: Platzierungs-,
    Gewinn- und Valeur-Index der Nachkommen), weil sie etwas über das Potenzial sagt.
 5. **Trainer, Jockey, Besitzer.** Zuerst die Lage in der **A/E-Matrix über 365 Tage** relativ zum Feld (Blatt: A/E+
-   und Pos+ mit Rang; rechts oben = gut), dann die 30 Tage: aktuell heiß oder kalt. Trainerwechsel beachten (Blatt:
+   und Pos+ mit Rang; rechts oben = gut), dann 90 Tage (mit A/E der 90 Tage davor: Absturz oder Aufschwung) und 30
+   Tage: aktuell heiß oder kalt. Trainerwechsel beachten (Blatt:
    „Trainer erst seit N Läufen“). Trainer: Bilanz auf der Bahn (kann eine kalte Form ausgleichen), Spezialität
    (Rennart, Alter, Debütanten), Stallgröße und -erfolg (`G-STALL-KLEIN`). Jockey: Bilanz auf der Bahn, kennt das Pferd (Siege zusammen = Pro),
    **Gespann Trainer + Jockey** – zählt mehr als die Einzelbilanzen, sobald es einige gemeinsame Starts gibt.
@@ -159,7 +162,7 @@ Handicap-Form auf ähnlicher Marke.
 
 - `G-RANG-HINTEN` hinterer Modell-Rang
 - `G-REFERENZ-SCHWACH` schwacher Referenzlauf ohne Grund zur Steigerung
-- `G-ARR-UNTER` ARR deutlich unter den Besten im Feld
+- `G-ARR-UNTER` Referenz-ARR deutlich unter der Elle (bester Referenzlauf der übrigen Kandidaten und Maßstäbe)
 - `G-SELTEN-VORNE` selten vorne: Platzquote weit hinten im Feld (Blatt: Karriere)
 - `G-TRAINER-KALT` kalter Trainer (abgestuft)
 - `G-RICHTUNG` in der heutigen Richtung klar schlechter
@@ -226,7 +229,7 @@ wenn der Festkurs **klar über der Spanne** liegt – etwa 10 % und mehr über i
 - **Keine Wette**, wenn die Fragezeichen überwiegen, die Leitfrage verneint wird oder der Festkurs nicht klar über der
   Spanne liegt.
 
-**Bild einer vollen Wette:** Der Referenzlauf reicht an die Besten im Feld heran, oft mit heutigen Gegnern direkt oder
+**Bild einer vollen Wette:** Der Referenzlauf reicht an die Elle heran, oft mit heutigen Gegnern direkt oder
 indirekt geschlagen; die heutigen Bedingungen sind belegt (CGD, Bahn, Boden aus den Vorlieben), oder Abstammung und
 Formtrend tragen das Neue; die Grundlage stimmt (unexposed oder im Aufsteigen, starke Verbindungen, Jockey kennt das
 Pferd); übrig bleiben entkräftete oder kleine Fragezeichen, kein Veto, kein Deckel. Je mehr davon zutrifft, desto eher

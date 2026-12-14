@@ -129,6 +129,64 @@ def distanzwechsel(r: dict, fl: list[dict]) -> str | None:
     return f"Distanz heute {d0} m, letzter Lauf {d1} m ({d0 - d1:+d} m)"
 
 
+RICHTUNG_BAHN: dict[str, str] = {}   # Bahn → right/left aus bahn_layout.csv (bei Bedarf geladen)
+
+
+def richtung_bahn(bahn: str | None) -> str | None:
+    """Laufrichtung einer Bahn (right/left) aus bahn_layout.csv im Repo-Hauptordner; unbekannt → None."""
+    if not RICHTUNG_BAHN:
+        import csv
+        pfad = Path(__file__).resolve().parents[4] / "bahn_layout.csv"
+        if pfad.exists():
+            with open(pfad, encoding="utf-8") as fh:
+                RICHTUNG_BAHN.update({z["hippodrome"].strip().upper(): z["direction"].strip()
+                                      for z in csv.DictReader(fh) if z.get("hippodrome")})
+    return RICHTUNG_BAHN.get((bahn or "").strip().upper())
+
+
+def _gruppe_mit(liste, pruef) -> dict | None:
+    return next((e for e in liste or [] if pruef(e)), None)
+
+
+def _in_spanne(key, m) -> bool:
+    try:
+        von, bis = (int(t) for t in str(key).split("-"))
+    except ValueError:
+        return False
+    return von <= m <= bis
+
+
+def wechsel_letzter_lauf(x: dict, r: dict) -> list[str]:
+    """Bilanz unter den Bedingungen des letzten Laufs neben der von heute, wenn sich Distanz (200-m-Gruppe), Boden-
+    gruppe, Laufrichtung oder Ausrüstung geändert haben: erklärt einen schwachen letzten Lauf oder warnt."""
+    fl = [f for f in x.get("form_lines") or [] if not f.get("extra")]
+    if not fl:
+        return []
+    f, ph, out = fl[0], (x.get("pref") or {}).get("horse") or {}, []
+
+    def teil(name, zuletzt, e_z, e_h):
+        out.append(f"{name} zuletzt {zuletzt}: {bilanz(e_z, True) if e_z else '0 L'} · heute: {bilanz(e_h, True) if e_h else '0 L'}")
+    dl = ph.get("distance") or []
+    h, d1 = heute(dl), f.get("dist")
+    if d1 and h and not _in_spanne(h.get("key"), d1):
+        e = _gruppe_mit(dl, lambda e: _in_spanne(e.get("key"), d1))
+        teil("Distanz", f"{d1} m ({e['label'] if e else 'ohne Lauf'})", e, h)
+    gl, g1 = ph.get("going") or [], gruppe(f.get("going"))
+    h = heute(gl)
+    if g1 and h and h.get("label") != g1:
+        teil("Boden", f"{f.get('going')} ({g1})", _gruppe_mit(gl, lambda e: e.get("label") == g1), h)
+    rl, r1 = ph.get("richtung") or [], richtung_bahn(f.get("course"))
+    h = heute(rl)
+    if r1 and h and h.get("key") != r1:
+        teil("Richtung", f"{'Rechtskurs' if r1 == 'right' else 'Linkskurs'} ({f.get('course')})",
+             _gruppe_mit(rl, lambda e: e.get("key") == r1), h)
+    bl, b1 = ph.get("blinkers") or [], AUSRUESTUNG.get(f.get("blinkers") or "SANS_OEILLERES")
+    h = heute(bl)
+    if b1 and h and h.get("label") != b1:
+        teil("Ausrüstung", b1, _gruppe_mit(bl, lambda e: e.get("label") == b1), h)
+    return out
+
+
 def split_distanz(tabelle) -> str | None:
     """Nachkommen-Tabelle je 200-m-Gruppe ([Label, Läufe, Siege, Plätze, …]) → Läufe und Platzquote je Distanzklasse."""
     summe: dict[str, list[int]] = {}
@@ -220,7 +278,7 @@ def kopf(r: dict, kz: list[dict]) -> None:
              f"({bias.get('races')} Rennen)" if bias.get("iv_front") is not None else ""))
     if fav:
         print(f"FK-Favorit {fav['x']['no']} {fav['x']['horse']} FK {zahl(fav['fk'])}, Modell {pct(fav['p'], 1)} · "
-              f"Top-ARR (gew.-bereinigt) {', '.join(f'{zahl(a)} (#{n})' for a, n in top_arr)} · Top-Valeur {', '.join(f'{zahl(v)} (#{n})' for v, n in top_val)}"
+              f"ARR-Schnitt Top (gew.-bereinigt, nicht die Elle) {', '.join(f'{zahl(a)} (#{n})' for a, n in top_arr)} · Top-Valeur {', '.join(f'{zahl(v)} (#{n})' for v, n in top_val)}"
               + (f" · Top-Valeur bereinigt {', '.join(f'{zahl(v)} (#{n})' for v, n in top_adj)}" if top_adj and not ist_handicap(r) else "")
               + f" · Höchstgewicht {top_kg} kg")
     print("Handicap: Marke gegen letzte Sieg-/Platzmarke zählt." if ist_handicap(r)
@@ -244,6 +302,11 @@ def matrix(x: dict, r: dict, rolle: str, kurz: bool = True) -> str | None:
     s = f"365 Tage A/E+ {100 * j['ae']:.0f} ({1 + sum(v > j['ae'] for v in aes)}/{len(aes)})"
     if j.get("pos_idx") is not None:
         s += f", Pos+ {j['pos_idx']} ({1 + sum(v > j['pos_idx'] for v in poss)}/{len(poss)})"
+    if kurz and e.get("d90"):
+        s += f" · 90 Tage {bilanz(e['d90'])}"
+        vor = (e["d90"].get("prev") or {}).get("ae")
+        if vor is not None:
+            s += f" (90 Tage davor A/E {zahl(vor, 2)})"
     if kurz and e.get("d30"):
         s += f" · 30 Tage {bilanz(e['d30'])}" + (f", Trend {e['trend']}" if e.get("trend") else "")
     return s
@@ -509,8 +572,31 @@ def top_arr(r: dict, ohne=None) -> tuple[float, int] | None:
     return max(werte, default=None)
 
 
+def gegner_pool(r: dict, kz: list[dict] | None = None) -> list[dict]:
+    """Die Gegner, an denen die Leitfrage misst: alle Kandidaten und die Maßstäbe (Kennzahlen je Pferd)."""
+    kz = kennzahlen(r) if kz is None else kz
+    return [z for z in kz if ist_kandidat(z)] + [m for m, _ in massstaebe(kz)]
+
+
+def elle(r: dict, pool: list[dict], ohne=None) -> tuple[float, int] | None:
+    """Elle der Leitfrage: bester Referenz-ARR (gewichtsbereinigt) unter den Pferden des Pools ohne eine Startnummer,
+    als (Wert, Nr.). Referenzläufe älter als REFERENZ_TAGE zählen nicht – der ARR-Schnitt (``arr.adj``) nie."""
+    werte = []
+    for z in pool:
+        x = z["x"]
+        if x.get("no") == ohne:
+            continue
+        f, _ = referenzlauf(x, r)
+        if f is None or f.get("arr_adj") is None:
+            continue
+        alter = _tage(r, f.get("date"))
+        if alter is None or alter <= REFERENZ_TAGE:
+            werte.append((round(f["arr_adj"], 1), x["no"]))
+    return max(werte, default=None)
+
+
 # Schwellen der Auslöser – wörtlich aus SKILL.md und EINSICHTEN.md (Kennung in Klammern)
-ARR_RUECKSTAND = 3.0         # Referenzlauf etwa 3 Punkte ARR und mehr unter dem Besten im Feld (G-ARR-UNTER)
+ARR_RUECKSTAND = 3.0         # Referenzlauf etwa 3 Punkte ARR und mehr unter dem besten Referenzlauf der Gegner (G-ARR-UNTER)
 SIEGMARKE_KG = 1.0           # ab etwa 1 kg über der letzten Siegmarke im Handicap (G-UEBER-SIEGMARKE)
 GEWICHT_SCHWER = 62.0        # ab etwa 62 kg auf Très souple oder schwerer (G-GEWICHT-BODEN)
 STARTFOLGE_N = 4             # ab etwa 4 Starts in FENSTER_STARTS Tagen (G-STARTFOLGE)
@@ -570,10 +656,10 @@ def ausloeser(z: dict, r: dict) -> list[str]:
     else:
         if aelter:
             out.append(f"Referenzlauf {ref.get('date')} steht unter „Ältere Läufe“")
-        top = top_arr(r, ohne=x.get("no"))
+        top = elle(r, gegner_pool(r), ohne=x.get("no"))
         if ref.get("arr_adj") is not None and top and top[0] - round(ref["arr_adj"], 1) >= ARR_RUECKSTAND - 1e-9:
             out.append(f"G-ARR-UNTER Referenz-ARR {zahl(ref['arr_adj'])} liegt {zahl(top[0] - round(ref['arr_adj'], 1))} "
-                       f"unter dem Besten im Feld ({zahl(top[0])} #{top[1]})")
+                       f"unter dem besten Referenzlauf der Gegner ({zahl(top[0])} #{top[1]})")
     hm = x.get("hcp_mark") or {}
     if ist_handicap(r) and hm.get("kind") == "sieg" and (hm.get("diff") or 0) > 0:
         k = "F-AUFGEWICHT/G-UEBER-SIEGMARKE" if hm["diff"] >= SIEGMARKE_KG - 1e-9 else "F-AUFGEWICHT"
@@ -621,9 +707,11 @@ def ausloeser(z: dict, r: dict) -> list[str]:
 
 
 def leitfrage(r: dict, kand: list[dict], ms: list[tuple[dict, str]]) -> None:
-    """Kopfzeile der Leitfrage: Referenz-ARR (gewichtsbereinigt) je Kandidat und Maßstab gegen den Top-ARR des Feldes."""
-    top = top_arr(r)
-    if not top:
+    """Kopfzeile der Leitfrage: Referenz-ARR (gewichtsbereinigt) je Kandidat und Maßstab, Abstand je Pferd zur Elle
+    ohne das Pferd selbst (bester Referenzlauf der übrigen Kandidaten und Maßstäbe)."""
+    pool = kand + [m for m, _ in ms]
+    top = elle(r, pool)
+    if not pool:
         return
 
     def teil(z, rolle):
@@ -631,13 +719,17 @@ def leitfrage(r: dict, kand: list[dict], ms: list[tuple[dict, str]]) -> None:
         if f is None or f.get("arr_adj") is None:
             wert = "keiner" if f is None else f"{f.get('date')} ohne ARR"
         else:
-            abstand = f"{round(f['arr_adj'], 1) - top[0]:+.1f}".replace(".", ",")
+            andere = elle(r, pool, ohne=z["x"].get("no"))
+            abstand = (f", {round(f['arr_adj'], 1) - andere[0]:+.1f} zu #{andere[1]}".replace(".", ",")
+                       if andere else ", keine Elle")
             alter = _tage(r, f.get("date"))
-            zu_alt = f", {alter} Tage alt" if alter is not None and alter > REFERENZ_TAGE else ""
-            wert = f"{zahl(f['arr_adj'])} ({f.get('date')}, {abstand}{zu_alt})"
+            zu_alt = f", {alter} Tage alt – zählt nicht als Elle" if alter is not None and alter > REFERENZ_TAGE else ""
+            wert = f"{zahl(f['arr_adj'])} ({f.get('date')}{abstand}{zu_alt})"
         return f"{rolle} {z['x']['no']} {z['x']['horse']} {wert}"
     teile = [teil(z, "Kandidat") for z in kand] + [teil(m, f"Maßstab {j}:") for j, (m, _) in enumerate(ms, 1)]
-    print(f"Leitfrage – Referenz-ARR (ber.) gegen Top-ARR {zahl(top[0])} (#{top[1]}): " + " · ".join(teile))
+    kopf_ = f"Elle {zahl(top[0])} (#{top[1]})" if top else "keine Elle"
+    print(f"Leitfrage – Referenz-ARR (ber.) gegen den besten Referenzlauf der übrigen Kandidaten und Maßstäbe, {kopf_}: "
+          + " · ".join(teile))
 
 
 def blatt(z: dict, r: dict, top_kg: float, titel: str = "") -> None:
@@ -684,6 +776,8 @@ def blatt(z: dict, r: dict, top_kg: float, titel: str = "") -> None:
             print(f"- Bahn: zuletzt {k1} ({fl[0].get('course')}), heute {k0}")
     if dw:
         print(f"- {dw}")
+    for w in wechsel_letzter_lauf(x, r):
+        print(f"- Wechsel zum letzten Lauf – {w}")
     bl = ph.get("blinkers") or []
     if len(bl) > 1:
         print("- Ausrüstung: " + "; ".join(f"{e['label']}{' (heute)' if e.get('today') else ''} {bilanz(e, True)}" for e in bl))

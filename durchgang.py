@@ -212,9 +212,11 @@ def rennen_pruefen(r: dict) -> dict:
 
 PRUEF_REGELN = """Was `pruefen` verlangt (den Code nicht lesen, diese Liste genügt):
 - je Kandidat: no, horse, urteil (wette/klein/nein), fk, spanne [von, bis], p_modell, value, pro, gegen, fragen,
-  anker (ein Satz), leitfrage {referenzlauf: JJJJ-MM-TT oder "keiner", ref_arr, top_arr, massstab_arr: [je Maßstab]},
+  anker (ein Satz), leitfrage {referenzlauf: JJJJ-MM-TT oder "keiner", ref_arr, elle_arr, massstab_arr: [je Maßstab]},
   ausschlag (nennt eine Kennung oder „Ermessen“);
-- nur Kennungen aus SKILL.md/EINSICHTEN.md; top_arr wie im Rennkopf, referenzlauf ein Lauf des Pferdes im Blatt;
+- nur Kennungen aus SKILL.md/EINSICHTEN.md; elle_arr = Wert hinter „zu #…“ beim Kandidaten in der Zeile „Leitfrage“
+  (bester Referenzlauf der übrigen Kandidaten und Maßstäbe; null, wenn dort „keine Elle“ steht), referenzlauf ein
+  Lauf des Pferdes im Blatt;
 - wette/klein: Festkurs über dem oberen Rand der Spanne;
 - Kennung mit Veto unter gegen oder im ausschlag: urteil nein; mit Deckel: höchstens klein – außer der ausschlag
   nennt die Ausnahme mit dem Wort „Ausnahme“;
@@ -288,30 +290,45 @@ def _felder_der_seite(kennung: str) -> tuple[str, ...]:
     return ("pro", "ausschlag") if kennung.startswith("P-") else ("gegen", "ausschlag")
 
 
+def _blatt():
+    """Das Skript blatt.py des Skills (Elle der Leitfrage wie im Blatt), einmal geladen."""
+    if "blatt" not in sys.modules:
+        import importlib.util
+        pfad = Path(__file__).resolve().parent / ".claude" / "skills" / "rennkarten-durchgang-neu" / "scripts" / "blatt.py"
+        spec = importlib.util.spec_from_file_location("blatt", pfad)
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules["blatt"] = mod
+        spec.loader.exec_module(mod)
+    return sys.modules["blatt"]
+
+
 def _leitfrage_pruefen(wo: str, lf, kandidat: dict | None, rennen: dict | None) -> None:
-    """Feld leitfrage = {referenzlauf: Datum JJJJ-MM-TT oder "keiner", ref_arr, top_arr, massstab_arr}; mit Karte
-    zusätzlich Top-ARR des Feldes und ob der Referenzlauf ein Lauf des Pferdes ist."""
-    muster = ('leitfrage {"referenzlauf": "JJJJ-MM-TT" oder "keiner", "ref_arr": Zahl oder null, "top_arr": Zahl, '
-              '"massstab_arr": [Zahl oder null je Maßstab]} – Werte aus der Zeile „Leitfrage“ im Rennkopf des Blatts')
-    if not isinstance(lf, dict) or not {"referenzlauf", "ref_arr", "top_arr", "massstab_arr"} <= set(lf):
+    """Feld leitfrage = {referenzlauf: Datum JJJJ-MM-TT oder "keiner", ref_arr, elle_arr, massstab_arr}; mit Karte
+    zusätzlich die Elle (bester Referenzlauf der übrigen Kandidaten und Maßstäbe, wie im Blatt) und ob der
+    Referenzlauf ein Lauf des Pferdes ist."""
+    muster = ('leitfrage {"referenzlauf": "JJJJ-MM-TT" oder "keiner", "ref_arr": Zahl oder null, "elle_arr": Zahl oder '
+              'null, "massstab_arr": [Zahl oder null je Maßstab]} – Werte aus der Zeile „Leitfrage“ im Rennkopf des Blatts')
+    if not isinstance(lf, dict) or not {"referenzlauf", "ref_arr", "elle_arr", "massstab_arr"} <= set(lf):
         raise ValueError(f"{wo}: {muster}")
     ref = str(lf["referenzlauf"] or "keiner").strip()
     if ref != "keiner" and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", ref):
         raise ValueError(f"{wo}: leitfrage.referenzlauf {ref!r} ist weder ein Datum JJJJ-MM-TT noch „keiner“")
     if ref != "keiner" and _zahl(lf["ref_arr"]) is None:
         raise ValueError(f"{wo}: leitfrage.ref_arr fehlt (ARR ber. des Referenzlaufs {ref})")
-    top = _zahl(lf["top_arr"])
-    if top is None:
-        raise ValueError(f"{wo}: leitfrage.top_arr fehlt (Top-ARR im Rennkopf des Blatts)")
+    top = _zahl(lf["elle_arr"])
+    if top is None and lf["elle_arr"] is not None:
+        raise ValueError(f"{wo}: leitfrage.elle_arr ist keine Zahl (Elle aus der Zeile „Leitfrage“ oder null)")
     ms = lf["massstab_arr"]
     if not (ms is None or _zahl(ms) is not None or (isinstance(ms, list) and all(x is None or _zahl(x) is not None for x in ms))):
         raise ValueError(f"{wo}: leitfrage.massstab_arr muss eine Liste mit Zahl oder null je Maßstab sein")
     if rennen is None:
         return
-    werte = [a for x in rennen.get("runners") or [] if not x.get("nr")
-             if (a := (x.get("arr") or {}).get("adj")) is not None]
-    if werte and abs(round(max(werte), 1) - top) > 0.15:
-        raise ValueError(f"{wo}: leitfrage.top_arr {top:g} passt nicht zur Karte (Top-ARR {max(werte):.1f})")
+    if kandidat is not None:
+        b = _blatt()
+        soll = b.elle(rennen, b.gegner_pool(rennen), ohne=kandidat.get("no"))
+        if (soll is None) != (top is None) or (soll and abs(soll[0] - top) > 0.15):
+            raise ValueError(f"{wo}: leitfrage.elle_arr {lf['elle_arr']} passt nicht zur Karte "
+                             f"(Elle {'keine' if soll is None else f'{soll[0]:.1f} (#{soll[1]})'})")
     if ref != "keiner" and kandidat is not None:
         laeufe = {str(f.get("date"))[:10] for f in kandidat.get("form_lines") or []}
         if laeufe and ref not in laeufe:

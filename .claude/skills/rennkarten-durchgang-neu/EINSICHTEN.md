@@ -31,7 +31,7 @@ Datum, höchstens zwei je Einsicht) dienen nur dem Wiedererkennen der Lage; das 
    wenn viel anderes dafür spricht. *Lovely Warrior 16.11. (Ausrüstung), Verdansk 11.11. (Gewicht auf schwerem
    Boden).*
 3. **Die Leitfrage ernst nehmen.** „Läuft solide, landet im Geld“ beantwortet sie nicht. Die beste passende Leistung
-   muss an die Besten im Feld und an den Maßstab heranreichen. *The Cat's 16.11.*
+   muss an die Elle und an den Maßstab heranreichen. *The Cat's 16.11.*
 4. **Die kleine Wette nur mit stimmiger Grundlage.** Sie ist für Pferde mit fehlenden Belegen auf solider Grundlage (`U-KEIN-AUSWEG`).
    *Crew Dragon, The Cat's 16.11.*
 5. **Ob der Kurs reicht, entscheidet die eigene Kursspanne am Festkurs**, nicht der Modell-Value; der sagt mit der
@@ -59,7 +59,7 @@ Datum, höchstens zwei je Einsicht) dienen nur dem Wiedererkennen der Lage; das 
 
 ## 2. Referenzlauf und Leitfrage
 
-- **[gewichtig]** `G-ARR-UNTER` **Deckel** Liegt der Referenzlauf etwa 3 Punkte ARR oder mehr unter dem Besten im Feld, reicht es höchstens für eine kleine Wette, auch bei einem wenig exposed Pferd; ist das Pferd dazu selten vorne oder exposed, keine Siegwette – nur viele andere klare Pluspunkte tragen einen ARR-Rückstand. *The Cat's; Aura 17.11.*
+- **[gewichtig]** `G-ARR-UNTER` **Deckel** Liegt der Referenzlauf etwa 3 Punkte ARR oder mehr unter der Elle (bester Referenzlauf der übrigen Kandidaten und Maßstäbe; nicht der ARR-Schnitt eines Gegners ohne vordere Plätze, *Zacapo 14.12.*), reicht es höchstens für eine kleine Wette, auch bei einem wenig exposed Pferd; ist das Pferd dazu selten vorne oder exposed, keine Siegwette – nur viele andere klare Pluspunkte tragen einen ARR-Rückstand. *The Cat's; Aura 17.11.*
 - **[ausschlaggebend]** `G-REFERENZ-SCHWACH` **Veto** Referenzlauf schwach (z. B. hier im vergleichbaren Rennen weit hinten) und kein Grund für eine
   Steigerung. *Marakana 11.11., Naturaliste 16.11.*
 - **[gewichtig]** `P-ABSTIEG` / `G-REFERENZ-TIEFER` Formen aus stärkeren Rennen zählen mehr als ihre Platzierung:

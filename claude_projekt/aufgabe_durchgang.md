@@ -92,7 +92,7 @@ PY
   leere Liste, wenn das Blatt keinen nennt) und kandidaten: je
   Kandidat no, horse, urteil (wette, klein oder nein), fk (Festkurs laut Karte), spanne [von, bis],
   p_modell, value, pro (Liste kurzer Sätze), gegen (Liste), fragen (Liste), anker (ein Satz: fairer Modellkurs, Festkurs und
-  was die Spanne davon verschiebt), leitfrage ({referenzlauf: Datum JJJJ-MM-TT oder „keiner“, ref_arr, top_arr,
+  was die Spanne davon verschiebt), leitfrage ({referenzlauf: Datum JJJJ-MM-TT oder „keiner“, ref_arr, elle_arr,
   massstab_arr: Liste je Maßstab} aus der Zeile „Leitfrage“ des Blatts), ausschlag (ein Satz) – Kennungen wie im Skill
   unter „Kennungen“ beschrieben. Alle Kandidaten müssen enthalten sein. Ist es kein Vollblutrennen: race_id, status
   araber, kandidaten leer. Prüfe die Datei mit
