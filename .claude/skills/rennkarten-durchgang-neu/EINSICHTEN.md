@@ -193,6 +193,7 @@ unter der Kennung rechts mit. Gestrichene Regeln ohne Nachfolger: `ALT` → gest
 - `P-JOCKEY-STARK` → `P-JOCKEY-KENNT`
 - `U-ARR-ABSTAND` → `G-ARR-UNTER`
 - `U-VALUE-OHNE-PRO` → `U-FAUSTREGEL`
+- `F-PAUSE` → `G-PAUSE`
 - `G-SELTEN-SIEG` → gestrichen
 - `P-MARKE-HOCH` → gestrichen
 - `P-MARKE-BEWIESEN` → gestrichen

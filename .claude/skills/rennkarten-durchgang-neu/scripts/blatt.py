@@ -603,7 +603,7 @@ STARTFOLGE_N = 4             # ab etwa 4 Starts in FENSTER_STARTS Tagen (G-START
 GESPANN_STARTS = 20          # Gespann ohne Sieg nach etwa 20 gemeinsamen Starts (G-GESPANN-OHNE-SIEG)
 TRAINER_BAHN_STARTS = 30     # Bahnbilanz des Trainers A/E um 0,5 nach etwa 30 Starts (G-TRAINER-KALT)
 TRAINER_BAHN_AE = 0.55
-PAUSE_TAGE = 60              # Pause ab etwa 60 Tagen (F-PAUSE)
+PAUSE_TAGE = 60              # Pause ab etwa 60 Tagen (G-PAUSE)
 ABSTAMMUNG_GESAMT = -15      # Abstammung gesamt etwa −15 und schlechter … (G-ABSTAMMUNG)
 ABSTAMMUNG_LAEUFE = 3        # … beim ersten bis dritten Lauf auf Belag oder Boden
 REFERENZ_TAGE = 365          # Referenzlauf höchstens etwa ein Jahr alt (G-KEIN-REFERENZ)
@@ -679,7 +679,7 @@ def ausloeser(z: dict, r: dict) -> list[str]:
     if (b.get("runs") or 0) >= TRAINER_BAHN_STARTS and b.get("ae") is not None and b["ae"] <= TRAINER_BAHN_AE:
         out.append(f"G-TRAINER-KALT Bahnbilanz des Trainers {b['runs']} L, A/E {zahl(b['ae'], 2)}")
     if (x.get("days") or 0) >= PAUSE_TAGE:
-        out.append(f"F-PAUSE {x['days']} Tage")
+        out.append(f"G-PAUSE {x['days']} Tage")
     if trainerwechsel(ph.get("trainer")):
         out.append("F-TRAINERWECHSEL " + trainerwechsel(ph.get("trainer")))
     gruppen = {e.get("label"): e.get("runs") or 0 for e in ph.get("going") or []}
