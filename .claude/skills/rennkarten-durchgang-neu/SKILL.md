@@ -139,7 +139,7 @@ Reihenfolge wie der Nutzer sie geht. Jeder Punkt kann Pro-Argument, Gegenargumen
    - **kommt zurück, mit ihr kamen die besten Läufe** → `P-AUSRUESTUNG-ZURUECK`;
    - **erstmals** → `F-AUSRUESTUNG-NEU` („warum heute?“).
 
-### Fragezeichen (unbewiesen, offene Liste)
+### Fragezeichen 
 
 - `F-BODEN-NEU` erstmals dieser Boden ab Très souple
 - `F-BELAG-NEU` erstmals dieser Belag
