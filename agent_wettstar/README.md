@@ -31,4 +31,12 @@ Festkurs beim Wetten: bei NAP/BET der Festkurs beim Durchgang (gespielt wird zu 
 ältere Durchgang-Dateien haben noch eine eigene Mindestquote `mq`). Nur neu bewertete Rennen schicken, damit
 kein Tipp zweimal gespielt wird.
 
+**Diagnose Wettschein (seit 09.12.2026, vorübergehend):** Bei einem LIVE-Lauf liest das Skript nach der ersten
+bestätigten Wette einmal aus, welche Knöpfe der Wettschein mit „Vielen Dank für Ihre Wette“ hat und welche Cookies
+und Speichereinträge sich durch die Wette ändern (nur Namen und ein kurzer Hash, nie Werte). Dazu zwei Proben, ob
+die Anmeldung ohne neues Login reicht: A) neue Seite im selben Browser-Kontext, B) neuer Kontext nur mit den
+Cookies. Es klickt dabei nichts an und wettet nichts; Ausgabe als Zeile `DIAGNOSE WETTSCHEIN: {…}`, das HTML des
+Wettscheins unter `/tmp/ws/*_wettschein.html`. Ziel: künftig ein Login je Lauf statt eines je Wette. Abschalten mit
+`WS_DIAGNOSE=0`; ausgebaut, sobald das Ergebnis da ist.
+
 Test der Namens-/Bahnzuordnung und der Guthaben-Logik (ohne Browser): `python3 -m pytest -q tests/test_bet_multi.py`.

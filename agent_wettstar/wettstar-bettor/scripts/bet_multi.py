@@ -6,7 +6,7 @@ Groß-/Kleinschreibung, Akzente, Satzzeichen, Leerzeichen und Herkunft „(FR)�
 Guthaben: Gewettet wird in der Reihenfolge von bets.json, solange das Guthaben Einsatz + 5 % Steuer deckt. Ab dem
 ersten Tipp, der nicht mehr gedeckt ist, wird nichts mehr gewettet (auch keine späteren kleineren Einsätze).
 Exit-Code 2 = Guthaben reichte nicht für alle Tipps (die gedeckten davor sind platziert). Nie eine Einzahlung."""
-import json, os, re, sys, unicodedata
+import hashlib, json, os, re, sys, unicodedata
 from difflib import SequenceMatcher
 
 BASE = "https://www.wettstar-pferdewetten.de"
@@ -20,6 +20,7 @@ GUTHABEN_LESEN = 3  # Versuche, das Guthaben im Seitenkopf zu lesen (Kopf lädt 
 VERSUCHE = 2       # je Pferd; ein neuer Versuch nur bei Fehlern VOR dem Bestätigen (dann gibt es noch keine Wette)
 STEUER = 0.05     # Wettsteuer kommt zum Einsatz hinzu
 NAME_MIN = 0.80   # Mindestähnlichkeit des Namens bei gleicher Startnummer (Schreibweisen PMU-Karte vs. Wettstar)
+DIAGNOSE = os.environ.get("WS_DIAGNOSE", "1") != "0"  # einmal je Lauf: Wettschein nach der ersten echten Wette
 
 
 def norm(t): return re.sub(r"\s+", " ", (t or "").replace("\xa0", " ")).strip()
@@ -95,6 +96,105 @@ class Kasse:
 
 
 class Skip(Exception): pass
+
+
+# ---- Diagnose Wettschein (nur lesen, ändert keinen Ablauf) ------------------------------------------------------
+# Nach einer echten Wette bleibt „Vielen Dank für Ihre Wette“ im Wettschein stehen; deshalb loggt sich das Skript
+# vor jeder weiteren Wette in einem frischen Browser neu ein. Die Diagnose sammelt einmal je Lauf, was nötig ist, um
+# das mit EINEM Login zu lösen: Knöpfe am Wettschein und welche Speichereinträge sich durch die Wette ändern.
+# Werte von Cookies und Speichereinträgen werden NIE ausgegeben (Sitzungs-Token), nur Namen, Längen und ein kurzer
+# Hash, an dem man Änderungen erkennt.
+
+def kurz_hash(v) -> str:
+    return hashlib.sha256(str(v).encode()).hexdigest()[:8]
+
+
+def speicher_aus(state, session=None):
+    """storage_state() von Playwright (+ sessionStorage als [[name, wert], …]) → Namen mit Länge/Hash, ohne Werte."""
+    ck = {f"{c.get('name')}@{c.get('domain')}": {"httpOnly": bool(c.get("httpOnly")), "ablauf": c.get("expires"),
+                                                  "h": kurz_hash(c.get("value"))} for c in state.get("cookies", [])}
+    ls = {f"{e.get('name')}@{o.get('origin')}": {"laenge": len(e.get("value") or ""), "h": kurz_hash(e.get("value"))}
+          for o in state.get("origins", []) for e in o.get("localStorage", [])}
+    ss = {str(k): {"laenge": len(v or ""), "h": kurz_hash(v)} for k, v in (session or [])}
+    return {"cookies": ck, "local": ls, "session": ss}
+
+
+def speicher_vergleich(vorher: dict, nachher: dict) -> dict:
+    """Je Bereich: neue, verschwundene und geänderte Einträge (nur Namen)."""
+    out = {}
+    for ber in ("cookies", "local", "session"):
+        a, b = vorher.get(ber, {}), nachher.get(ber, {})
+        out[ber] = {"neu": sorted(set(b) - set(a)), "weg": sorted(set(a) - set(b)),
+                    "geaendert": sorted(k for k in set(a) & set(b) if a[k].get("h") != b[k].get("h"))}
+    return out
+
+
+_KNOEPFE_JS = """() => {
+  const els = [...document.querySelectorAll('body *')].filter(e => e.children.length === 0 &&
+      /Vielen Dank für Ihre Wette/.test(e.textContent || ''));
+  if (!els.length) return {gefunden: false};
+  let c = els[0], stufen = 0;
+  while (c.parentElement && stufen < 8 &&
+         c.querySelectorAll('button, a, [role=button], [aria-label]').length < 2) { c = c.parentElement; stufen++; }
+  const k = [...c.querySelectorAll('button, a, [role=button], [aria-label]')].slice(0, 25).map(e => ({
+      tag: e.tagName.toLowerCase(), text: (e.innerText || '').trim().slice(0, 60),
+      aria: e.getAttribute('aria-label'), title: e.getAttribute('title'),
+      klasse: (e.className && e.className.baseVal === undefined ? e.className : '').toString().slice(0, 80)}));
+  return {gefunden: true, behaelter: (c.className || '').toString().slice(0, 120), stufen, knoepfe: k,
+          html: c.outerHTML.slice(0, 20000)};
+}"""
+
+
+def _session_lesen(pg):
+    try: return pg.evaluate("() => Object.keys(sessionStorage).map(k => [k, sessionStorage.getItem(k)])")
+    except Exception: return []
+
+
+def speicher_lesen(pg) -> dict:
+    return speicher_aus(pg.context.storage_state(), _session_lesen(pg))
+
+
+def _probe(seite, url, kopf_guthaben) -> dict:
+    seite.goto(url, wait_until="networkidle"); seite.wait_for_timeout(1500)
+    try: kopf = norm(seite.locator("header").first.inner_text(timeout=3000))
+    except Exception: kopf = ""
+    return {"eingeloggt": bool(kopf_guthaben.search(kopf)),
+            "danke_sichtbar": seite.get_by_text("Vielen Dank für Ihre Wette").count() > 0,
+            "wettabgabe_knopf": seite.get_by_role("button", name="Wettabgabe", exact=True).count() > 0}
+
+
+def wettschein_diagnose(b, pg, vorher, url, tag):
+    """Nach der ersten bestätigten Wette: Knöpfe am Wettschein, Speicher-Änderungen und zwei Proben, ob ein Login
+    reicht (A: neue Seite im selben Kontext; B: neuer Kontext nur mit den Cookies). Klickt nichts an, wettet nichts.
+    Ausgabe als eine Zeile „DIAGNOSE WETTSCHEIN: {json}“; HTML des Wettscheins nach OUT."""
+    erg = {}
+    try:
+        k = pg.evaluate(_KNOEPFE_JS)
+        html = k.pop("html", None)
+        if html:
+            with open(f"{OUT}/{tag}_wettschein.html", "w") as f: f.write(html)
+        erg["wettschein"] = k
+    except Exception as e: erg["wettschein"] = f"Fehler {type(e).__name__}"
+    try:
+        nachher = speicher_lesen(pg)
+        erg["speicher_nachher"] = {ber: sorted(v) for ber, v in nachher.items()}
+        if vorher is not None: erg["aenderung"] = speicher_vergleich(vorher, nachher)
+    except Exception as e: erg["speicher"] = f"Fehler {type(e).__name__}"
+    kopf = re.compile(r"\d{1,3}(?:\.\d{3})*,\d{2} ?€")
+    try:
+        s = pg.context.new_page(); s.set_default_timeout(KLICK_TIMEOUT_MS)
+        try: erg["probe_a_selber_kontext"] = _probe(s, url, kopf)
+        finally: s.close()
+    except Exception as e: erg["probe_a_selber_kontext"] = f"Fehler {type(e).__name__}"
+    try:
+        nur = {"cookies": pg.context.storage_state().get("cookies", []), "origins": []}
+        ctx = b.new_context(storage_state=nur, viewport={"width": 1400, "height": 1000})
+        try:
+            s = ctx.new_page(); s.set_default_timeout(KLICK_TIMEOUT_MS)
+            erg["probe_b_nur_cookies"] = _probe(s, url, kopf)
+        finally: ctx.close()
+    except Exception as e: erg["probe_b_nur_cookies"] = f"Fehler {type(e).__name__}"
+    print("DIAGNOSE WETTSCHEIN: " + json.dumps(erg, ensure_ascii=False, default=str))
 
 
 def main():
@@ -175,6 +275,11 @@ def main():
 
         bal = balance()
         kasse = Kasse(bal)
+        diag_vorher = None
+        if DIAGNOSE and LIVE:
+            try: diag_vorher = speicher_lesen(pg)
+            except Exception: pass
+        diag_fertig = not (DIAGNOSE and LIVE)
         sb = next((x.get("startbank") for x in bets if x.get("startbank")), None)
         bank = float(sb) if sb else bal                  # Startbank des Tages, sonst Guthaben jetzt
         need = bedarf(bets, bank)
@@ -291,6 +396,10 @@ def main():
                     frisch = True
                     try: pg.screenshot(path=f"{OUT}/{tag}_bestaetigung.png")
                     except Exception: pass
+                    if not diag_fertig:                  # nur lesen; danach wie bisher frischer Kontext + Login
+                        diag_fertig = True
+                        try: wettschein_diagnose(b, pg, diag_vorher, bt["url"], tag)
+                        except Exception as e: print(f"DIAGNOSE WETTSCHEIN: Fehler {type(e).__name__}")
                     break
                 except Skip as e:
                     print(f"{bt['name']}: ABBRUCH: {e}")

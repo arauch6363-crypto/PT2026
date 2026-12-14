@@ -42,6 +42,10 @@ Einsätze zum Mindestkurs; die echten Einsätze können bei höherem FK darüber
 - Zu wenig Guthaben (Exit-Code 2): melden und stoppen. Keine Einzahlung, nicht auf Guthaben warten, Skript nicht
   erneut aufrufen, übrige Tipps nicht nachholen.
 - Keine Screenshots lesen, solange die Textausgabe zur Fehlersuche reicht.
+- Zeile „DIAGNOSE WETTSCHEIN: {…}“ (einmal je LIVE-Lauf, nach der ersten bestätigten Wette): nur Information, kein
+  Fehler und kein Grund für einen neuen Aufruf. Im Bericht vollständig und unverändert wiedergeben (Codeblock).
+  Sie enthält keine Zugangsdaten und keine Cookie-Werte. Die Datei `/tmp/ws/*_wettschein.html` nach
+  /mnt/session/outputs kopieren.
 - Zugangsdaten nie in Dateien, Befehle oder Berichte schreiben.
 
 ## Seitenwissen

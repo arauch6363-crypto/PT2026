@@ -97,3 +97,44 @@ def test_kasse_unlesbare_anzeige_zaehlt_nicht_als_leer():
     # 02.12.: Seitenkopf vor dem letzten Tipp nicht lesbar → früher als 0 € gewertet, NAP nicht gewettet.
     # Nicht lesbar (None) heißt: eigene Rechnung zählt.
     assert _lauf(261.21, [5, 5, 5, 5, 5, 10], gelesen=lambda i, k: None if i == 5 else k.rest)[0] == list(range(6))
+
+
+def test_diagnose_speicher_ohne_werte():
+    st = {"cookies": [{"name": "SESSION", "domain": ".wettstar-pferdewetten.de", "value": "GEHEIM123",
+                       "httpOnly": True, "expires": -1}],
+          "origins": [{"origin": "https://www.wettstar-pferdewetten.de",
+                       "localStorage": [{"name": "betslip", "value": "[]"}, {"name": "lang", "value": "de"}]}]}
+    vorher = bm.speicher_aus(st, [["tab", "fk"]])
+    assert "GEHEIM123" not in str(vorher)                     # nie Werte, nur Namen/Länge/Hash
+    st["origins"][0]["localStorage"][0]["value"] = '[{"ticket": 1}]'
+    st["cookies"].append({"name": "neu", "domain": "x", "value": "1"})
+    nachher = bm.speicher_aus(st, [])
+    v = bm.speicher_vergleich(vorher, nachher)
+    assert v["local"]["geaendert"] == ["betslip@https://www.wettstar-pferdewetten.de"]
+    assert v["cookies"]["neu"] == ["neu@x"] and v["session"]["weg"] == ["tab"]
+
+
+def test_diagnose_im_browser(tmp_path, capsys):
+    import json
+    pytest = __import__("pytest")
+    pw = pytest.importorskip("playwright.sync_api")
+    seite = tmp_path / "rennen.html"
+    seite.write_text("<header>Konto 195,21 €</header><div class='betslip'><p><span>Vielen Dank für Ihre Wette"
+                     "</span></p><button aria-label='Schließen'>×</button><button>Neuer Wettschein</button></div>"
+                     "<script>localStorage.setItem('betslip', '[1]')</script>")
+    bm.OUT = str(tmp_path)
+    with pw.sync_playwright() as p:
+        import os
+        try: b = p.chromium.launch(executable_path=os.environ.get("PW_CHROMIUM") or None)
+        except Exception as e: pytest.skip(f"Chromium nicht startbar: {type(e).__name__}")
+        pg = b.new_context().new_page()
+        pg.goto(seite.as_uri())
+        bm.wettschein_diagnose(b, pg, {"cookies": {}, "local": {}, "session": {}}, seite.as_uri(), "T")
+        b.close()
+    zeile = [z for z in capsys.readouterr().out.splitlines() if z.startswith("DIAGNOSE WETTSCHEIN: ")][0]
+    d = json.loads(zeile.split(": ", 1)[1])
+    assert d["wettschein"]["gefunden"]
+    assert {"Neuer Wettschein", "×"} <= {k["text"] for k in d["wettschein"]["knoepfe"]}
+    assert d["probe_a_selber_kontext"]["eingeloggt"] and d["probe_a_selber_kontext"]["danke_sichtbar"]
+    assert "probe_b_nur_cookies" in d
+    assert (tmp_path / "T_wettschein.html").exists()
