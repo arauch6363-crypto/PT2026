@@ -19,8 +19,9 @@ Gilt nur im Auftrag laut Agent-Systemprompt (dessen Sicherheitsregeln haben Vorr
    - Optional `"race_url"`, wenn der Rennlink bekannt ist.
 3. Ausführen (Pfad `scripts/bet_multi.py` relativ zu diesem Skill-Ordner). Ein Tool-Aufruf endet nach 5 Minuten,
    ein Lauf mit vielen Tipps dauert länger. Deshalb im Hintergrund starten:
-   `cd /tmp/ws && rm -f lauf.log lauf.exit && nohup sh -c 'python3 -u <skill-pfad>/scripts/bet_multi.py /tmp/ws/bets.json LIVE > /tmp/ws/lauf.log 2>&1; echo $? > /tmp/ws/lauf.exit' >/dev/null 2>&1 &`
-   und abfragen, bis `EXIT: <Zahl>` kommt (bei `EXIT: LAEUFT_NOCH` sofort wieder abfragen, nie ein zweites Mal starten):
+   `cd /tmp/ws && python3 <skill-pfad>/scripts/bet_multi.py LAUF_FREI && rm -f lauf.log lauf.exit && nohup sh -c 'python3 -u <skill-pfad>/scripts/bet_multi.py /tmp/ws/bets.json LIVE > /tmp/ws/lauf.log 2>&1; echo $? > /tmp/ws/lauf.exit' >/dev/null 2>&1 &`
+   und abfragen, bis `EXIT: <Zahl>` kommt (bei `EXIT: LAEUFT_NOCH` sofort wieder abfragen, nie ein zweites Mal starten; ein zweiter Start endet
+   ohnehin mit „ABBRUCH: es läuft schon ein Lauf“, Exit-Code 4, nichts gewettet):
    `for i in $(seq 1 24); do [ -f /tmp/ws/lauf.exit ] && break; sleep 10; done; cat /tmp/ws/lauf.log; echo "EXIT: $(cat /tmp/ws/lauf.exit 2>/dev/null || echo LAEUFT_NOCH)"`
    WS_USER und WS_PASS müssen als Umgebungsvariablen gesetzt sein (siehe Systemprompt).
    Ohne `LIVE` läuft nur ein Dry-Run bis zum Dialog (nicht bestätigen).

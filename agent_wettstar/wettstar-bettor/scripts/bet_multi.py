@@ -5,8 +5,12 @@ Groß-/Kleinschreibung, Akzente, Satzzeichen, Leerzeichen und Herkunft „(FR)�
 
 Guthaben: Gewettet wird in der Reihenfolge von bets.json, solange das Guthaben Einsatz + 5 % Steuer deckt. Ab dem
 ersten Tipp, der nicht mehr gedeckt ist, wird nichts mehr gewettet (auch keine späteren kleineren Einsätze).
-Exit-Code 2 = Guthaben reichte nicht für alle Tipps (die gedeckten davor sind platziert). Nie eine Einzahlung."""
-import json, os, re, sys, unicodedata
+Exit-Code 2 = Guthaben reichte nicht für alle Tipps (die gedeckten davor sind platziert). Nie eine Einzahlung.
+
+Sperre: Es läuft höchstens ein Lauf gleichzeitig (Sperrdatei /tmp/ws/bet_multi.lock, die das Betriebssystem beim
+Ende des Prozesses freigibt, auch nach einem Abbruch). Ein zweiter Start endet sofort mit Exit-Code 4, ohne Login.
+`python3 bet_multi.py LAUF_FREI` prüft nur, ob gerade kein Lauf aktiv ist (Exit 0) oder doch (Exit 4)."""
+import fcntl, json, os, re, sys, unicodedata
 from difflib import SequenceMatcher
 
 BASE = "https://www.wettstar-pferdewetten.de"
@@ -20,6 +24,24 @@ GUTHABEN_LESEN = 3  # Versuche, das Guthaben im Seitenkopf zu lesen (Kopf lädt 
 VERSUCHE = 2       # je Pferd; ein neuer Versuch nur bei Fehlern VOR dem Bestätigen (dann gibt es noch keine Wette)
 STEUER = 0.05     # Wettsteuer kommt zum Einsatz hinzu
 NAME_MIN = 0.80   # Mindestähnlichkeit des Namens bei gleicher Startnummer (Schreibweisen PMU-Karte vs. Wettstar)
+
+
+SPERRE_EXIT = 4
+
+
+def sperre(ordner=None):
+    """Sperrt für die Dauer des Prozesses; läuft schon ein Lauf: Meldung und Exit-Code 4 (nichts gewettet)."""
+    ordner = ordner or OUT
+    os.makedirs(ordner, exist_ok=True)
+    f = open(os.path.join(ordner, "bet_multi.lock"), "w")
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        f.close()
+        print("ABBRUCH: es läuft schon ein Lauf von bet_multi.py. NICHT erneut starten, den laufenden Lauf abfragen "
+              "(/tmp/ws/lauf.log).")
+        sys.exit(SPERRE_EXIT)
+    return f
 
 
 def norm(t): return re.sub(r"\s+", " ", (t or "").replace("\xa0", " ")).strip()
@@ -98,6 +120,9 @@ class Skip(Exception): pass
 
 
 def main():
+    if sys.argv[1:2] == ["LAUF_FREI"]:
+        sperre(); print("Kein Lauf aktiv."); return
+    _sperre = sperre()  # bleibt bis zum Prozessende gehalten
     from playwright.sync_api import sync_playwright
     bets = json.load(open(sys.argv[1]))
     LIVE = len(sys.argv) > 2 and sys.argv[2] == "LIVE"
