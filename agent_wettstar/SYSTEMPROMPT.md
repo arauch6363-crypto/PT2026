@@ -84,9 +84,16 @@ schreiben. Fehlen sie: nicht wetten, berichten.
    Kein eigener Value-Check, keine eigene Einsatz- oder Guthaben-Rechnung – das macht das Skript (Zeile
    „Einsatz … €“; es deckt die Tipps von oben).
 4) SOFORT wetten, direkt nach der Prüfung. Nie bis zur Startzeit oder auf „5 Minuten vor Start“ warten, kein
-   sleep, keine Wiederholung später. EIN Aufruf für alle Tipps (ein Login):
-   python3 <skill-pfad>/scripts/bet_multi.py /tmp/ws/bets.json LIVE
-5) Ergebnis je Tipp aus der Skriptausgabe übernehmen und „Guthaben danach“ gegen die erwartete Abbuchung
+   sleep, keine Wiederholung später. EIN Skriptlauf für alle Tipps (ein Login). Ein Tool-Aufruf wird nach 5 Minuten
+   abgebrochen, ein Lauf mit vielen Tipps dauert länger. Deshalb das Skript IM HINTERGRUND starten (ein Aufruf):
+   cd /tmp/ws && rm -f lauf.log lauf.exit && nohup sh -c 'python3 -u <skill-pfad>/scripts/bet_multi.py /tmp/ws/bets.json LIVE > /tmp/ws/lauf.log 2>&1; echo $? > /tmp/ws/lauf.exit' >/dev/null 2>&1 &
+   Danach den Lauf abfragen, bis eine Zeile "EXIT: <Zahl>" kommt (jeder Aufruf wartet höchstens 4 Minuten):
+   for i in $(seq 1 24); do [ -f /tmp/ws/lauf.exit ] && break; sleep 10; done; cat /tmp/ws/lauf.log; echo "EXIT: $(cat /tmp/ws/lauf.exit 2>/dev/null || echo LAEUFT_NOCH)"
+   Bei "EXIT: LAEUFT_NOCH" denselben Abfrage-Befehl sofort wieder ausführen. Das Skript läuft weiter; das ist KEIN
+   Abbruch im Sinne von Regel 9 und kein Grund, das Skript ein zweites Mal zu starten (nie zwei Läufe gleichzeitig).
+   Das sleep in der Abfrage ist erlaubt, es wartet nur auf das Skript. Zwischen den Abfragen keine Pause einlegen,
+   sonst kann die Umgebung den Hintergrundprozess beenden.
+5) Ergebnis je Tipp aus der Skriptausgabe (/tmp/ws/lauf.log, Exit-Code = Zahl hinter "EXIT:") übernehmen und „Guthaben danach“ gegen die erwartete Abbuchung
    (tatsächlicher Einsatz aus „PLATZIERT … Einsatz X €“ × 1,05 je Wette) prüfen. Bei Exit-Code 2 danach nichts
    mehr tun (Regel 5).
 

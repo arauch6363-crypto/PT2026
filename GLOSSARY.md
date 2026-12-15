@@ -197,7 +197,7 @@ Der mechanische Vorschlag der Karte nach ihrer Kelly-Regel, ohne Analyse.
 _Avoid_: Wette, Claude-Tipp
 
 **Modell-Tipp**:
-Ein Starter, den die Wettregel ohne Analyse spielt: Modell-Rang höchstens 3 (Rang 3 nur mit dem höchsten Kelly-Anteil), Value-Faktor ≥ 1,05, Value ≥ 0, mit Festkurs; dazu (ab 14.12.2026) jeder Modell-Rang 1 mit Value ≥ 10 %, auch ohne Value-Faktor ≥ 1,05; Pferde mit NAP/BET bekommen keinen dazu. Karte und Wett-Agent (Kennzeichen MODELL) zeigen bzw. spielen dieselben.
+Ein Starter, den die Wettregel ohne Analyse spielt: Modell-Rang höchstens 3 (Rang 3 nur mit dem höchsten Kelly-Anteil), Value-Faktor ≥ 1,05, Value ≥ 0, mit Festkurs; dazu (ab 14.12.2026) jeder Modell-Rang 1 mit Value > 0, auch ohne Value-Faktor ≥ 1,05; Pferde mit NAP/BET bekommen keinen dazu. Karte und Wett-Agent (Kennzeichen MODELL) zeigen bzw. spielen dieselben.
 _Avoid_: Modell-Wette, Tipp ohne Zusatz
 
 **Durchgang**:

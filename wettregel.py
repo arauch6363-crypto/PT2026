@@ -7,7 +7,7 @@ Dashboard-Vorgabe, ``einsatz``, ``schwellen``). Dieses Modul liest sie und entsc
   Gleichstand zählt), Value-Faktor power.wert ≥ vf_min, Value Festkurs × power.sieg − 1 ≥ 0 und Sieg-Festkurs;
   davon jedes mit Modell-Rang ≤ rang_immer, ein passendes mit höherem Rang nur mit dem höchsten Kelly-Anteil aller
   passenden (Gleichstand: kleinere Nummer). Zusätzlich (ab 14.12.2026, ``rang1_wert`` im Eintrag) jedes Pferd mit
-  Modell-Rang 1 und Value ≥ rang1_wert (0,10 = 10 %), auch ohne Value-Faktor ≥ vf_min; es zählt nicht beim
+  Modell-Rang 1 und Value > rang1_wert (0,0: Value über 0 %), auch ohne Value-Faktor ≥ vf_min; es zählt nicht beim
   Kelly-Vergleich für Rang 3 mit. Ist es schon nach der Regel oben ein Tipp, kommt keiner dazu. NAP/BET schließt
   der Aufrufer selbst aus.
 - den **Einsatz** (``einsatz``): BET/MODELL max(Kelly-Teil × Kelly × Bank, Bank-Teil × Bank, Mindesteinsatz),
@@ -40,7 +40,7 @@ class Regel:
     bank_teil: float = 0.01    # Bank-Teil des Einsatzes (NAP × nap_faktor)
     mindest: float = 5.0       # Mindesteinsatz (NAP × nap_faktor)
     nap_faktor: float = 2.0
-    rang1_wert: float | None = None   # Modell-Rang 1 mit Value ≥ … immer (ohne Value-Faktor-Bedingung); None = aus
+    rang1_wert: float | None = None   # Modell-Rang 1 mit Value > … immer (ohne Value-Faktor-Bedingung); None = aus
 
 
 def _eintraege(datei: Path = DATEI) -> list[dict]:
@@ -131,7 +131,7 @@ def modell_tipps(rennen: dict, r: Regel | None = None) -> list[dict]:
              "vf": vf, "wert": fk * p - 1, "kelly": (fk * p - 1) / (fk - 1)}
         if vf is not None and mrang <= r.rang_max and vf >= r.vf_min - 1e-9:
             passend.append(t)
-        elif r.rang1_wert is not None and mrang == 1 and t["wert"] >= r.rang1_wert - 1e-9:
+        elif r.rang1_wert is not None and mrang == 1 and t["wert"] > r.rang1_wert + 1e-9:
             rang1.append(t)
     out = []
     if passend:

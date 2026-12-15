@@ -6,7 +6,7 @@ Aufruf am Ende der Aufgabe „Racecard-Durchgang“ (Schritt 8 in claude_projekt
 - Tipps = Kandidaten mit Urteil „wette“ (NAP, 10 €) oder „klein“ (BET, 5 €) aus DURCHGANG.json – nur die Datei
   dieses Durchgangs übergeben, damit kein Tipp zweimal gespielt wird. Bahn, Zeit und RxCy kommen aus der Karte.
 - Dazu MODELL-Tipps nach der Wettregel (wettregel.modell_tipps, Einsatz wie BET) in jedem Rennen dieses Durchgangs.
-  Dazu jedes Pferd mit Modell-Rang 1 und Value ≥ 10 % (wettregel.json rang1_wert, ab 14.12.2026), auch ohne
+  Dazu jedes Pferd mit Modell-Rang 1 und Value > 0 (wettregel.json rang1_wert, ab 14.12.2026), auch ohne
   Value-Faktor ≥ 1,05. Jedes Pferd höchstens einmal: Pferde, die schon NAP/BET sind, bekommen keinen MODELL-Tipp dazu. Gespielt wird zum Festkurs der Karte oder gar
   nicht.
 - Keine Rennen für Araber/Anglo-Araber/AQPS (vollblut.karte_nicht_vollblut, derselbe Filter wie im Value-Dashboard).

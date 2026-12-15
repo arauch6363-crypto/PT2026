@@ -135,24 +135,24 @@ def test_modell_tipps_rang_drei_nur_mit_hoechstem_kelly():
     ohne_r1 = wr.Regel()                                                        # Vergleich nicht mit → Nr. 7 vorne
     assert [m["no"] for m in wr.modell_tipps(r, ohne_r1)] == [4, 7]
     # mit Rang-1-Regel: Nr. 1 (Value 20 %) kommt trotz Faktor 1,0 dazu, zählt beim Kelly-Vergleich aber nicht mit
-    assert [m["no"] for m in wr.modell_tipps(r, wr.Regel(rang1_wert=0.10))] == [1, 4, 7]
+    assert [m["no"] for m in wr.modell_tipps(r, wr.Regel(rang1_wert=0.0))] == [1, 4, 7]
 
 
-def test_rang1_mit_value_ab_zehn_prozent():
+def test_rang1_mit_value_ueber_null():
     def l(no, sieg, fk, wert):
         return {"no": no, "horse": f"H{no}", "power": {"p": 100, "sieg": sieg, "wert": wert}, "fk": {"sieg": fk}}
-    r1 = wr.Regel(rang1_wert=0.10)
-    r = {"runners": [l(1, 0.40, 2.75, 0.90), l(2, 0.20, 6.0, 0.9)]}           # Nr. 1: Value 10 %, Faktor 0,9
+    r1 = wr.Regel(rang1_wert=0.0)
+    r = {"runners": [l(1, 0.40, 2.6, 0.90), l(2, 0.20, 6.0, 0.9)]}            # Nr. 1: Value 4 %, Faktor 0,9
     assert [(m["no"], m["mrang"]) for m in wr.modell_tipps(r, r1)] == [(1, 1)]
     assert wr.modell_tipps(r, wr.Regel()) == []                                 # ohne Rang-1-Regel kein Tipp
-    r["runners"][0]["fk"]["sieg"] = 2.7                                         # Value 8 % < 10 %
+    r["runners"][0]["fk"]["sieg"] = 2.5                                         # Value genau 0: kein Tipp
     assert wr.modell_tipps(r, r1) == []
     r["runners"][0]["fk"]["sieg"] = 3.0
     r["runners"][0]["power"]["wert"] = 1.2                                      # schon Tipp nach dem Filter: nur einmal
     assert [m["no"] for m in wr.modell_tipps(r, r1)] == [1]
     r["runners"][1]["fk"]["sieg"] = 20.0; r["runners"][1]["power"]["wert"] = 0.9   # Rang 2 mit Value: nicht dazu
     assert [m["no"] for m in wr.modell_tipps(r, r1)] == [1]
-    assert wr.regel("2026-12-14").rang1_wert == 0.10 and wr.regel("2026-12-13").rang1_wert is None
+    assert wr.regel("2026-12-14").rang1_wert == 0.0 and wr.regel("2026-12-13").rang1_wert is None
     assert wr.frist_ab() != "2026-12-14"                                        # setzt die Toto-Frist nicht neu
 
 
