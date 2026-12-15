@@ -2,7 +2,7 @@
 
 Spielt die Claude-Tipps eines Durchgangs (Aufgabe „Racecard-Durchgang“) und MODELL-Tipps (passend: Modell-Rang ≤ 3,
 Value-Faktor ≥ 1,05 und Value ≥ 0; davon jedes mit Rang ≤ 2, Rang 3 nur mit dem höchsten Kelly-Anteil aller passenden;
-dazu ab 14.12.2026 jedes Pferd mit Modell-Rang 1 und Value ≥ 10 %, auch mit Value-Faktor < 1,05;
+dazu ab 14.12.2026 jedes Pferd mit Modell-Rang 1 und Value > 0 (Festkurs × Siegchance − 1), auch mit Value-Faktor < 1,05;
 nicht, wenn schon NAP/BET oder schon MODELL – jedes Pferd höchstens eine Wette) als Festkurs-Siegwetten bei
 wettstar-pferdewetten.de: **NAP 10 €, BET 5 €, MODELL 5 €** (Mindesteinsatz; Einsatz = max(1/8 Kelly, 1 % der Startbank, 5 €), NAP max(1/8 Kelly, 2 % der Startbank, 10 €), auf volle Euro), sofort nach der Auslösung, nur bei Festkurs ≥ Untergrenze (mq).
 
