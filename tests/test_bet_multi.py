@@ -97,3 +97,23 @@ def test_kasse_unlesbare_anzeige_zaehlt_nicht_als_leer():
     # 02.12.: Seitenkopf vor dem letzten Tipp nicht lesbar → früher als 0 € gewertet, NAP nicht gewettet.
     # Nicht lesbar (None) heißt: eigene Rechnung zählt.
     assert _lauf(261.21, [5, 5, 5, 5, 5, 10], gelesen=lambda i, k: None if i == 5 else k.rest)[0] == list(range(6))
+
+
+def test_sperre_verhindert_zweiten_lauf(tmp_path):
+    """Zweiter Lauf bei gehaltener Sperre: Exit 4 ohne Login; nach dem Ende des ersten ist die Sperre frei."""
+    import subprocess, sys, time
+    halter = subprocess.Popen([sys.executable, "-c",
+        f"import importlib.util,time;s=importlib.util.spec_from_file_location('b',{str(_p)!r});"
+        f"m=importlib.util.module_from_spec(s);s.loader.exec_module(m);f=m.sperre({str(tmp_path)!r});"
+        "print('ok',flush=True);time.sleep(30)"], stdout=subprocess.PIPE, text=True)
+    try:
+        assert halter.stdout.readline().strip() == "ok"
+        try:
+            bm.sperre(str(tmp_path))
+            assert False, "Sperre hätte greifen müssen"
+        except SystemExit as e:
+            assert e.code == bm.SPERRE_EXIT
+    finally:
+        halter.kill(); halter.wait()
+    f = bm.sperre(str(tmp_path))   # nach Abbruch des Halters frei
+    f.close()
