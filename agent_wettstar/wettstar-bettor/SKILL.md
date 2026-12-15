@@ -17,8 +17,11 @@ Gilt nur im Auftrag laut Agent-Systemprompt (dessen Sicherheitsregeln haben Vorr
      max(1/8 × Kelly × Startbank, 1 % × Startbank, 5 €), bei stake 10 (NAP) max(1/8 × Kelly × Startbank, 2 % × Startbank, 10 €), auf volle Euro; gewettet wird, solange das Guthaben reicht (bis 0).
    - `bahn` und `name` wie auf der Karte (Großschreibung, Akzente, Apostrophe egal; das Skript vergleicht normalisiert).
    - Optional `"race_url"`, wenn der Rennlink bekannt ist.
-3. Ausführen (Pfad `scripts/bet_multi.py` relativ zu diesem Skill-Ordner):
-   `python3 <skill-pfad>/scripts/bet_multi.py /tmp/ws/bets.json LIVE`
+3. Ausführen (Pfad `scripts/bet_multi.py` relativ zu diesem Skill-Ordner). Ein Tool-Aufruf endet nach 5 Minuten,
+   ein Lauf mit vielen Tipps dauert länger. Deshalb im Hintergrund starten:
+   `cd /tmp/ws && rm -f lauf.log lauf.exit && nohup sh -c 'python3 -u <skill-pfad>/scripts/bet_multi.py /tmp/ws/bets.json LIVE > /tmp/ws/lauf.log 2>&1; echo $? > /tmp/ws/lauf.exit' >/dev/null 2>&1 &`
+   und abfragen, bis `EXIT: <Zahl>` kommt (bei `EXIT: LAEUFT_NOCH` sofort wieder abfragen, nie ein zweites Mal starten):
+   `for i in $(seq 1 24); do [ -f /tmp/ws/lauf.exit ] && break; sleep 10; done; cat /tmp/ws/lauf.log; echo "EXIT: $(cat /tmp/ws/lauf.exit 2>/dev/null || echo LAEUFT_NOCH)"`
    WS_USER und WS_PASS müssen als Umgebungsvariablen gesetzt sein (siehe Systemprompt).
    Ohne `LIVE` läuft nur ein Dry-Run bis zum Dialog (nicht bestätigen).
 4. Ausgabe lesen: `PLATZIERT <Name>: Ticket <Nr>` = Erfolg, `ABBRUCH: ...` = nicht gewettet.
