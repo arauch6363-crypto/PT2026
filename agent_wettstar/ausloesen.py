@@ -6,7 +6,7 @@ Aufruf am Ende der Aufgabe „Racecard-Durchgang“ (Schritt 8 in claude_projekt
 - Tipps = Kandidaten mit Urteil „wette“ (NAP, 10 €) oder „klein“ (BET, 5 €) aus DURCHGANG.json – nur die Datei
   dieses Durchgangs übergeben, damit kein Tipp zweimal gespielt wird. Bahn, Zeit und RxCy kommen aus der Karte.
 - Dazu MODELL-Tipps nach der Wettregel (wettregel.modell_tipps) in jedem Rennen dieses Durchgangs. Ab 16.12.2026
-  Regel A/B: höchstens 1 je Rennen, je Tipp "klasse" ("A"/"B"), "anteil" (Value-Anteil), "grund" (z. B. „Rang 2,
+  Regel A/B: höchstens 1 je Rennen (bei Gleichstand im Modell-Rang alle gleichrangigen), je Tipp "klasse" ("A"/"B"), "anteil" (Value-Anteil), "grund" (z. B. „Rang 2,
   Rang 1 ohne Value, Anteil 0,14 → B“) und – sobald die Startbank des Tages bekannt ist – "einsatz" zum Festkurs der
   Karte (wettregel.einsatz_ab; bet_multi.py rechnet ihn beim Wetten mit dem aktuellen Festkurs neu). Bis 15.12.2026:
   Modell-Rang ≤ 3 / Value-Faktor ≥ 1,05 und jedes Pferd mit Modell-Rang 1 und Value > 0 (rang1_wert). Jedes Pferd höchstens einmal: Pferde, die schon NAP/BET sind, bekommen keinen MODELL-Tipp dazu. Gespielt wird zum Festkurs der Karte oder gar

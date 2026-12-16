@@ -139,7 +139,7 @@ Der Betrieb, in dem Toto-Value und Toto-Kandidaten 2 min vor dem Start nur proto
 _Avoid_: Testbetrieb, Trockenlauf, Papierwette
 
 **Regel A/B**:
-Die Modell-Regel ab 16.12.2026 (`wettregel.json` `regel_ab`). **A**: Modell-Rang 1 mit Value > 0 und Value-Faktor ≥ 1,00, oder Modell-Rang 2 ebenso, wenn Rang 1 im Rennen keinen Value hat (ein Pferd, das nicht in der Auswahl steht, zählt als ohne Value); Rang 3+ nie, höchstens eine Wette je Rennen. **B**: A und **Value-Anteil** ≤ 0,20; Value-Anteil = Pferde mit Modell-Rang ≥ 4 und Value > 0 ÷ max(Starter − 3, 1). Einsatz gestaffelt: A max(⅛ Kelly, 1 %, 5 €), B min(max(⅛ Kelly, 1,5 %, 5 €), 3 %) der Bank zu Tagesbeginn. Gebaut auf den Daten bis 15.12.2026 (Rückblick); bewertet wird der Vorwärtstest ab 16.12.2026.
+Die Modell-Regel ab 16.12.2026 (`wettregel.json` `regel_ab`). **A**: Modell-Rang 1 mit Value > 0 und Value-Faktor ≥ 1,00, oder Modell-Rang 2 ebenso, wenn Rang 1 im Rennen keinen Value hat (ein Pferd, das nicht in der Auswahl steht, zählt als ohne Value); Rang 3+ nie, höchstens eine Wette je Rennen (bei Gleichstand im Modell-Rang alle gleichrangigen). **B**: A und **Value-Anteil** ≤ 0,20; Value-Anteil = Pferde mit Modell-Rang ≥ 4 und Value > 0 ÷ max(Starter − 3, 1). Einsatz gestaffelt: A max(⅛ Kelly, 1 %, 5 €), B min(max(⅛ Kelly, 1,5 %, 5 €), 3 %) der Bank zu Tagesbeginn. Gebaut auf den Daten bis 15.12.2026 (Rückblick); bewertet wird der Vorwärtstest ab 16.12.2026.
 _Avoid_: Strategie A/B des Toto-Schattenmodus (das sind andere Strategien)
 
 **Wettregel**:
@@ -201,7 +201,7 @@ Der mechanische Vorschlag der Karte nach ihrer Kelly-Regel, ohne Analyse.
 _Avoid_: Wette, Claude-Tipp
 
 **Modell-Tipp**:
-Ein Starter, den die Wettregel ohne Analyse spielt. Ab 16.12.2026 nach **Regel A/B**: Modell-Rang 1 mit Value > 0 und Value-Faktor ≥ 1,00, oder Modell-Rang 2 ebenso, wenn Rang 1 im Rennen keinen Value hat; höchstens einer je Rennen, Kennzeichen A oder B (siehe Regel A/B). Bis 15.12.2026: Modell-Rang höchstens 3 (Rang 3 nur mit dem höchsten Kelly-Anteil), Value-Faktor ≥ 1,05, Value ≥ 0, mit Festkurs; dazu (ab 14.12.2026) jeder Modell-Rang 1 mit Value > 0, auch ohne Value-Faktor ≥ 1,05; Pferde mit NAP/BET bekommen keinen dazu. Karte und Wett-Agent (Kennzeichen MODELL) zeigen bzw. spielen dieselben.
+Ein Starter, den die Wettregel ohne Analyse spielt. Ab 16.12.2026 nach **Regel A/B**: Modell-Rang 1 mit Value > 0 und Value-Faktor ≥ 1,00, oder Modell-Rang 2 ebenso, wenn Rang 1 im Rennen keinen Value hat; höchstens einer je Rennen (außer bei Gleichstand im Modell-Rang), Kennzeichen A oder B (siehe Regel A/B). Bis 15.12.2026: Modell-Rang höchstens 3 (Rang 3 nur mit dem höchsten Kelly-Anteil), Value-Faktor ≥ 1,05, Value ≥ 0, mit Festkurs; dazu (ab 14.12.2026) jeder Modell-Rang 1 mit Value > 0, auch ohne Value-Faktor ≥ 1,05; Pferde mit NAP/BET bekommen keinen dazu. Karte und Wett-Agent (Kennzeichen MODELL) zeigen bzw. spielen dieselben.
 _Avoid_: Modell-Wette, Tipp ohne Zusatz
 
 **Durchgang**:

@@ -71,12 +71,14 @@ def test_rang2_wenn_rang1_ohne_value_oder_fehlt():
     assert wr.ab_rennen([_s(1, 1, -0.1), _s(2, 2, 0.5, vf=0.98)], 8) == {}  # Rang 2 ohne Faktor
 
 
-def test_rang3_nie_und_hoechstens_eine_wette():
+def test_rang3_nie_und_gleichstand_alle():
     assert wr.ab_rennen([_s(1, 1, -0.1), _s(3, 3, 2.0)], 8) == {}
-    # zwei Pferde auf Modell-Rang 1 (Gleichstand): nur das mit dem höchsten Kelly-Anteil, dann kleinere Nummer
-    g = wr.ab_rennen([_s(4, 1, 0.1), _s(7, 1, 0.6)], 8)
-    assert list(g) == [7]
-    assert list(wr.ab_rennen([_s(4, 1, 0.3), _s(7, 1, 0.3)], 8)) == [4]
+    # zwei Pferde auf Modell-Rang 1 (Gleichstand): beide gewettet (vom Nutzer am 16.12.2026 entschieden)
+    g = wr.ab_rennen([_s(4, 1, 0.1), _s(7, 1, 0.6), _s(9, 3, 0.5)], 8)
+    assert sorted(g) == [4, 7] and g[4]["grund"] == "Rang 1 (gleichauf), Anteil 0,00 → B"
+    assert sorted(wr.ab_rennen([_s(4, 1, 0.1, vf=0.9), _s(7, 1, 0.6)], 8)) == [7]   # nur die passenden
+    # zwei Pferde auf Rang 2, Rang 1 ohne Value: beide
+    assert sorted(wr.ab_rennen([_s(1, 1, -0.2), _s(3, 2, 0.2), _s(5, 2, 0.4)], 8)) == [3, 5]
 
 
 def test_value_anteil_und_klasse():
@@ -202,7 +204,6 @@ def test_simulation_und_auswertung_python_gleich_js(tmp_path):
             for k in x:
                 assert x[k] == pytest.approx(y[k], abs=1e-9) if isinstance(y[k], float) else x[k] == y[k], (f, v, k)
         if f.regel_ab:
-            assert b.groupby("race_id").size().max() == 1                    # höchstens 1 je Rennen
             gesehen |= set(b["klasse"])
     assert gesehen == {"A", "B"}, "Zufallspool deckt beide Klassen ab"
 
@@ -264,15 +265,15 @@ def _echter_pool():
 
 def test_kontrolle_rueckrechnung_18_10_bis_15_12():
     # 1 € Siegwette, 5 % Steuer, ohne Zinseszins, nur abgerechnete Rennen, Nichtstarter weg.
-    # Sollwerte der Vorgabe: A 411 / 115 / +254,3 €, B 304 / 91 / +228,7 €. Abweichung: zwei Rennen mit zwei Pferden
-    # auf demselben Modell-Rang (20261021R2C4 Rang 2, 20261119R1C2 Rang 1) – die Sollwerte zählen beide, die Regel
-    # „höchstens 1 je Rennen“ nur das mit dem höheren Kelly-Anteil; beide weggefallenen Wetten verloren (je −1,05 €).
+    # Sollwerte: A 411 / 115 / +254,3 € / +62 %, B 304 / 91 / +228,7 € / +75 % (Gleichstand im Modell-Rang: beide
+    # Pferde, z. B. 20261021R2C4 zweimal Rang 2, 20261119R1C2 zweimal Rang 1)
     pool, d = _echter_pool()
     res = vb.simulate(pool, _f(), vb.StakingConfig("level1", wettart="sieg"))
     a, b, _ = vb.ab_auswertung(res.bets_df, 1000)
-    assert (a["n"], a["siege"], a["gewinn"], round(100 * a["roi"])) == (409, 115, 256.45, 63)
-    assert (b["n"], b["siege"], b["gewinn"], round(100 * b["roi"])) == (302, 91, 230.8, 76)
+    assert (a["n"], a["siege"], a["gewinn"], round(100 * a["roi"])) == (411, 115, 254.35, 62)
+    assert (b["n"], b["siege"], b["gewinn"], round(100 * b["roi"])) == (304, 91, 228.7, 75)
+    assert res.bets_df.groupby("race_id").size().max() == 2
     js = _node(_sim_js() + f"\nconst pool = zeilen({json.dumps(d)}).filter(r => r.date >= '20261018' && r.date <= '20261215');\n"
                f"const r = simulieren(pool, {json.dumps(vars(_f()))}, 'level1', 1000, 'sieg');\n"
                "console.log(JSON.stringify(abAuswertung(r.bets, 1000)));")
-    assert [(g["n"], g["siege"], g["gewinn"]) for g in js] == [(409, 115, 256.45), (302, 91, 230.8), (107, 24, 25.65)]
+    assert [(g["n"], g["siege"], g["gewinn"]) for g in js] == [(411, 115, 254.35), (304, 91, 228.7), (107, 24, 25.65)]

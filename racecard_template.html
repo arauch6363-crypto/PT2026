@@ -1333,7 +1333,7 @@ class Component extends DCLogic {
         kelly: 'VF ' + fx(t.vf, 2), einsatz: tippEinsatz(bank, t) + ' €',
         bg: t.r.id === s.raceId ? 'var(--tip-sel)' : 'transparent', rad: '6px', pick: () => this.pickRace(t.r.id) })),
       rule: WR.ab ? 'Regel A/B wie beim Wett-Agenten: A = Modell-Rang 1 mit Value > 0 und Value-Faktor ≥ ' + fx(WR.ab.vf_min, 2)
-        + ', Modell-Rang 2 ebenso, wenn Rang 1 ohne Value; höchstens 1 je Rennen · B = A und Value-Anteil (Rang ≥ 4 mit Value ÷ (Starter − 3)) ≤ '
+        + ', Modell-Rang 2 ebenso, wenn Rang 1 ohne Value; höchstens 1 je Rennen (bei Gleichstand im Modell-Rang alle gleichrangigen) · B = A und Value-Anteil (Rang ≥ 4 mit Value ÷ (Starter − 3)) ≤ '
         + fx(WR.ab.anteil_max, 2) + ' · nur Sieg zum Festkurs · ' + einsatzText() + ' · Pferde mit NAP/BET nicht doppelt'
         + (idx.festkurse_bahnen?.[mt.course] ? ' · FK Stand ' + idx.festkurse_bahnen[mt.course] : '')
         : 'Modell-Regel wie beim Wett-Agenten: Modell-Rang ≤ ' + WR.rang_max + ' (M' + WR.rang_max + ' nur mit dem höchsten Kelly-Anteil), Value-Faktor ≥ ' + fx(WR.vf_min, 2) + ', Value ≥ 0 · nur Sieg zum Festkurs · ' + einsatzText() + ' · Pferde mit NAP/BET nicht doppelt' + (idx.festkurse_bahnen?.[mt.course] ? ' · FK Stand ' + idx.festkurse_bahnen[mt.course] : ''),

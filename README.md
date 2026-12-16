@@ -922,8 +922,9 @@ vergleicht beide Rechnungen über Node.
   Gewinne, Wochen im Plus, größter Rückgang, Ø Festkurs, Ø Toto-Endquote) getrennt als **Rückblick** (bis 15.12.2026,
   auf diesen Daten ist die Regel gebaut) und **Vorwärtstest** (ab 16.12.2026). „Alte Modell-Regel“ stellt die bisherige
   Vorgabe ein (Rang ≤ 3, Rang 3 nur mit höchstem Kelly, Value-Faktor ≥ 1,05, Einsatz wie Wett-Agent).
-  Rückrechnung 18.10.–15.12.2026 (1 € Sieg, 5 % Steuer, ohne Zinseszins): A 409 Wetten, 115 Siege, +256,45 €
-  (ROI +63 %), B 302 / 91 / +230,80 € (+76 %); `tests/test_regel_ab.py` mit `REGEL_AB_DASHBOARD=…/value_dashboard.html`.
+  Bei Gleichstand im Modell-Rang werden alle gleichrangigen passenden Pferde gewettet.
+  Rückrechnung 18.10.–15.12.2026 (1 € Sieg, 5 % Steuer, ohne Zinseszins): A 411 Wetten, 115 Siege, +254,35 €
+  (ROI +62 %), B 304 / 91 / +228,70 € (+75 %); `tests/test_regel_ab.py` mit `REGEL_AB_DASHBOARD=…/value_dashboard.html`.
 - **Zum Toto ausgezahlt** (Kachel in „Bank & Ergebnis“): dieselben Picks und Einsätze, aber das Sieg-Bein zur
   Toto-Endquote statt zum Festkurs und ohne die 5 % Wettsteuer (beim Toto fällt keine an) (`totoErgebnis`); Gewinn, ROI und Unterschied zum FK. Ohne Toto-Endquote
   zählt der Festkurs, das Platz-Bein (Each-Way) bleibt beim Festkurs (keine Toto-Platzquoten im Pool).

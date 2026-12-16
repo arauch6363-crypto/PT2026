@@ -223,7 +223,7 @@ button.wz { min-height: 44px; cursor: pointer; }
       <option value="ab">gestaffelt A/B: A max(⅛ Kelly, 1 %, 5 €) · B min(max(⅛ Kelly, 1,5 %, 5 €), 3 %)</option>
       <option value="agent">wie Wett-Agent: max(⅛ Kelly, 1 %, 5 €)</option><option value="kelly8">⅛ Kelly</option><option value="kelly4">¼ Kelly</option><option value="kelly2">½ Kelly</option>
       <option value="kelly1">1/1 Kelly</option><option value="level1">1 € fest</option><option value="level10">10 € fest</option><option value="level1p">1 % der Bank</option></select></label>
-    <label class="feld" title="Regel A/B (wettregel.json): Modell-Rang 1 mit Value &gt; 0 und Value-Faktor ≥ 1,00; Modell-Rang 2 ebenso, wenn Rang 1 im Rennen keinen Value hat; höchstens 1 je Rennen. B = A mit Value-Anteil (Rang ≥ 4 mit Value ÷ (Starter − 3)) ≤ 0,20. Die übrigen Filter schränken zusätzlich ein">Regel A/B <input type="checkbox" id="ab"></label>
+    <label class="feld" title="Regel A/B (wettregel.json): Modell-Rang 1 mit Value &gt; 0 und Value-Faktor ≥ 1,00; Modell-Rang 2 ebenso, wenn Rang 1 im Rennen keinen Value hat; höchstens 1 je Rennen (bei Gleichstand im Modell-Rang alle gleichrangigen). B = A mit Value-Anteil (Rang ≥ 4 mit Value ÷ (Starter − 3)) ≤ 0,20. Die übrigen Filter schränken zusätzlich ein">Regel A/B <input type="checkbox" id="ab"></label>
     <label class="feld">Wettart <select id="wa"><option value="sieg">nur Sieg</option><option value="ew">Each-Way</option></select></label>
     <label class="feld" title="Schatten = Vorwärtstest mit PMU-Prognose-Schicht (nicht auf der Karte angezeigt), nur Tage mit Schattenversion">Faire Quote
       <select id="chance"><option value="karte">Karte</option><option value="schatten">Schatten</option></select></label>
@@ -470,7 +470,7 @@ function grenzrangKelly(rows, maxRang) {
 }
 // Regel A/B (wie wettregel.ab_rennen / value_bets.regel_ab_spalten): A = Modell-Rang 1 mit Value > 0 und Value-Faktor
 // ≥ vf_min, oder Rang 2 ebenso, wenn Rang 1 im Rennen keinen Value hat (fehlt er: kein Value); höchstens 1 je Rennen
-// (höchster Kelly-Anteil, dann kleinere Nummer). B = A und Value-Anteil (Rang ≥ 4 mit Value > 0 ÷ max(n − 3, 1))
+// (bei Gleichstand im Modell-Rang alle gleichrangigen). B = A und Value-Anteil (Rang ≥ 4 mit Value > 0 ÷ max(n − 3, 1))
 // ≤ anteil_max. Parameter aus wettregel.json (DATA.regel_ab)
 const AB = Object.assign({vf_min: 1, anteil_max: 0.2, kelly: 0.125, bank_teil_a: 0.01, bank_teil_b: 0.015, deckel_b: 0.03,
   mindest: 5, seit: null}, (typeof DATA !== 'undefined' && DATA && DATA.regel_ab) || {});
@@ -481,10 +481,7 @@ function abRennen(starter, n) {
   const anteil = starter.filter(s => (s.mrang || 0) >= 4 && _hatValue(s)).length / Math.max(n - 3, 1);
   const passend = starter.filter(s => _hatValue(s) && Number.isFinite(s.vf) && s.vf >= AB.vf_min - WTOL
     && (s.mrang === 1 || (s.mrang === 2 && !r1)));
-  if (!passend.length) return {anteil, no: null, klasse: null};
-  const k = s => Number.isFinite(s.kelly) ? s.kelly : -Infinity;
-  const s = passend.reduce((b, x) => k(x) > k(b) || (k(x) === k(b) && x.no < b.no) ? x : b);
-  return {anteil, no: s.no, klasse: anteil <= AB.anteil_max + WTOL ? 'B' : 'A'};
+  return {anteil, nos: new Set(passend.map(s => s.no)), klasse: anteil <= AB.anteil_max + WTOL ? 'B' : 'A'};
 }
 function regelAB(pool) {
   const je = new Map();
@@ -496,7 +493,7 @@ function regelAB(pool) {
     erg.set(rid, abRennen(st, rs[0].n));
   }
   return pool.map(r => { const e = erg.get(r.race_id);
-    return {...r, klasse: e.no === r.no ? e.klasse : null, anteil: e.anteil}; });
+    return {...r, klasse: e.nos.has(r.no) ? e.klasse : null, anteil: e.anteil}; });
 }
 function auswahl(pool, f) {
   if (f.claude) return pool.filter(r => CLAUDE_TIPPS.includes(r.claude));

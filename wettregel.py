@@ -12,7 +12,7 @@ Dashboard-Vorgabe, ``einsatz``, ``schwellen``). Dieses Modul liest sie und entsc
   der Aufrufer selbst aus.
 - ab 16.12.2026 (Eintrag mit ``regel_ab``) statt der Regel oben die **Regel A/B** (``ab_rennen``, Parameter ``RegelAB``):
   A = Modell-Rang 1 mit Value > 0 und Value-Faktor ≥ vf_min, oder Modell-Rang 2 ebenso, wenn Rang 1 im Rennen keinen
-  Value hat (fehlt er: kein Value); Rang 3+ nie, höchstens 1 je Rennen. B = A und Value-Anteil ≤ anteil_max, Value-Anteil
+  Value hat (fehlt er: kein Value); Rang 3+ nie, höchstens 1 je Rennen (bei Gleichstand im Modell-Rang alle gleichrangigen). B = A und Value-Anteil ≤ anteil_max, Value-Anteil
   = Pferde mit Modell-Rang ≥ 4 und Value > 0 ÷ max(Starter − 3, 1). Einsatz (``einsatz_ab``): A wie bisher
   max(⅛ Kelly, 1 %, 5 €), B min(max(⅛ Kelly, 1,5 %, 5 €), 3 %) der Bank. value_bets und das Dashboard rechnen dieselbe
   Regel (``value_bets.regel_ab_spalten`` bzw. ``regelAB`` im Template); ein Test hält sie gleich.
@@ -194,20 +194,19 @@ def _zahl_fmt(x: float) -> str:
 def ab_rennen(starter: list[dict], n: int, r: RegelAB = AB_VORGABE) -> dict[int, dict]:
     """Regel A/B eines Rennens. starter: alle bekannten Pferde des Rennens [{no, mrang, wert, vf, kelly}] (wert None =
     ohne Value; ein fehlendes Pferd zählt als ohne Value), n: Starter im Rennen. Rückgabe {no: {klasse "A"/"B",
-    anteil, grund}} mit höchstens einem Pferd (mehrere passend: höchster Kelly-Anteil, dann kleinere Nummer)."""
+    anteil, grund}}: ein Pferd je Rennen, bei Gleichstand im Modell-Rang alle passenden (vom Nutzer am 16.12.2026
+    entschieden)."""
     hat = lambda s: s.get("wert") is not None and s["wert"] > WTOL
     rang1_value = any(s.get("mrang") == 1 and hat(s) for s in starter)
     anteil = sum(1 for s in starter if (s.get("mrang") or 0) >= 4 and hat(s)) / max(n - 3, 1)
     passend = [s for s in starter if hat(s) and s.get("vf") is not None and s["vf"] >= r.vf_min - WTOL
                and (s.get("mrang") == 1 or (s.get("mrang") == 2 and not rang1_value))]
-    if not passend:
-        return {}
-    k = lambda s: s["kelly"] if s.get("kelly") is not None else float("-inf")
-    s = min(passend, key=lambda s: (-k(s), s["no"]))
     klasse = "B" if anteil <= r.anteil_max + WTOL else "A"
-    grund = (f"Rang 1" if s["mrang"] == 1 else "Rang 2, Rang 1 ohne Value") \
-        + f", Anteil {_zahl_fmt(anteil)} → {klasse}"
-    return {int(s["no"]): {"klasse": klasse, "anteil": anteil, "grund": grund}}
+    gleich = len(passend) > 1
+    return {int(s["no"]): {"klasse": klasse, "anteil": anteil,
+                           "grund": ("Rang 1" if s["mrang"] == 1 else "Rang 2, Rang 1 ohne Value")
+                           + (" (gleichauf)" if gleich else "") + f", Anteil {_zahl_fmt(anteil)} → {klasse}"}
+            for s in passend}
 
 
 def modell_tipps_ab(rennen: dict, r: RegelAB = AB_VORGABE) -> list[dict]:

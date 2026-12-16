@@ -103,7 +103,7 @@
     },
     {
       "ab": "2026-12-16",
-      "grund": "Regel A/B ersetzt die Modell-Regel (Modell-Rang ≤ 3, Value-Faktor ≥ 1,05) und rang1_wert, vom Nutzer am 16.12.2026 entschieden. A: Modell-Rang 1 mit Value > 0 und Value-Faktor ≥ 1,00; Modell-Rang 2 ebenso, wenn Rang 1 keinen Value hat; höchstens 1 je Rennen, nur Sieg zum Festkurs. B: A und Value-Anteil (Rang ≥ 4 mit Value > 0 ÷ max(Starter − 3, 1)) ≤ 0,20. Einsatz A max(1/8 Kelly, 1 %, 5 €), B min(max(1/8 Kelly, 1,5 %, 5 €), 3 %). Gebaut auf den Daten bis 15.12.2026 (Rückblick), Vorwärtstest ab hier. Claude-Tipps unverändert.",
+      "grund": "Regel A/B ersetzt die Modell-Regel (Modell-Rang ≤ 3, Value-Faktor ≥ 1,05) und rang1_wert, vom Nutzer am 16.12.2026 entschieden. A: Modell-Rang 1 mit Value > 0 und Value-Faktor ≥ 1,00; Modell-Rang 2 ebenso, wenn Rang 1 keinen Value hat; höchstens 1 je Rennen (bei Gleichstand im Modell-Rang alle gleichrangigen), nur Sieg zum Festkurs. B: A und Value-Anteil (Rang ≥ 4 mit Value > 0 ÷ max(Starter − 3, 1)) ≤ 0,20. Einsatz A max(1/8 Kelly, 1 %, 5 €), B min(max(1/8 Kelly, 1,5 %, 5 €), 3 %). Gebaut auf den Daten bis 15.12.2026 (Rückblick), Vorwärtstest ab hier. Claude-Tipps unverändert.",
       "filter": {
         "st": "ab",
         "wa": "sieg",
