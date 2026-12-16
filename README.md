@@ -155,7 +155,7 @@ beide die Karte.
 | **Testsatz** des Skills (Urteile gegen die des Nutzers) | `testsatz.py`, [claude_projekt/aufgabe_testsatz.md](claude_projekt/aufgabe_testsatz.md) (ADR 0002) |
 | **Merkzettel** (Pferd für die nächsten 3 Starts vormerken) | `merkzettel.json` im Repo, Skill `merkzettel`; die Karte zeigt die Einträge |
 | **Wettregel** (Modell-Tipps, Einsatz, Toto-Schwellen) | `wettregel.json` mit Datum je Fassung, gelesen von `wettregel.py` (Karte, Wett-Agent, Dashboard) |
-| **Power- und Value-Modell** neu trainieren | in Colab: `power_modell.trainieren(BASE)`, danach `trainieren_wert(BASE)` und `einlauf.aus_historie(BASE)` (siehe unten) |
+| **Power- und Value-Modell** neu trainieren | automatisch auf der VM in der Nacht zum Monatsersten (`monatstraining.py`, [vm/README.md](vm/README.md) Schritt 7); von Hand in Colab: `power_modell.trainieren(BASE)`, danach `trainieren_wert(BASE)` und `einlauf.aus_historie(BASE)` (siehe unten) |
 | **Auswertungen** | `tipp_auswertung`, `regel_backtest`, `hypothesen_backtest`, `kombi.rueckrechnung`, `morgenquote_abgleich` (siehe unten) |
 
 Entscheidungen stehen als ADR in [docs/adr/](docs/adr/), Begriffe in [GLOSSARY.md](GLOSSARY.md), Merkmale des

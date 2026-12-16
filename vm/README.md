@@ -17,7 +17,7 @@ gcloud compute instances create pt2026 --zone europe-west3-b --machine-type e2-s
 (`--scopes cloud-platform`: die VM darf damit ihren Weck-Job im Cloud Scheduler umstellen, Schritt 6.)
 
 Frankfurt (`europe-west3`), damit Wettstar eine deutsche Adresse sieht. 2 vCPU / 8 GB reichen für die Karte
-(Training bleibt in Colab).
+(das monatliche Training läuft nachts, mit Auslagerungsdatei, Schritt 7).
 
 Kosten: die VM kostet nur, solange sie läuft (Speicher ein paar Euro im Monat zusätzlich); Schritt 6 schaltet sie
 zwischendurch und am Ende des Tages ab.
@@ -114,6 +114,63 @@ Schlägt das Umstellen des Weck-Jobs fehl, meldet das Protokoll/ntfy „Wecken n
 
 Ohne Pausen (VM immer an, z. B. mit Instanzzeitplan): statt der Schritte auf der VM `pt2026.timer` mitkopieren und
 `systemctl --user enable --now pt2026.timer` (Lauf täglich 6:55), `PT2026_PAUSEN` nicht setzen.
+
+## 7 · Monatstraining (Power, Value, Einlauf – nicht Toto)
+
+In der Nacht zum Monatsersten startet ein dritter Cloud-Scheduler-Job die VM um 0:20. `vm/lauf.sh` erkennt den Start
+(Monatserster, vor 6 Uhr) und ruft `monatstraining.py` auf statt des Tageslaufs:
+
+1. Historie laden, `power_modell.trainieren(neu=True)`: Merkmale neu bauen, damit die Renntage des letzten Monats
+   hineinkommen. Dazu Power, Power-sieg, CatBoost, Mischung, Kommentar-Schicht.
+2. `power_modell.trainieren_wert`: Value-Modell und Value in der fairen Quote.
+3. `einlauf.aus_historie`: λ für Platz und Einlauf.
+
+Die Einstellungen kommen aus dem letzten Training (Meta-Dateien): Segmente, Tracking-Wert, Value-Ziel. Vorher werden
+alle Modelldateien nach `modelle/archiv/<Datum_Uhrzeit>/` gesichert (die letzten 3 bleiben). Schlägt ein Schritt fehl
+oder wird der Lauf hart beendet (z. B. Speicher voll), kommen die alten Modelle zurück, und die Karte rechnet mit dem
+alten Stand weiter. Danach wartet die VM bis zu 60 min auf die Drive-Uploads und fährt herunter. Der Morgen-Job um
+6:45 startet sie wie immer. Ist das Training erst nach 6:40 fertig, schließt der Tageslauf direkt an.
+
+Stand: `modelle/monatstraining.json` · Protokoll: `logs/monatstraining_JJJJMM.log` · ntfy: Beginn, Ende mit Kurzbericht,
+Fehler. Läuft es in einem Monat zweimal (z. B. nach einem Neustart), tut der zweite Lauf nichts.
+
+Hinweis: Die Renntage des Vortags (Letzter des Monats) holt erst der Morgenlauf. Das Training sieht sie im
+nächsten Monat.
+
+**Einrichten (einmal)** in der **Cloud Shell**, mit denselben Variablen wie in Schritt 6:
+
+```bash
+P=$(gcloud config get-value project); Z=europe-west3-b; R=europe-west3
+W=pt2026-wecker@$P.iam.gserviceaccount.com
+URL=https://compute.googleapis.com/compute/v1/projects/$P/zones/$Z/instances/pt2026/start
+gcloud scheduler jobs create http pt2026-training --location $R --schedule "20 0 1 * *" --time-zone Europe/Paris \
+  --http-method POST --uri $URL --oauth-service-account-email $W
+```
+
+Auf der **VM** eine Auslagerungsdatei anlegen. Die e2-standard-2 hat 8 GB, das Training lief bisher in Colab mit mehr.
+Mit Auslagerung wird es bei knappem Speicher langsamer, bricht aber nicht ab:
+
+```bash
+sudo fallocate -l 6G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
+echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+```
+
+**Erster Test von Hand** (abends, wenn der Tageslauf fertig ist, damit nicht gleichzeitig eine Karte gebaut wird):
+
+```bash
+touch ~/.nicht_abschalten
+cd ~/pt2026 && git pull && ~/venv/bin/python -u monatstraining.py --base ~/drive/PT_tracking --erzwingen
+```
+
+Dauer und Kurzbericht stehen am Ende. Wird der Prozess beendet („Killed“), reicht der Speicher nicht. Dann
+`~/venv/bin/python monatstraining.py --base ~/drive/PT_tracking --aufraeumen` ausführen (alte Modelle zurück) und die
+VM für das Training größer machen (z. B. e2-standard-4 mit 16 GB) oder in Colab bleiben. Danach
+`rm ~/.nicht_abschalten`.
+
+Ein Training außer der Reihe über den normalen Ablauf: `touch ~/.training_jetzt` und die VM neu starten bzw.
+`systemctl --user start pt2026`. Läuft es tagsüber, schließt danach der Tageslauf an.
+
+Abschalten: `gcloud scheduler jobs pause pt2026-training --location europe-west3` (wieder an mit `resume`).
 
 ## Ablauf je Tag
 
