@@ -576,6 +576,46 @@ def hypothesen_pruefen() -> None:
            and np.isnan(m8.loc[0, "wechsel"]) and m8["rueckkehr"].tolist()[1:] == [0, 0, 1, 0]
            and m8["sieg_paar"].tolist() == [0, 1, 0, 1, 0],
            "H8: gemeinsame Ritte, Wechsel, Rückkehr des früheren Reiters und Sieg mit dem Pferd aus früheren Läufen")
+    # H9: Jockey-Bahnfaktor – Bahnen A/B ohne, C/D mit starkem Jockey-Effekt; bessere Pferde bekommen bessere Jockeys,
+    # der Markt kennt die Pferde und den Jockey nur im Schnitt
+    def h9_synth(eff, tage=250, seed=1):
+        rg = np.random.default_rng(seed)
+        jsk, hq, z9 = rg.normal(0, 1, 40), rg.normal(0, 1, 500), []
+        for t_ in range(tage):
+            for c_, (bahn, e_) in enumerate(eff.items()):
+                n_ = int(rg.integers(7, 13))
+                hs = rg.choice(500, n_, replace=False)
+                js = rg.choice(40, n_, replace=False)
+                js = js[np.argsort(-jsk[js])][np.argsort(np.argsort(-(hq[hs] + rg.normal(0, 1, n_))))]
+                m_ = np.exp(hq[hs] + 0.25 * jsk[js])
+                u_ = hq[hs] + e_ * jsk[js] + rg.gumbel(size=n_)
+                pos_ = np.empty(n_, int)
+                pos_[np.argsort(-u_)] = np.arange(1, n_ + 1)
+                z9 += [{"date": T + pd.Timedelta(days=t_), "race_id": f"{t_}_{c_}", "saddle_no": i + 1,
+                        "horse_id": str(hs[i]), "jockey_key": f"J{js[i]}", "course_key": bahn, "going_pmu": "FAST",
+                        "dist_group": "M", "racetype": "Handicap", "n_runners": n_, "finish_pos": pos_[i],
+                        "rel_place": (n_ - pos_[i]) / (n_ - 1), "won": int(pos_[i] == 1), "p_mkt": m_[i] / m_.sum()}
+                       for i in range(n_)]
+        d9 = pd.DataFrame(z9)
+        d9["ln_p"], d9["test"] = np.log(d9["p_mkt"]), d9["date"] >= T + pd.Timedelta(days=int(tage * 0.6))
+        return d9
+    alt_min, hb.H9_MIN = hb.H9_MIN, 100
+    try:
+        import contextlib, io
+        with contextlib.redirect_stdout(io.StringIO()):
+            _, mo9, tb9 = hb.h9(h9_synth({"A": 0.0, "B": 0.0, "C": 0.7, "D": 0.7}))
+            _, _, tb0 = hb.h9(h9_synth({k: 0.3 for k in "ABCD"}, seed=2))
+    finally:
+        hb.H9_MIN = alt_min
+    b9 = tb9["h9_markt_Bahn"].set_index("gruppe")["b"]
+    z9 = tb9["h9_zusammenfassung"].set_index(["variante", "gruppierung"])
+    z0 = tb0["h9_zusammenfassung"].set_index(["variante", "gruppierung"])
+    pruefe(min(b9["C"], b9["D"]) > max(b9["A"], b9["B"]) + 0.5 and z9.loc[("markt", "Bahn"), "I2"] > 0.7
+           and z9.loc[("markt", "Bahn"), "r_woche"] > 0.5 and z0.loc[("markt", "Bahn"), "p"] > 0.05,
+           "H9: Jockey-Steigung je Bahn gegen den Markt findet die jockeyabhängigen Bahnen, stabil über die Hälften; "
+           "ohne echte Unterschiede nicht signifikant")
+    k9 = hb.clogit(*[(d_, sp_) for nm_, d_, sp_ in mo9 if "Bahnfaktor" in nm_][0]).set_index("variable")
+    pruefe(k9.loc["jk_x_bahn", "koef"] > 0, "H9: Jockey × Bahnfaktor aus dem Lernteil wirkt im Testteil in die richtige Richtung")
     pruefe(bool(hb.PECH.search("A été enfermé dans la ligne droite")) and bool(hb.PECH.search("a manqué de place"))
            and not hb.PECH.search("a fini fort"), "Pech im Kommentar erkannt (enfermé, manqué de place)")
 

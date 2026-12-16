@@ -17,11 +17,15 @@ H7 Form gegen die Quotenerwartung des Vorlaufs: Variante B (z-Wert gegen E/SD de
    Nur Endquoten früherer Rennen – die Quote des Tages steckt allein im Maßstab (ln p_mkt), nie im Merkmal.
 H8 Jockey kennt das Pferd: Stammreiter (nach Zahl gemeinsamer Ritte), neuer Reiter, Rückkehr eines früheren Reiters
    (mit/ohne Sieg auf dem Pferd), Bilanz des Paars als Ø z-Wert gegen den Markt (H7) und gegen andere Jockeys.
+H9 Jockey-Bahnfaktor: Zählt Jockey-Können auf manchen Bahnen mehr? Steigung Ergebnis auf Jockey-Können je Bahn (auch je
+   Boden, Distanz, Feldgröße, Rennart), Stabilität über zwei Hälften (zeitlich und gerade/ungerade Woche), dazu
+   Jockey × Bahnfaktor aus dem Lernteil im Testteil. Tabellen je Gruppe in auswertung/h9_*.csv.
 
 Colab:
     import hypothesen_backtest as hb
     erg = hb.run(BASE)              # oder hb.run(BASE, hist=hist)
     erg = hb.run(BASE, hist=hist, nur="H7")   # nur einzelne Hypothesen (auch nur=["H2", "H7"])
+    erg = hb.run(BASE, hist=hist, nur="H9")   # Jockey-Bahnfaktor: Stabilität je Bahn (erg["h9_markt_Bahn"] usw.)
 """
 from __future__ import annotations
 
@@ -553,6 +557,188 @@ def h8(h: pd.DataFrame):
 
 
 # --------------------------------------------------------------------------
+# H9 Jockey-Bahnfaktor: Zählt das Können des Jockeys auf manchen Bahnen mehr als auf anderen – und ist das stabil?
+# --------------------------------------------------------------------------
+H9_FENSTER = 365                 # Jockey-Können aus den Ritten dieser vielen Tage davor (Tage davor, nie derselbe Tag)
+H9_K = 30                        # Jockey-Können zum Ausgangswert geschrumpft wie mit so vielen Ritten mehr
+H9_MIN = 300                     # Gruppe erst ab so vielen Ritten (mit Jockey-Wert und Ergebnis) je Hälfte
+H9_GRUPPEN = {"Bahn": ["course_key"], "Bahn × Belag": ["course_key", "psf"], "Boden": ["going_pmu"],
+              "Distanzgruppe": ["dist_group"], "Feldgröße": ["feld_klasse"], "Rennart": ["racetype"]}
+H9_VARIANTEN = {"markt": ("x_markt", "y_markt"), "roh": ("x_roh", "y_roh")}
+
+
+def _jockey_fenster(datum: pd.Series, jockey: pd.Series, y: pd.Series, tage: int, k: float, prior: float) -> np.ndarray:
+    """Je Ritt: Ø y der Ritte desselben Jockeys in den `tage` Tagen davor (ohne denselben Tag), zum `prior` geschrumpft
+    wie mit k Ritten mehr. Ohne Jockey NaN; Jockey ohne Vorritte = prior."""
+    ok = jockey.notna() & y.notna() & datum.notna()
+    tag = (datum - pd.Timestamp("2000-01-01")).dt.days
+    d = pd.DataFrame({"j": jockey[ok].astype(str), "t": tag[ok], "y": y[ok].astype(float)})
+    je_tag = d.groupby(["j", "t"])["y"].agg(["sum", "count"]).reset_index()
+    werte = {}
+    for j, g in je_tag.groupby("j", sort=False):
+        werte[j] = (g["t"].to_numpy(), np.r_[0.0, np.cumsum(g["sum"].to_numpy())],
+                    np.r_[0, np.cumsum(g["count"].to_numpy())])
+    out = np.full(len(jockey), np.nan)
+    jj, tt = jockey.astype("string").to_numpy(dtype=object), tag.to_numpy()
+    for i in np.flatnonzero(jockey.notna().to_numpy() & datum.notna().to_numpy()):
+        w = werte.get(str(jj[i]))
+        if w is None:
+            out[i] = prior
+            continue
+        t, S, C = w
+        hi, lo = np.searchsorted(t, tt[i], "left"), np.searchsorted(t, tt[i] - tage, "left")   # Tage [t − tage, t)
+        out[i] = (S[hi] - S[lo] + k * prior) / (C[hi] - C[lo] + k)
+    return out
+
+
+def h9_merkmale(h: pd.DataFrame) -> pd.DataFrame:
+    """Je Ritt, x = Jockey-Können vor dem Renntag (relativ zum Feld), y = Ergebnis heute:
+    markt – x: Ø z-Wert gegen den Markt (H7 B) der Ritte des Jockeys in 365 Tagen, geschrumpft; y: z-Wert heute.
+            Beide sind von der Pferdequalität bereinigt (Top-Jockeys reiten die besseren Pferde – das steckt in der
+            Quote). Die Steigung misst, wie weit Jockey-Können hier über das hinaus wirkt, was der Markt schon einpreist.
+    roh   – x: Ø Pos+ des Jockeys in 365 Tagen, geschrumpft; y: Pos+ heute. Mit Pferdequalität vermischt – nur zum
+            Vergleich (auch eine stabile Steigung kann hier allein daher kommen, wer wo die Favoriten reitet).
+    x ist je Rennen auf den Feldschnitt zentriert; y je Rennen ebenso (in der Steigung)."""
+    me = markt_erwartung(h, ~h["test"] if "test" in h else pd.Series(True, index=h.index))
+    jk = h["jockey_key"].where(h["jockey_key"].astype("string").str.len() > 0) if "jockey_key" in h else pd.Series(pd.NA, index=h.index)
+    out = pd.DataFrame(index=h.index)
+    out["y_markt"], out["y_roh"] = me["ue_z"], me["pos_plus"]
+    for name, y, prior in (("x_markt", me["ue_z"], 0.0), ("x_roh", me["pos_plus"], 0.5)):
+        x = pd.Series(_jockey_fenster(h["date"], jk, y, H9_FENSTER, H9_K, prior), index=h.index)
+        out[name] = x - x.groupby(h["race_id"]).transform("mean")
+    out["jockey_da"] = jk.notna()
+    return out
+
+
+def _steigung(d: pd.DataFrame, x: str, y: str) -> dict:
+    """Steigung von y auf x innerhalb der Rennen (beide je Rennen zentriert), mit Standardfehler."""
+    d = d[[x, y, "race_id"]].dropna()
+    if len(d) < 3:
+        return {"n": len(d), "b": np.nan, "se": np.nan}
+    xc = d[x] - d.groupby("race_id")[x].transform("mean")
+    yc = d[y] - d.groupby("race_id")[y].transform("mean")
+    sxx = float((xc ** 2).sum())
+    if sxx <= 0:
+        return {"n": len(d), "b": np.nan, "se": np.nan}
+    b = float((xc * yc).sum()) / sxx
+    fg = len(d) - d["race_id"].nunique() - 1
+    s2 = float(((yc - b * xc) ** 2).sum()) / fg if fg > 0 else np.nan
+    return {"n": len(d), "b": b, "se": np.sqrt(s2 / sxx)}
+
+
+def _heterogenitaet(b: np.ndarray, se: np.ndarray) -> dict:
+    """DerSimonian-Laird: Ø Steigung, wahre Streuung τ zwischen den Gruppen, Q-Test, I² (Anteil echter Unterschiede)."""
+    from scipy import stats
+    ok = np.isfinite(b) & np.isfinite(se) & (se > 0)
+    b, se = b[ok], se[ok]
+    k = len(b)
+    if k < 2:
+        return {"gruppen": k, "b_schnitt": np.nan, "tau": np.nan, "Q": np.nan, "p": np.nan, "I2": np.nan}
+    w = 1 / se ** 2
+    bq = float((w * b).sum() / w.sum())
+    Q = float((w * (b - bq) ** 2).sum())
+    tau2 = max(0.0, (Q - (k - 1)) / (w.sum() - (w ** 2).sum() / w.sum()))
+    return {"gruppen": k, "b_schnitt": bq, "tau": np.sqrt(tau2), "Q": Q, "p": float(stats.chi2.sf(Q, k - 1)),
+            "I2": max(0.0, (Q - (k - 1)) / Q) if Q > 0 else 0.0}
+
+
+def jockey_faktor(d: pd.DataFrame, schluessel: list[str], x: str, y: str, min_n: int | None = None) -> tuple[pd.DataFrame, dict]:
+    """Steigung je Gruppe (ganz und je Hälfte) und die Stabilitäts-Kennzahlen.
+
+    Hälften: „zeit“ = erste gegen zweite Hälfte der Renntage (zählt für die Vorhersage), „woche“ = gerade gegen
+    ungerade Kalenderwoche (gleicher Zeitraum, misst reines Rauschen). Gruppen nur, wenn beide Hälften beider Teilungen
+    mindestens min_n Ritte haben.
+    Kennzahlen: r_zeit / r_woche = Korrelation der Gruppen-Steigungen zwischen den Hälften (≈ 0 = Rauschen),
+    tau = wahre Streuung der Steigung zwischen den Gruppen, I² = Anteil echter Unterschiede an der Streuung, p (Q-Test).
+    b_eb = Steigung zum Schnitt geschrumpft (empirischer Bayes) – so ginge der Faktor ins Modell."""
+    min_n = H9_MIN if min_n is None else min_n
+    d = d.dropna(subset=[x, y] + schluessel)
+    tage = np.sort(d["date"].unique())
+    if not len(tage):
+        return pd.DataFrame(), {}
+    mitte = tage[len(tage) // 2]
+    teil = {"zeit": d["date"] < mitte, "woche": d["date"].dt.isocalendar().week.astype(int) % 2 == 0}
+    zeilen = []
+    for k, g in d.groupby(schluessel, sort=False):
+        z = {"gruppe": " · ".join(map(str, k if isinstance(k, tuple) else (k,))), **_steigung(g, x, y)}
+        genug = True
+        for tn, m in teil.items():
+            for s_, mm in (("1", m.loc[g.index]), ("2", ~m.loc[g.index])):
+                r = _steigung(g[mm], x, y)
+                z[f"b_{tn}{s_}"], z[f"se_{tn}{s_}"] = r["b"], r["se"]
+                genug &= r["n"] >= min_n
+        if genug:
+            zeilen.append(z)
+    t = pd.DataFrame(zeilen)
+    if t.empty:
+        return t, {"gruppen": 0}
+    het = _heterogenitaet(t["b"].to_numpy(), t["se"].to_numpy())
+    tau2 = het["tau"] ** 2 if np.isfinite(het["tau"]) else 0.0
+    t["b_eb"] = het["b_schnitt"] + tau2 / (tau2 + t["se"] ** 2) * (t["b"] - het["b_schnitt"])
+    kz = dict(het)
+    for tn in teil:
+        a, b = t[f"b_{tn}1"], t[f"b_{tn}2"]
+        ok = a.notna() & b.notna()
+        kz[f"r_{tn}"] = float(np.corrcoef(a[ok], b[ok])[0, 1]) if ok.sum() >= 3 else np.nan
+        kz[f"rho_{tn}"] = float(a[ok].rank().corr(b[ok].rank())) if ok.sum() >= 3 else np.nan
+        # erwartete Korrelation, wenn nur τ echt ist: τ² / (τ² + Ø se²) je Hälfte – zum Vergleich mit r
+        se2 = ((t[f"se_{tn}1"] ** 2 + t[f"se_{tn}2"] ** 2) / 2)[ok].mean()
+        kz[f"r_erwartet_{tn}"] = tau2 / (tau2 + se2) if se2 > 0 else np.nan
+    return t.sort_values("b", ascending=False).reset_index(drop=True), kz
+
+
+def h9(h: pd.DataFrame):
+    """Jockey-Bahnfaktor: Stabilität der Jockey-Steigung je Bahn (und je Boden, Distanz, Feldgröße, Rennart) über zwei
+    Hälften, dazu ein Test außerhalb der Stichprobe: Steigung je Bahn aus dem Lernteil (geschrumpft), im Testteil
+    jockey × Bahnfaktor im bedingten Logit neben dem Markt (koef > 0 = auf jockeyabhängigen Bahnen zählt guter
+    Jockey mehr, als der Markt annimmt)."""
+    m9 = h9_merkmale(h)
+    d = h.drop(columns=m9.columns, errors="ignore").join(m9)
+    if "psf" not in d:
+        d["psf"] = d["going_pmu"].eq("PSF")
+    if "feld_klasse" not in d:
+        d["feld_klasse"] = d["n_runners"].map(rc.feld_klasse)
+    zus, tabellen = [], {}
+    for var, (x, y) in H9_VARIANTEN.items():
+        for gname, schl in H9_GRUPPEN.items():
+            if not all(c in d for c in schl):
+                continue
+            t, kz = jockey_faktor(d, schl, x, y)
+            zus.append({"variante": var, "gruppierung": gname, **kz})
+            tabellen[f"h9_{var}_{gname}"] = t
+    zf = pd.DataFrame(zus)
+    with pd.option_context("display.width", 220, "display.max_rows", 200, "display.float_format", "{:.3f}".format):
+        print("\nH9 Stabilität der Jockey-Steigung (r_zeit/r_woche: Korrelation der Gruppen-Steigungen zwischen den "
+              "Hälften; r_erwartet: so hoch, wenn τ echt ist; I² Anteil echter Unterschiede)")
+        print(zf.to_string(index=False))
+        for var in H9_VARIANTEN:
+            t = tabellen.get(f"h9_{var}_Bahn")
+            if t is not None and len(t):
+                print(f"\nH9 je Bahn ({var}), höchste und niedrigste Steigung:")
+                sp = ["gruppe", "n", "b", "se", "b_eb", "b_zeit1", "b_zeit2", "b_woche1", "b_woche2"]
+                print(pd.concat([t.head(10), t.tail(10)]).drop_duplicates("gruppe")[sp].to_string(index=False))
+    tabellen["h9_zusammenfassung"] = zf
+
+    # Test außerhalb der Stichprobe: Bahnfaktor nur aus dem Lernteil, angewandt auf den Testteil
+    lern, test = d[~d["test"]], d[d["test"]].copy()
+    tl, kl = jockey_faktor(lern, ["course_key"], "x_markt", "y_markt", min_n=H9_MIN // 2)
+    fak = dict(zip(tl["gruppe"], tl["b_eb"])) if len(tl) else {}
+    bq = kl.get("b_schnitt", np.nan)
+    test["bahn_jockey"] = test["course_key"].astype(str).map(fak)
+    test["jk"] = test["x_markt"].fillna(0)
+    test["jk_x_bahn"] = (test["jk"] * (test["bahn_jockey"] - bq)).fillna(0)       # Abweichung vom Schnitt der Bahnen
+    hoch = test["bahn_jockey"] >= test["bahn_jockey"].quantile(0.75) if test["bahn_jockey"].notna().any() else test["jk"] > 1e9
+    tief = test["bahn_jockey"] <= test["bahn_jockey"].quantile(0.25) if test["bahn_jockey"].notna().any() else test["jk"] > 1e9
+    gut = test["x_markt"] >= test["x_markt"].quantile(0.8)
+    gruppen = [("H9", "bester Jockey-Fünftel, Bahn mit hohem Jockey-Faktor (oberes Viertel)", gut & hoch),
+               ("H9", "bester Jockey-Fünftel, Bahn mit niedrigem Jockey-Faktor (unteres Viertel)", gut & tief),
+               ("H9", "bester Jockey-Fünftel, alle Bahnen", gut)]
+    modelle = [("H9 Jockey-Können (gegen Markt)", test, ["jk"]),
+               ("H9 Jockey-Können × Bahnfaktor (aus Lernteil)", test, ["jk", "jk_x_bahn"])]
+    return gruppen, modelle, tabellen
+
+
+# --------------------------------------------------------------------------
 def run(base: Path | None = None, *, hist: pd.DataFrame | None = None, out: Path | None = None,
         nur: list[str] | str | None = None):
     """nur: nur diese Hypothesen rechnen, z. B. nur="H7" oder nur=["H2", "H7"] (Vorgabe: alle)."""
@@ -562,12 +748,15 @@ def run(base: Path | None = None, *, hist: pd.DataFrame | None = None, out: Path
         hist = rb.laden(Path(base))
     h = merkmale(hist)
     print(f"{h['race_id'].nunique():,} Rennen, Test ab {h.loc[h['test'], 'date'].min():%d.%m.%Y} (H1, H4, H6 nur im Testteil)")
-    zeilen, koef = [], []
-    for name, fn in [("H1", h1), ("H2", h2), ("H3", h3), ("H4", h4), ("H5", lambda x: h5(x, base)), ("H6", h6), ("H7", h7), ("H8", h8)]:
+    zeilen, koef, extra = [], [], {}
+    for name, fn in [("H1", h1), ("H2", h2), ("H3", h3), ("H4", h4), ("H5", lambda x: h5(x, base)), ("H6", h6), ("H7", h7), ("H8", h8),
+                     ("H9", h9)]:
         if nur and name not in nur:
             continue
         try:
-            gruppen, modelle = fn(h)
+            res = fn(h)
+            gruppen, modelle = res[0], res[1]
+            extra.update(res[2] if len(res) > 2 else {})      # zusätzliche Tabellen (H9: Steigung je Gruppe)
         except Exception as e:                       # eine Hypothese darf die anderen nicht aufhalten
             print(f"{name}: Fehler {type(e).__name__}: {e}")
             continue
@@ -591,5 +780,7 @@ def run(base: Path | None = None, *, hist: pd.DataFrame | None = None, out: Path
         tag = f"{pd.Timestamp.today():%Y%m%d}" + (("_" + "_".join(sorted(nur))) if nur else "")
         gr.to_csv(ziel / f"hypothesen_gruppen_{tag}.csv", index=False)
         ko.to_csv(ziel / f"hypothesen_logit_{tag}.csv", index=False)
+        for k, t in extra.items():
+            t.to_csv(ziel / f"{k.replace(' × ', '_x_').replace(' ', '_')}_{tag}.csv", index=False)
         print(f"\ngespeichert: {ziel}/hypothesen_*_{tag}.csv")
-    return {"gruppen": gr, "logit": ko}
+    return {"gruppen": gr, "logit": ko, **extra}
