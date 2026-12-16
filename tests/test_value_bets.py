@@ -239,7 +239,10 @@ def _node_sim(pool, faelle):
     daten = json.dumps(vb.dashboard_daten(pool))
     js = (sim + f"\nconst pool = zeilen({daten});\nconst faelle = {json.dumps(faelle)};\n"
           "console.log(JSON.stringify(faelle.map(([f, v, w]) => simulieren(pool, f, v, 1000, w || 'ew'))));")
-    out = subprocess.run([node, "-e", js], capture_output=True, text=True, check=True).stdout
+    import tempfile
+    with tempfile.TemporaryDirectory() as d:          # als Datei: „node -e“ stößt an die Längengrenze eines Arguments
+        (Path(d) / "sim.js").write_text(js, encoding="utf-8")
+        out = subprocess.run([node, str(Path(d) / "sim.js")], capture_output=True, text=True, check=True).stdout
     return json.loads(out)
 
 

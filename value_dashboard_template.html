@@ -130,6 +130,10 @@ p { margin: 0; }
 .hinweis { font-size: 12px; color: var(--warn-fg); }
 .hinweis:empty { display: none; }
 
+.ab_tab { overflow-x: auto; } .ab_tab table { width: 100%; border-collapse: collapse; font-size: 12px; white-space: nowrap; }
+.ab_tab td, .ab_tab th { padding: 6px 8px; text-align: right; border-bottom: 1px solid var(--line); }
+.ab_tab th { font-weight: 500; color: var(--text2); } .ab_tab td:first-child, .ab_tab th:first-child { text-align: left; }
+.ab_tab tr:last-child td { border-bottom: 0; }
 .tabelle { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
 .tabelle[hidden] { display: none; }
 .wz { width: 100%; display: grid; grid-template-columns: 1.3fr 1fr 1fr .8fr; gap: 8px; padding: 10px 14px; border: 0;
@@ -216,8 +220,10 @@ button.wz { min-height: 44px; cursor: pointer; }
   </button>
   <div class="blatt" id="blatt" hidden>
     <label class="feld">Einsatz <select id="st">
+      <option value="ab">gestaffelt A/B: A max(⅛ Kelly, 1 %, 5 €) · B min(max(⅛ Kelly, 1,5 %, 5 €), 3 %)</option>
       <option value="agent">wie Wett-Agent: max(⅛ Kelly, 1 %, 5 €)</option><option value="kelly8">⅛ Kelly</option><option value="kelly4">¼ Kelly</option><option value="kelly2">½ Kelly</option>
-      <option value="kelly1">1/1 Kelly</option><option value="level10">10 € fest</option><option value="level1p">1 % der Bank</option></select></label>
+      <option value="kelly1">1/1 Kelly</option><option value="level1">1 € fest</option><option value="level10">10 € fest</option><option value="level1p">1 % der Bank</option></select></label>
+    <label class="feld" title="Regel A/B (wettregel.json): Modell-Rang 1 mit Value &gt; 0 und Value-Faktor ≥ 1,00; Modell-Rang 2 ebenso, wenn Rang 1 im Rennen keinen Value hat; höchstens 1 je Rennen. B = A mit Value-Anteil (Rang ≥ 4 mit Value ÷ (Starter − 3)) ≤ 0,20. Die übrigen Filter schränken zusätzlich ein">Regel A/B <input type="checkbox" id="ab"></label>
     <label class="feld">Wettart <select id="wa"><option value="sieg">nur Sieg</option><option value="ew">Each-Way</option></select></label>
     <label class="feld" title="Schatten = Vorwärtstest mit PMU-Prognose-Schicht (nicht auf der Karte angezeigt), nur Tage mit Schattenversion">Faire Quote
       <select id="chance"><option value="karte">Karte</option><option value="schatten">Schatten</option></select></label>
@@ -271,6 +277,7 @@ button.wz { min-height: 44px; cursor: pointer; }
     <label class="feld" title="nur das Pferd mit dem höchsten Kelly-Anteil seines Rennens (verglichen mit allen Startern)">Höchster Kelly je Rennen <input type="checkbox" id="tk"></label>
     <label class="feld" title="nur das Pferd mit dem höchsten Wert (Value) seines Rennens (verglichen mit allen Startern)">Höchster Wert je Rennen <input type="checkbox" id="tw"></label>
     <div class="knoepfe"><button type="button" class="knopf" id="zurueck">Auf Vorgabe zurück</button>
+      <button type="button" class="knopf" id="alte_regel" title="bisherige Modell-Regel bis 15.12.2026: Modell-Rang ≤ 3 (Rang 3 nur mit höchstem Kelly), Value-Faktor ≥ 1,05, Einsatz wie Wett-Agent">Alte Modell-Regel</button>
       <button type="button" class="knopf primaer" id="fertig">Fertig</button></div>
   </div>
 </section>
@@ -286,6 +293,15 @@ button.wz { min-height: 44px; cursor: pointer; }
   <p><b>Lesart:</b> <span id="lesart"></span></p>
 </div>
 <p class="hinweis" id="hinweis"></p>
+
+<div id="ab_bereich" hidden>
+  <h2>Regel A/B</h2>
+  <p class="klein" id="ab_info"></p>
+  <h3 id="ab_rueck_titel">Rückblick</h3>
+  <div class="tabelle ab_tab" id="ab_rueck"></div>
+  <h3 id="ab_vor_titel">Vorwärtstest</h3>
+  <div class="tabelle ab_tab" id="ab_vor"></div>
+</div>
 
 <div id="claude_bereich" hidden>
   <h2>Claude-Tipps</h2>
@@ -452,8 +468,39 @@ function grenzrangKelly(rows, maxRang) {
     if (b === undefined || k(r) > k(b) + 1e-12 || (Math.abs(k(r) - k(b)) <= 1e-12 && r.no < b.no)) best[r.race_id] = r; }
   return rows.filter(r => (r.mrang ?? r.rank_fq) < maxRang || best[r.race_id] === r);
 }
+// Regel A/B (wie wettregel.ab_rennen / value_bets.regel_ab_spalten): A = Modell-Rang 1 mit Value > 0 und Value-Faktor
+// ≥ vf_min, oder Rang 2 ebenso, wenn Rang 1 im Rennen keinen Value hat (fehlt er: kein Value); höchstens 1 je Rennen
+// (höchster Kelly-Anteil, dann kleinere Nummer). B = A und Value-Anteil (Rang ≥ 4 mit Value > 0 ÷ max(n − 3, 1))
+// ≤ anteil_max. Parameter aus wettregel.json (DATA.regel_ab)
+const AB = Object.assign({vf_min: 1, anteil_max: 0.2, kelly: 0.125, bank_teil_a: 0.01, bank_teil_b: 0.015, deckel_b: 0.03,
+  mindest: 5, seit: null}, (typeof DATA !== 'undefined' && DATA && DATA.regel_ab) || {});
+const WTOL = 1e-6;
+const _hatValue = s => Number.isFinite(s.wert) && s.wert > WTOL;
+function abRennen(starter, n) {
+  const r1 = starter.some(s => s.mrang === 1 && _hatValue(s));
+  const anteil = starter.filter(s => (s.mrang || 0) >= 4 && _hatValue(s)).length / Math.max(n - 3, 1);
+  const passend = starter.filter(s => _hatValue(s) && Number.isFinite(s.vf) && s.vf >= AB.vf_min - WTOL
+    && (s.mrang === 1 || (s.mrang === 2 && !r1)));
+  if (!passend.length) return {anteil, no: null, klasse: null};
+  const k = s => Number.isFinite(s.kelly) ? s.kelly : -Infinity;
+  const s = passend.reduce((b, x) => k(x) > k(b) || (k(x) === k(b) && x.no < b.no) ? x : b);
+  return {anteil, no: s.no, klasse: anteil <= AB.anteil_max + WTOL ? 'B' : 'A'};
+}
+function regelAB(pool) {
+  const je = new Map();
+  for (const r of pool) { if (!je.has(r.race_id)) je.set(r.race_id, []); je.get(r.race_id).push(r); }
+  const erg = new Map();
+  for (const [rid, rs] of je) {
+    const st = rs.map(r => ({no: r.no, mrang: r.mrang ?? r.rank_fq ?? null, wert: r.wert, vf: r.vf,
+      kelly: r.fk_sieg > 1 && Number.isFinite(r.wert) ? r.wert / (r.fk_sieg - 1) : null}));
+    erg.set(rid, abRennen(st, rs[0].n));
+  }
+  return pool.map(r => { const e = erg.get(r.race_id);
+    return {...r, klasse: e.no === r.no ? e.klasse : null, anteil: e.anteil}; });
+}
 function auswahl(pool, f) {
   if (f.claude) return pool.filter(r => CLAUDE_TIPPS.includes(r.claude));
+  if (f.regel_ab) pool = regelAB(pool).filter(r => r.klasse);
   const x = f.mode_value;
   const topK = f.top_kelly_rennen ? besteImRennen(pool, r => r.wert / (r.fk_sieg - 1)) : null;
   const topW = f.top_wert_rennen ? besteImRennen(pool, r => r.wert) : null;
@@ -496,10 +543,20 @@ function agentEinsatz(bank, p, fk, nap) {
   return Math.floor(Math.max(...teile) + 0.5);
 }
 // faktor: Anteil der vollen Wette (BET = ½), vor dem Runden; bei 'agent' entscheidet nap (NAP-Formel) statt faktor
-function einsatz(bank, p, fk, v, faktor = 1, nap = false) {
+// gestaffelt A/B (wettregel.einsatz_ab): A (auch ohne Klasse) max(⅛ Kelly, 1 %, 5 €), B min(max(⅛ Kelly, 1,5 %, 5 €), 3 %)
+function einsatzAB(bank, p, fk, klasse) {
+  const b = klasse === 'B', teile = [AB.mindest, bank * (b ? AB.bank_teil_b : AB.bank_teil_a)];
+  if (p && fk > 1) teile.push(bank * (p * fk - 1) / (fk - 1) * AB.kelly);
+  let x = Math.max(...teile);
+  if (b) x = Math.min(x, bank * AB.deckel_b);
+  return Math.floor(x + 0.5);
+}
+function einsatz(bank, p, fk, v, faktor = 1, nap = false, klasse = null) {
+  if (v === 'ab') return einsatzAB(bank, p, fk, klasse);
   if (v === 'agent') return agentEinsatz(bank, p, fk, nap);
   let roh;
-  if (v === 'level10') roh = 10;
+  if (v === 'level1') roh = 1;
+  else if (v === 'level10') roh = 10;
   else if (v === 'level50') roh = 50;
   else if (v === 'level1p') roh = 0.01 * bank;
   else roh = bank * KELLY[v] * Math.max(0, (p * fk - 1) / (fk - 1));
@@ -761,7 +818,7 @@ function simulieren(pool, f, variant, start = 1000, wettart = 'ew') {
     let gs = 0, gp = 0, n = 0;
     for (const r of sel.filter(r => r.date === tag)) {
       if (r.nr === true) continue;                                   // Nichtstarter: Wette erstattet
-      const st = f.claude ? claudeEinsatz(bs, r, variant) : einsatz(bs, r.p, r.fk_sieg, variant);
+      const st = f.claude ? claudeEinsatz(bs, r, variant) : einsatz(bs, r.p, r.fk_sieg, variant, 1, false, r.klasse);
       if (st <= 0) continue;
       const [g_s, t_s] = bein(st, r.fk_sieg, r.won, r.sieger_n);
       const qPlatz = wettart === 'ew' && _da(r.fk_platz) ? r.fk_platz : null;   // nur Sieg: kein Platzbein
@@ -779,6 +836,33 @@ function simulieren(pool, f, variant, start = 1000, wettart = 'ew') {
   const pSim = pool.filter(r => tage.includes(r.date));          // Pool der simulierten Tage
   return {bets, days, kpi: kpis(bets, days, start, pSim, sel), kurs: kursVerlauf(bets, pSim),
           mt: modellTotoVerlauf(sel), woche: wochenBlick(sel, f.toto_abzug ?? TOTO_ABZUG)};
+}
+
+// Regel A/B getrennt nach A gesamt, B, A ohne B (wie value_bets.ab_auswertung); von/bis JJJJMMTT einschließlich
+const AB_GRUPPEN = [['A gesamt', ['A', 'B']], ['B', ['B']], ['A ohne B', ['A']]];
+function abAuswertung(bets, start = 1000, von = null, bis = null) {
+  const cmp = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+  const b = bets.filter(x => x.klasse && x.date >= (von || '') && x.date <= (bis || '99999999'))
+    .sort((a, c) => cmp(a.date, c.date) || cmp(a.race_id, c.race_id) || a.no - c.no);
+  return AB_GRUPPEN.map(([gruppe, kl]) => {
+    const g = b.filter(x => kl.includes(x.klasse)), n = g.length;
+    if (!n) return {gruppe, n, siege: null, trefferquote: null, platzquote: null, gewinn: null, einsatz: null, roi: null,
+      roi_ohne_top3: null, wochen_plus: null, wochen: null, rueckgang: null, rueckgang_anteil: null, fk_mittel: null, toto_mittel: null};
+    const pr = g.map(x => x.profit), sk = g.map(x => x.stake), sum = a => a.reduce((s, v) => s + v, 0);
+    const top = new Set(pr.map((v, i) => [v, i]).sort((a, c) => (c[0] - a[0]) || (a[1] - c[1])).slice(0, 3).map(z => z[1]));
+    const wk = {};
+    g.forEach((x, i) => { const k = isoWoche(x.date).key; wk[k] = (wk[k] || 0) + pr[i]; });
+    let bank = start, hoch = start, rg = 0, rgHoch = start;
+    for (const v of pr) { bank += v; if (bank > hoch) hoch = bank; if (hoch - bank > rg) { rg = hoch - bank; rgHoch = hoch; } }
+    const toto = g.map(x => x.toto_end).filter(v => v !== null && v !== undefined && Number.isFinite(v));
+    const siege = g.filter(x => x.won).length;
+    return {gruppe, n, siege, trefferquote: siege / n, platzquote: g.filter(x => x.placed).length / n,
+      gewinn: rhu(sum(pr), 2), einsatz: sum(sk), roi: sum(sk) ? sum(pr) / sum(sk) : null,
+      roi_ohne_top3: (() => { const s = sum(sk.filter((_, i) => !top.has(i))); return s ? sum(pr.filter((_, i) => !top.has(i))) / s : null; })(),
+      wochen_plus: Object.values(wk).filter(v => v > 1e-9).length, wochen: Object.keys(wk).length,
+      rueckgang: rhu(rg, 2), rueckgang_anteil: rg > 0 ? rg / rgHoch : (start > 0 ? 0 : null),
+      fk_mittel: sum(g.map(x => x.fk_sieg)) / n, toto_mittel: toto.length ? sum(toto) / toto.length : null};
+  });
 }
 
 // Claude-Tipps nach NAP / BET und abgelehnte Kandidaten (als volle Wette), Einsätze aus fester Bank – wie
@@ -965,9 +1049,11 @@ if (typeof module !== 'undefined') module.exports = {fktKlasse, simulieren, toto
   // ---- Strategie (Vorgabe = Tipp-Strategie der Karte)
   // Vorgabe = Modell-Regel der Karte und des Wett-Agenten: Modell-Rang ≤ 3, Value-Faktor ≥ 1,05, Value ≥ 0;
   // Rang 1–2 alle, Rang 3 nur mit dem höchsten Kelly-Anteil der gefilterten im Rennen
-  const VORGABE = {...{st: 'kelly8', wa: 'sieg', chance: 'karte', minw: '0', mk: '0', jv: '0', ejr: '', mr: '3', rk: true, fkv: '1', fkb: '50', fkrv: '0', fkrb: '1', mrrv: '0', mrrb: '1', fkt: '11111', vf: '1.05', nv: '2', nb: '20', ra: '', ak: '', tk: false, tw: false}, ...((DATA && DATA.vorgabe) || {})};   // jüngster Eintrag aus wettregel.json (value_bets)
+  const VORGABE = {...{st: 'kelly8', wa: 'sieg', chance: 'karte', minw: '0', mk: '0', jv: '0', ejr: '', mr: '3', rk: true, fkv: '1', fkb: '50', fkrv: '0', fkrb: '1', mrrv: '0', mrrb: '1', fkt: '11111', vf: '1.05', nv: '2', nb: '20', ra: '', ak: '', tk: false, tw: false, ab: false}, ...((DATA && DATA.vorgabe) || {})};   // jüngster Eintrag aus wettregel.json (value_bets)
   const FELDER = Object.keys(VORGABE), ZAHLEN = ['minw', 'mk', 'jv', 'mr', 'fkv', 'fkb', 'fkrv', 'fkrb', 'mrrv', 'mrrb', 'vf', 'nv', 'nb'];
-  const EINSATZ = {agent: 'wie Wett-Agent', kelly8: '⅛ Kelly', kelly4: '¼ Kelly', kelly2: '½ Kelly', kelly1: '1/1 Kelly', level10: '10 € fest', level50: '50 € fest', level1p: '1 % der Bank'};
+  // bisherige Modell-Regel (bis 15.12.2026), weiter wählbar
+  const ALTE_REGEL = {...VORGABE, st: 'agent', mr: '3', rk: true, vf: '1.05', ab: false};
+  const EINSATZ = {ab: 'gestaffelt A/B', level1: '1 € fest', agent: 'wie Wett-Agent', kelly8: '⅛ Kelly', kelly4: '¼ Kelly', kelly2: '½ Kelly', kelly1: '1/1 Kelly', level10: '10 € fest', level50: '50 € fest', level1p: '1 % der Bank'};
   // Claude-Tipps: eigene Einsatz-Variante und Wettart (im Browser gemerkt)
   const C_VORGABE = {c_st: 'level50', c_wa: 'sieg'};
   for (const [k, v] of Object.entries(C_VORGABE)) {
@@ -975,7 +1061,7 @@ if (typeof module !== 'undefined') module.exports = {fktKlasse, simulieren, toto
     $(k).value = w;
     $(k).addEventListener('change', () => { try { localStorage.setItem('vd-' + k, $(k).value); } catch (e) { /* ohne Speicher */ } neu(); });
   }
-  const HAKEN = ['rk', 'tk', 'tw'];
+  const HAKEN = ['rk', 'tk', 'tw', 'ab'];
   const JE_RENNEN_TEXT = {kelly: 'Kelly', wert: 'Value', vf: 'Value-Faktor', mrang: 'Modell-Rang'};
   const setzeFelder = w => { for (const k of FELDER) $(k)[HAKEN.includes(k) ? 'checked' : 'value'] = w[k]; mehrfachZeigen(); };
   const leseFelder = () => Object.fromEntries(FELDER.map(k => [k, HAKEN.includes(k) ? $(k).checked : $(k).value]));
@@ -1036,7 +1122,7 @@ if (typeof module !== 'undefined') module.exports = {fktKlasse, simulieren, toto
     const gleich = FELDER.every(k => ZAHLEN.includes(k) ? zahl(w[k]) === zahl(VORGABE[k]) : w[k] === VORGABE[k]);
     const jv = Math.max(0, Math.floor(zahl(w.jv)));
     $('strat_titel').textContent = gleich ? 'Tipp-Strategie' : 'Eigene Auswahl';
-    $('strat_text').textContent = [EINSATZ[w.st], w.wa === 'ew' ? 'Each-Way' : 'nur Sieg', `Wert ≥ ${kurz(zahl(w.minw))}`,
+    $('strat_text').textContent = [w.ab ? 'Regel A/B' : null, EINSATZ[w.st], w.wa === 'ew' ? 'Each-Way' : 'nur Sieg', `Wert ≥ ${kurz(zahl(w.minw))}`,
       `Kelly ≥ ${kurz(zahl(w.mk))} %`, jv ? `≤ ${jv} je Veranst.` : 'alle je Veranst.', w.ejr ? `1 je Rennen (${JE_RENNEN_TEXT[w.ejr] || w.ejr})` : null,
       Math.floor(zahl(w.mr)) > 0 ? `Modell-Rang ≤ ${Math.floor(zahl(w.mr))}${w.rk ? ` (Rang ${Math.floor(zahl(w.mr))} nur mit höchstem Kelly)` : ''}` : null,
       fkVon(w) || fkBis(w) ? `FK ${fkVon(w) ? kurz(fkVon(w)) : '1'}–${fkBis(w) ? kurz(fkBis(w)) : '∞'}` : null,
@@ -1304,6 +1390,32 @@ if (typeof module !== 'undefined') module.exports = {fktKlasse, simulieren, toto
   let zeitraum = 'gesamt';
   let art = 'modell';                          // Strategie: Tipp-Strategie (Modell, Filter) oder Claude-Tipps (Durchgänge)
   try { if (localStorage.getItem('vd-art') === 'claude') art = 'claude'; } catch (e) { /* ohne Speicher */ }
+  // Regel A/B: A gesamt, B, A ohne B – Rückblick (bis zum Tag vor dem Start der Regel) und Vorwärtstest (ab da)
+  function abZeigen(F, res, start) {
+    $('ab_bereich').hidden = !F.regel_ab;
+    if (!F.regel_ab) return;
+    const seit = (AB.seit || '').replace(/-/g, '');
+    const vorher = seit ? (() => { const t = Date.UTC(+seit.slice(0, 4), +seit.slice(4, 6) - 1, +seit.slice(6, 8)) - 864e5;
+      return new Date(t).toISOString().slice(0, 10).replace(/-/g, ''); })() : null;
+    $('ab_info').textContent = `Wetten der gewählten Einstellung, getrennt nach Klasse (Einsatz wie oben gewählt, Bank ${nf(start, 0)} €).`
+      + (seit ? ` Die Regel ist auf den Daten bis ${fd(vorher)} gebaut: diese Zeit ist nur Rückblick, ehrlich bewertet wird der Vorwärtstest ab ${fd(seit)}.` : '')
+      + ' Größter Rückgang: Bank ab Start plus Gewinn der Gruppe; in % nur bei A gesamt (B und A ohne B setzen aus der ganzen Bank).';
+    $('ab_rueck_titel').textContent = seit ? `Rückblick (bis ${fd(vorher)})` : 'Alle Daten';
+    $('ab_vor_titel').textContent = seit ? `Vorwärtstest (ab ${fd(seit)})` : '';
+    $('ab_vor_titel').hidden = $('ab_vor').hidden = !seit;
+    const roi = x => ok(x) ? sg(100 * x, 1) + ' %' : '–';
+    const tab = G => '<table><tr><th>Gruppe</th><th>Wetten</th><th>Siege</th><th>Treffer</th><th>Platz</th><th>Gewinn</th>'
+      + '<th>ROI</th><th>ROI ohne Top 3</th><th>Wochen im Plus</th><th>größter Rückgang</th><th>Ø Festkurs</th><th>Ø Toto</th></tr>'
+      + G.map(g => `<tr><td>${esc(g.gruppe)}</td><td>${g.n}</td><td>${g.n ? g.siege : '–'}</td><td>${pct(g.trefferquote)}</td>`
+        + `<td>${pct(g.platzquote)}</td><td class="${klasse(g.gewinn)}">${ok(g.gewinn) ? sg(g.gewinn, 2) + ' €' : '–'}</td>`
+        + `<td class="${klasse(g.roi)}">${roi(g.roi)}</td><td class="${klasse(g.roi_ohne_top3)}">${roi(g.roi_ohne_top3)}</td>`
+        + `<td>${g.n ? `${g.wochen_plus} von ${g.wochen}` : '–'}</td>`
+        + `<td>${ok(g.rueckgang) ? nf(g.rueckgang, 2) + ' €' + (ok(g.rueckgang_anteil) && g.gruppe === 'A gesamt' ? ` (${nf(100 * g.rueckgang_anteil, 1)} %)` : '') : '–'}</td>`
+        + `<td>${ok(g.fk_mittel) ? nf(g.fk_mittel, 2) : '–'}</td><td>${ok(g.toto_mittel) ? nf(g.toto_mittel, 2) : '–'}</td></tr>`).join('')
+      + '</table>';
+    $('ab_rueck').innerHTML = tab(abAuswertung(res.bets, start, null, seit ? vorher : null));
+    if (seit) $('ab_vor').innerHTML = tab(abAuswertung(res.bets, start, seit, null));
+  }
   function claudeTabelle() {
     const roi = x => ok(x) ? sg(100 * x, 0) + ' %' : '–';
     const G = claudeAuswertung(pool.filter(r => zeitraum === 'gesamt' || isoWoche(r.date).key === zeitraum),
@@ -1491,7 +1603,8 @@ if (typeof module !== 'undefined') module.exports = {fktKlasse, simulieren, toto
                mr_rang_min: Math.min(1, Math.max(0, zahl(w.mrrv))), mr_rang_max: Math.min(1, Math.max(0, zahl(w.mrrb))),
                fkt_klassen: fktLesen(w.fkt), n_min: nVon(w), n_max: nBis(w),
                rennarten: mfLesen(w.ra), altersklassen: mfLesen(w.ak),
-               min_faktor: Math.max(0, zahl(w.vf)), top_kelly_rennen: !!w.tk, top_wert_rennen: !!w.tw, claude: cl};
+               min_faktor: Math.max(0, zahl(w.vf)), top_kelly_rennen: !!w.tk, top_wert_rennen: !!w.tw, claude: cl,
+               regel_ab: !cl && !!w.ab};
     const START = 1000;
     const res = simulieren(pool, F, cl ? cSt : w.st, START, cl ? cWa : w.wa);
     const pSim = cl ? pool : mitWert(chanceWaehlen(pool, F.chance)), selAlle = auswahl(pSim, F).filter(r => r.settled);
@@ -1513,6 +1626,7 @@ if (typeof module !== 'undefined') module.exports = {fktKlasse, simulieren, toto
     wochenTabelle(res.woche);
     rangTabelle(auswahl(pSim, {...F, max_rang: 0}).filter(r => r.settled && r.nr !== true).filter(inR), F.max_rang);
     if (cl) claudeTabelle();
+    abZeigen(F, res, START);
     kacheln(k, b);
     siegerChart(b);
     segment($('xachse'), [['wette', 'Wette'], ['tag', 'Tag'], ['woche', 'Woche'], ['monat', 'Monat']], xModus,
@@ -1558,6 +1672,7 @@ if (typeof module !== 'undefined') module.exports = {fktKlasse, simulieren, toto
   $('strat_knopf').onclick = () => blatt($('blatt').hidden);
   $('fertig').onclick = () => blatt(false);
   $('zurueck').onclick = () => { setzeFelder(VORGABE); reglerZeigen(); neu(); };
+  $('alte_regel').onclick = () => { setzeFelder(ALTE_REGEL); reglerZeigen(); neu(); };
   $('picks_knopf').onclick = () => { $('picks').hidden = !$('picks').hidden; picksKnopf(); };
   $('suche').addEventListener('input', pickListe);
   neu();

@@ -1,5 +1,5 @@
 {
-  "beschreibung": "Gültige Einstellung (Wettregel + Toto-Schwellen) mit Datum, siehe docs/umsetzungsplan_toto_2026-12-02.md Q33a, Q35-Q37, Q50. Neuer Eintrag statt Änderung; ehrlich bewertet wird nur ab 'ab' des jüngsten Eintrags, der Auswahl ('filter' ohne 'st') oder 'schwellen' ändert – eine reine Einsatz-Änderung ('st', 'einsatz') setzt die Frist nicht neu in Gang (Q50). 'filter' hat dieselben Felder wie VORGABE in value_dashboard_template.html; value_bets setzt den jüngsten als Vorgabe ins Dashboard. 'einsatz' (ab 2026-12-08): Parameter der Einsatz-Formel in wettregel.py. 'rang1_wert' (ab 2026-12-14): Modell-Rang 1 mit Value > diesem Wert (Value = Festkurs × Siegchance − 1, nicht der Value-Faktor) ist immer ein Modell-Tipp (ohne Value-Faktor-Bedingung); gilt nur für Wett-Agent und Karte (wettregel.modell_tipps), nicht für Dashboard-/Toto-Auswahl, und setzt die Frist nicht neu.",
+  "beschreibung": "Gültige Einstellung (Wettregel + Toto-Schwellen) mit Datum, siehe docs/umsetzungsplan_toto_2026-12-02.md Q33a, Q35-Q37, Q50. Neuer Eintrag statt Änderung; ehrlich bewertet wird nur ab 'ab' des jüngsten Eintrags, der Auswahl ('filter' ohne 'st') oder 'schwellen' ändert – eine reine Einsatz-Änderung ('st', 'einsatz') setzt die Frist nicht neu in Gang (Q50). 'filter' hat dieselben Felder wie VORGABE in value_dashboard_template.html; value_bets setzt den jüngsten als Vorgabe ins Dashboard. 'einsatz' (ab 2026-12-08): Parameter der Einsatz-Formel in wettregel.py. 'rang1_wert' (ab 2026-12-14): Modell-Rang 1 mit Value > diesem Wert (Value = Festkurs × Siegchance − 1, nicht der Value-Faktor) ist immer ein Modell-Tipp (ohne Value-Faktor-Bedingung); gilt nur für Wett-Agent und Karte (wettregel.modell_tipps), nicht für Dashboard-/Toto-Auswahl, und setzt die Frist nicht neu. 'regel_ab' (ab 2026-12-16): Regel A/B ersetzt Modell-Rang ≤ 3 / Value-Faktor ≥ 1,05 und rang1_wert (Wett-Agent, Karte; im Dashboard Filter 'ab' und Einsatz 'ab' = gestaffelt A/B). Felder: vf_min, anteil_max (B: Value-Anteil höchstens), kelly, bank_teil_a, bank_teil_b, deckel_b, mindest; siehe wettregel.py. Claude-Tipps (NAP/BET) unverändert mit 'einsatz'.",
   "eintraege": [
     {
       "ab": "2026-12-07",
@@ -90,6 +90,51 @@
         "tw": false
       },
       "rang1_wert": 0.0,
+      "einsatz": {
+        "kelly": 0.125,
+        "bank_teil": 0.01,
+        "mindest": 5.0,
+        "nap_faktor": 2.0
+      },
+      "schwellen": {
+        "toto_value_b": 0.0,
+        "toto_kandidat": 0.1
+      }
+    },
+    {
+      "ab": "2026-12-16",
+      "grund": "Regel A/B ersetzt die Modell-Regel (Modell-Rang ≤ 3, Value-Faktor ≥ 1,05) und rang1_wert, vom Nutzer am 16.12.2026 entschieden. A: Modell-Rang 1 mit Value > 0 und Value-Faktor ≥ 1,00; Modell-Rang 2 ebenso, wenn Rang 1 keinen Value hat; höchstens 1 je Rennen, nur Sieg zum Festkurs. B: A und Value-Anteil (Rang ≥ 4 mit Value > 0 ÷ max(Starter − 3, 1)) ≤ 0,20. Einsatz A max(1/8 Kelly, 1 %, 5 €), B min(max(1/8 Kelly, 1,5 %, 5 €), 3 %). Gebaut auf den Daten bis 15.12.2026 (Rückblick), Vorwärtstest ab hier. Claude-Tipps unverändert.",
+      "filter": {
+        "st": "ab",
+        "wa": "sieg",
+        "chance": "karte",
+        "minw": "0",
+        "mk": "0",
+        "jv": "0",
+        "ejr": "",
+        "mr": "0",
+        "rk": false,
+        "fkv": "1",
+        "fkb": "50",
+        "fkrv": "0",
+        "fkrb": "1",
+        "mrrv": "0",
+        "mrrb": "1",
+        "fkt": "11111",
+        "vf": "0",
+        "tk": false,
+        "tw": false,
+        "ab": true
+      },
+      "regel_ab": {
+        "vf_min": 1.0,
+        "anteil_max": 0.2,
+        "kelly": 0.125,
+        "bank_teil_a": 0.01,
+        "bank_teil_b": 0.015,
+        "deckel_b": 0.03,
+        "mindest": 5.0
+      },
       "einsatz": {
         "kelly": 0.125,
         "bank_teil": 0.01,

@@ -21,10 +21,14 @@ def _rennen(*starter):
                                              "fk": {"sieg": fk}} for no, p, vf, fk in starter]}
 
 
+ALT = wr.regel("2026-12-15")   # bisherige Modell-Regel; ab 16.12.2026 Regel A/B (tests/test_regel_ab.py)
+
+
 def test_regel_aus_juengstem_eintrag():
     r = wr.regel()
-    assert (r.rang_max, r.rang_immer, r.vf_min) == (3, 2, 1.05)
-    assert (r.kelly, r.bank_teil, r.mindest, r.nap_faktor) == (0.125, 0.01, 5.0, 2.0)
+    assert r.ab is not None and r.ab.anteil_max == 0.2                           # Regel A/B
+    assert (r.kelly, r.bank_teil, r.mindest, r.nap_faktor) == (0.125, 0.01, 5.0, 2.0)   # NAP/BET unverändert
+    assert (ALT.rang_max, ALT.rang_immer, ALT.vf_min, ALT.ab) == (3, 2, 1.05, None)
 
 
 def test_regel_nach_datum():
@@ -37,7 +41,7 @@ def test_regel_nach_datum():
 
 def test_modell_tipps_mit_kennzahlen():
     r = _rennen((1, 0.30, 1.10, 3.5), (2, 0.20, 1.06, 9.0), (3, 0.20, 1.20, 12.0), (4, 0.10, 2.0, 30.0))
-    ts = wr.modell_tipps(r)
+    ts = wr.modell_tipps(r, ALT)
     assert [t["no"] for t in ts] == [1, 2, 3]                 # Nr. 4: Rang 4
     t1 = ts[0]
     assert t1["mrang"] == 1 and t1["vf"] == 1.10
@@ -53,14 +57,14 @@ def test_einsatz_gleich_bet_multi():
 
 def test_markieren_schreibt_flags_und_regel():
     daten = {"races": {"R1C1": _rennen((1, 0.30, 1.10, 3.5), (2, 0.05, 1.0, 9.0))}}
-    n = wr.markieren(daten)
+    n = wr.markieren(daten, ALT)
     assert n == 1
     x1, x2 = daten["races"]["R1C1"]["runners"]
     assert x1["power"]["modell_tipp"]["mrang"] == 1
     assert "modell_tipp" not in x2["power"]
     assert daten["wettregel"]["einsatz"] == {"kelly": 0.125, "bank_teil": 0.01, "mindest": 5.0, "nap_faktor": 2.0}
     x2["power"]["modell_tipp"] = {"alt": 1}                   # alte Markierung wird entfernt
-    wr.markieren(daten)
+    wr.markieren(daten, ALT)
     assert "modell_tipp" not in x2["power"]
 
 
@@ -70,7 +74,11 @@ def _node(js: str):
     import pytest
     if not shutil.which("node"):
         pytest.skip("node fehlt")
-    return json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+    import tempfile
+    with tempfile.TemporaryDirectory() as d:          # als Datei: „node -e“ stößt an die Längengrenze eines Arguments
+        (Path(d) / "t.js").write_text(js, encoding="utf-8")
+        return json.loads(subprocess.run(["node", str(Path(d) / "t.js")], capture_output=True, text=True,
+                                         check=True).stdout)
 
 
 def test_dashboard_einsatz_agent_gleich_python():
@@ -92,11 +100,11 @@ def test_karte_zeigt_markierte_modell_tipps_mit_agent_einsatz():
     teil = t[t.index("let WR = "):t.index("function tippN(TR)")]
     daten = {"races": {"R1C1": _rennen((1, 0.30, 1.10, 3.5), (2, 0.20, 1.06, 9.0), (3, 0.05, 1.0, 30.0))}}
     daten["races"]["R1C1"]["runners"][1]["claude"] = {"urteil": "wette"}       # NAP: kein MODELL-Tipp dazu
-    wr.markieren(daten)
+    wr.markieren(daten, ALT)
     js = (teil + "\nconst D = " + json.dumps(daten) + ";\nWR = D.wettregel;\n"
           "const ts = modellTipps(D.races.R1C1);\n"
           "console.log(JSON.stringify(ts.map(t => [t.no, t.mrang, tippEinsatz(400, t), tippEinsatz(60, t)])));")
     out = _node(js)
-    tipps = [m for m in wr.modell_tipps(daten["races"]["R1C1"]) if m["no"] != 2]
+    tipps = [m for m in wr.modell_tipps(daten["races"]["R1C1"], ALT) if m["no"] != 2]
     assert out == [[m["no"], m["mrang"], wr.einsatz(m["p"], m["fk"], 400), wr.einsatz(m["p"], m["fk"], 60)]
                    for m in tipps]

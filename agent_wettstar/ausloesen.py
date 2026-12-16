@@ -5,9 +5,11 @@ Aufruf am Ende der Aufgabe „Racecard-Durchgang“ (Schritt 8 in claude_projekt
 
 - Tipps = Kandidaten mit Urteil „wette“ (NAP, 10 €) oder „klein“ (BET, 5 €) aus DURCHGANG.json – nur die Datei
   dieses Durchgangs übergeben, damit kein Tipp zweimal gespielt wird. Bahn, Zeit und RxCy kommen aus der Karte.
-- Dazu MODELL-Tipps nach der Wettregel (wettregel.modell_tipps, Einsatz wie BET) in jedem Rennen dieses Durchgangs.
-  Dazu jedes Pferd mit Modell-Rang 1 und Value > 0 (wettregel.json rang1_wert, ab 14.12.2026), auch ohne
-  Value-Faktor ≥ 1,05. Jedes Pferd höchstens einmal: Pferde, die schon NAP/BET sind, bekommen keinen MODELL-Tipp dazu. Gespielt wird zum Festkurs der Karte oder gar
+- Dazu MODELL-Tipps nach der Wettregel (wettregel.modell_tipps) in jedem Rennen dieses Durchgangs. Ab 16.12.2026
+  Regel A/B: höchstens 1 je Rennen, je Tipp "klasse" ("A"/"B"), "anteil" (Value-Anteil), "grund" (z. B. „Rang 2,
+  Rang 1 ohne Value, Anteil 0,14 → B“) und – sobald die Startbank des Tages bekannt ist – "einsatz" zum Festkurs der
+  Karte (wettregel.einsatz_ab; bet_multi.py rechnet ihn beim Wetten mit dem aktuellen Festkurs neu). Bis 15.12.2026:
+  Modell-Rang ≤ 3 / Value-Faktor ≥ 1,05 und jedes Pferd mit Modell-Rang 1 und Value > 0 (rang1_wert). Jedes Pferd höchstens einmal: Pferde, die schon NAP/BET sind, bekommen keinen MODELL-Tipp dazu. Gespielt wird zum Festkurs der Karte oder gar
   nicht.
 - Keine Rennen für Araber/Anglo-Araber/AQPS (vollblut.karte_nicht_vollblut, derselbe Filter wie im Value-Dashboard).
 - Rennen, die in weniger als VORLAUF_MIN Minuten starten (Paris), werden weggelassen.
@@ -93,7 +95,8 @@ def tipps(karte: dict, dg: dict, jetzt: str) -> tuple[list[dict], list[str]]:
         kand = [{**k, "kz": durchgang.KENNZEICHEN.get(k.get("urteil"))} for k in r.get("kandidaten") or []]
         kand = [k for k in kand if k["kz"]]
         claude = {int(k["no"]) for k in kand}
-        kand += [{"no": m["no"], "horse": m["horse"], "fk": m["fk"], "mq": m["fk"], "kz": "MODELL", "p_modell": m["p"]}
+        kand += [{"no": m["no"], "horse": m["horse"], "fk": m["fk"], "mq": m["fk"], "kz": "MODELL", "p_modell": m["p"],
+                  **{k: m[k] for k in ("klasse", "anteil", "grund") if k in m}}
                  for m in wettregel.modell_tipps(kr, regel) if m["no"] not in claude]
         laeufer = {int(x["no"]): x for x in (rennen.get(str(r["race_id"])) or {}).get("runners") or []
                    if x.get("no") is not None}
@@ -109,9 +112,18 @@ def tipps(karte: dict, dg: dict, jetzt: str) -> tuple[list[dict], list[str]]:
             out.append({"race_id": rid, "rennen": p["rennen"], "bahn": p["bahn"], "zeit": p["zeit"],
                         "nr": int(k["no"]), "name": k.get("horse"), "kennzeichen": kz,
                         "fk": k.get("fk"), "mq": k.get("mq") or k.get("fk"),
-                        "p": round(float(pm), 4) if pm else None})
+                        "p": round(float(pm), 4) if pm else None,
+                        **({"klasse": k["klasse"], "anteil": round(float(k["anteil"]), 4), "grund": k["grund"]}
+                           if k.get("klasse") else {})})
     out.sort(key=lambda t: (t["zeit"], t["race_id"], t["nr"]))
     return out, weg
+
+
+def einsaetze(ts: list[dict], bank: float, datum: str | None = None) -> list[dict]:
+    """Tipps der Regel A/B mit "einsatz" (volle Euro) aus der Startbank des Tages zum Festkurs der Karte."""
+    r = wettregel.regel_ab(datum)
+    return [{**t, "einsatz": wettregel.einsatz_ab(t.get("p"), float(t.get("fk") or 0), bank, t["klasse"], r)}
+            if t.get("klasse") and t.get("fk") else t for t in ts]
 
 
 def schluessel(t: dict) -> str:
@@ -264,6 +276,7 @@ def main(argv: list[str]) -> None:
         p = payload(dg, dgp.name, ts, dry)
         if startbank:
             p["startbank"] = startbank
+            p["tipps"] = ts = einsaetze(ts, startbank, str(dg.get("datum") or "") or None)
         if not ts:
             print(json.dumps({"gestartet": False, "grund": "alle Tipps heute schon geschickt", "weggelassen": weg},
                              ensure_ascii=False))

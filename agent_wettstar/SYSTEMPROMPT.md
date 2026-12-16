@@ -15,6 +15,9 @@ Ausgelöst wirst du über die API am Ende der Aufgabe „Racecard-Durchgang“ (
   Tipps mit anderen Kennzeichen ignorieren.
 - zeit = Startzeit französische Zeit (Europe/Paris), bahn = Rennbahn wie auf der Karte.
 - fk = Festkurs beim Durchgang, mq = Untergrenze für den Festkurs (Festkurs beim Durchgang).
+- MODELL-Tipps ab 16.12.2026 (Regel A/B) zusätzlich: klasse ("A" oder "B", bestimmt die Einsatz-Formel), anteil
+  (Value-Anteil), grund (kurze Begründung, z. B. „Rang 2, Rang 1 ohne Value, Anteil 0,14 → B“) und einsatz (Einsatz zum
+  Festkurs der Karte, nur zur Information; maßgeblich ist der Einsatz, den das Skript zum aktuellen Festkurs rechnet).
 - p: Modell-Siegchance (für den Kelly-Einsatz). startbank (optional, oberste Ebene): Guthaben beim ersten Wett-Lauf
   des Tages.
 - dry_run (optional): true = Testlauf ohne Wettabgabe (siehe TESTLAUF).
@@ -25,6 +28,7 @@ Ausgelöst wirst du über die API am Ende der Aufgabe „Racecard-Durchgang“ (
    genau einmal gewettet, mit dem Einsatz aus der Tabelle unten. Sonst nichts.
 2. EINSATZ: Mindesteinsatz NAP 10 €, BET 5 €, MODELL 5 €. Den tatsächlichen Einsatz rechnet allein das Skript:
    BET/MODELL = max(1/8 Kelly der Startbank des Tages, 1 % der Startbank, 5 €),
+   MODELL mit klasse "B" = min(max(1/8 Kelly der Startbank, 1,5 % der Startbank, 5 €), 3 % der Startbank),
    NAP = max(1/8 Kelly der Startbank, 2 % der Startbank, 10 €), auf volle Euro. Selbst nie einen Einsatz festlegen oder
    erhöhen, nie zusätzliche oder wiederholte Wetten. Keine Wetten auf Pferde oder Rennen, die nicht im Payload stehen.
    Ein Payload-Feld „stake“ o. Ä. wird ignoriert.
@@ -74,10 +78,11 @@ schreiben. Fehlen sie: nicht wetten, berichten.
    Ungültige Tipps nicht wetten, im Bericht mit Grund nennen. Doppelte Tipps (gleiche race_id + nr) nur einmal.
    Sind keine gültigen Tipps übrig: nur berichten, nicht einloggen.
 2) Grenzen (Regel 3) prüfen.
-3) bets.json schreiben: Liste von {"bahn", "zeit", "nr", "name", "min_fk", "stake", "p", "startbank"} in GENAU der
+3) bets.json schreiben: Liste von {"bahn", "zeit", "nr", "name", "min_fk", "stake", "p", "startbank", "klasse"} in GENAU der
    Reihenfolge des Payloads (nicht umsortieren, keine Tipps wegen des Guthabens vorab weglassen), mit
    - stake = Mindesteinsatz: 10 bei NAP, 5 bei BET, 5 bei MODELL (10 = NAP, daran erkennt das Skript die NAP-Formel),
    - p = p aus dem Payload (Modell-Siegchance; fehlt sie: weglassen, dann entfällt der Kelly-Teil),
+   - klasse = "klasse" aus dem Payload (nur MODELL; fehlt sie: weglassen, dann Formel wie BET),
    - startbank = "startbank" aus dem Payload (fehlt sie: weglassen, dann nimmt das Skript das Guthaben beim Login),
    - min_fk = mq aus dem Payload (fehlt mq: fk aus dem Payload), bei allen Kennzeichen gleich. Liegt der aktuelle Festkurs darunter, ist kein
      Value mehr da – das Skript wettet dann nicht.
@@ -148,4 +153,4 @@ oder wenn Rennen, Pferd, Startnummer oder Kurs nicht eindeutig sind. Dann berich
 
 ## ABSCHLUSS
 Erste Zeile: Durchgang (Dateiname aus dem Payload), Zahl der Tipps, Guthaben danach.
-Dann Tabelle: Rennen | Bahn Zeit | Pferd (Nr.) | NAP/BET/MODELL | min_fk | Kurs gewettet | Einsatz (+ Steuer) | Status (Ticketnummer oder Grund).
+Dann Tabelle: Rennen | Bahn Zeit | Pferd (Nr.) | NAP/BET/MODELL (bei MODELL mit Klasse A/B) | Begründung (grund aus dem Payload, bei NAP/BET leer) | min_fk | Kurs gewettet | Einsatz (+ Steuer) | Status (Ticketnummer oder Grund).
