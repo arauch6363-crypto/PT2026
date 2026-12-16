@@ -10,6 +10,12 @@ Dashboard-Vorgabe, ``einsatz``, ``schwellen``). Dieses Modul liest sie und entsc
   Modell-Rang 1 und Value > rang1_wert (0,0: Value über 0 %), auch ohne Value-Faktor ≥ vf_min; es zählt nicht beim
   Kelly-Vergleich für Rang 3 mit. Ist es schon nach der Regel oben ein Tipp, kommt keiner dazu. NAP/BET schließt
   der Aufrufer selbst aus.
+- ab 16.12.2026 (Eintrag mit ``regel_ab``) statt der Regel oben die **Regel A/B** (``ab_rennen``, Parameter ``RegelAB``):
+  A = Modell-Rang 1 mit Value > 0 und Value-Faktor ≥ vf_min, oder Modell-Rang 2 ebenso, wenn Rang 1 im Rennen keinen
+  Value hat (fehlt er: kein Value); Rang 3+ nie, höchstens 1 je Rennen (bei Gleichstand im Modell-Rang alle gleichrangigen). B = A und Value-Anteil ≤ anteil_max, Value-Anteil
+  = Pferde mit Modell-Rang ≥ 4 und Value > 0 ÷ max(Starter − 3, 1). Einsatz (``einsatz_ab``): A wie bisher
+  max(⅛ Kelly, 1 %, 5 €), B min(max(⅛ Kelly, 1,5 %, 5 €), 3 %) der Bank. value_bets und das Dashboard rechnen dieselbe
+  Regel (``value_bets.regel_ab_spalten`` bzw. ``regelAB`` im Template); ein Test hält sie gleich.
 - den **Einsatz** (``einsatz``): BET/MODELL max(Kelly-Teil × Kelly × Bank, Bank-Teil × Bank, Mindesteinsatz),
   NAP mit doppeltem Bank-Teil und Mindesteinsatz (Kelly-Teil nicht doppelt), auf volle Euro (halbe aufwärts).
   bet_multi.py im Wett-Agenten rechnet dieselbe Formel als eigene Kopie (läuft ohne Repo); ein Test hält beide gleich.
@@ -32,6 +38,22 @@ EINSATZ_VORGABE = {"kelly": 0.125, "bank_teil": 0.01, "mindest": 5.0, "nap_fakto
 
 
 @dataclass(frozen=True)
+class RegelAB:
+    """Parameter der Regel A/B (wettregel.json ``regel_ab``)."""
+    vf_min: float = 1.0          # Value-Faktor mindestens (Rang 1 und 2)
+    anteil_max: float = 0.20     # B: Value-Anteil höchstens
+    kelly: float = 0.125         # Kelly-Teil des Einsatzes (A und B)
+    bank_teil_a: float = 0.01    # A: Bank-Teil
+    bank_teil_b: float = 0.015   # B: Bank-Teil
+    deckel_b: float = 0.03       # B: Einsatz höchstens dieser Teil der Bank
+    mindest: float = 5.0         # Mindesteinsatz (A und B)
+
+
+AB_VORGABE = RegelAB()
+WTOL = 1e-6                      # „hat Value“: Value > WTOL (wie die Dashboard-Auswahl, value_bets.TOL)
+
+
+@dataclass(frozen=True)
 class Regel:
     rang_max: int = 3          # Modell-Rang höchstens …
     rang_immer: int = 2        # … bis hier jedes passende, darüber nur das mit dem höchsten Kelly-Anteil
@@ -41,6 +63,7 @@ class Regel:
     mindest: float = 5.0       # Mindesteinsatz (NAP × nap_faktor)
     nap_faktor: float = 2.0
     rang1_wert: float | None = None   # Modell-Rang 1 mit Value > … immer (ohne Value-Faktor-Bedingung); None = aus
+    ab: RegelAB | None = None         # Regel A/B statt Rang/Value-Faktor (ab 16.12.2026); None = alte Regel
 
 
 def _eintraege(datei: Path = DATEI) -> list[dict]:
@@ -71,7 +94,29 @@ def regel(datum: str | None = None, datei: Path = DATEI) -> Regel:
     return Regel(rang_max=rang_max, rang_immer=rang_max - 1 if f.get("rk") else rang_max,
                  vf_min=float(f.get("vf") or 0), kelly=float(ez["kelly"]), bank_teil=float(ez["bank_teil"]),
                  mindest=float(ez["mindest"]), nap_faktor=float(ez["nap_faktor"]),
-                 rang1_wert=None if e.get("rang1_wert") is None else float(e["rang1_wert"]))
+                 rang1_wert=None if e.get("rang1_wert") is None else float(e["rang1_wert"]),
+                 ab=_regel_ab(e))
+
+
+def _regel_ab(e: dict) -> RegelAB | None:
+    ab = e.get("regel_ab")
+    return None if ab is None else RegelAB(**{k: float(v) for k, v in ab.items()})
+
+
+def regel_ab(datum: str | None = None, datei: Path = DATEI) -> RegelAB:
+    """Parameter der Regel A/B: aus dem Eintrag an ``datum`` (sonst dem jüngsten), der sie nennt; sonst Vorgabe."""
+    d = None if datum is None else str(datum).replace("-", "")[:8]
+    out = AB_VORGABE
+    for e in _eintraege(datei):
+        if d is not None and e["ab"].replace("-", "") > d:
+            break
+        out = _regel_ab(e) or out
+    return out
+
+
+def regel_ab_seit(datei: Path = DATEI) -> str | None:
+    """``ab`` des ersten Eintrags mit Regel A/B (Beginn des Vorwärtstests); None ohne."""
+    return next((e["ab"] for e in _eintraege(datei) if e.get("regel_ab") is not None), None)
 
 
 def dashboard_vorgabe(datum: str | None = None, datei: Path = DATEI) -> dict:
@@ -119,6 +164,8 @@ def _zahl(x) -> float | None:
 def modell_tipps(rennen: dict, r: Regel | None = None) -> list[dict]:
     """Modell-Tipps eines Rennens nach Nummer: [{no, horse, fk, p, mrang, vf, wert, kelly}]."""
     r = r or regel()
+    if r.ab is not None:
+        return modell_tipps_ab(rennen, r.ab)
     st = [x for x in rennen.get("runners") or [] if not x.get("nr") and x.get("no") is not None]
     ps = [_zahl((x.get("power") or {}).get("sieg")) for x in st]
     passend, rang1 = [], []
@@ -138,6 +185,62 @@ def modell_tipps(rennen: dict, r: Regel | None = None) -> list[dict]:
         bester = min(passend, key=lambda t: (-t["kelly"], t["no"]))
         out = [t for t in passend if t["mrang"] <= r.rang_immer or t is bester]
     return sorted(out + rang1, key=lambda t: t["no"])
+
+
+def _zahl_fmt(x: float) -> str:
+    return f"{x:.2f}".replace(".", ",")
+
+
+def ab_rennen(starter: list[dict], n: int, r: RegelAB = AB_VORGABE) -> dict[int, dict]:
+    """Regel A/B eines Rennens. starter: alle bekannten Pferde des Rennens [{no, mrang, wert, vf, kelly}] (wert None =
+    ohne Value; ein fehlendes Pferd zählt als ohne Value), n: Starter im Rennen. Rückgabe {no: {klasse "A"/"B",
+    anteil, grund}}: ein Pferd je Rennen, bei Gleichstand im Modell-Rang alle passenden (vom Nutzer am 16.12.2026
+    entschieden)."""
+    hat = lambda s: s.get("wert") is not None and s["wert"] > WTOL
+    rang1_value = any(s.get("mrang") == 1 and hat(s) for s in starter)
+    anteil = sum(1 for s in starter if (s.get("mrang") or 0) >= 4 and hat(s)) / max(n - 3, 1)
+    passend = [s for s in starter if hat(s) and s.get("vf") is not None and s["vf"] >= r.vf_min - WTOL
+               and (s.get("mrang") == 1 or (s.get("mrang") == 2 and not rang1_value))]
+    klasse = "B" if anteil <= r.anteil_max + WTOL else "A"
+    gleich = len(passend) > 1
+    return {int(s["no"]): {"klasse": klasse, "anteil": anteil,
+                           "grund": ("Rang 1" if s["mrang"] == 1 else "Rang 2, Rang 1 ohne Value")
+                           + (" (gleichauf)" if gleich else "") + f", Anteil {_zahl_fmt(anteil)} → {klasse}"}
+            for s in passend}
+
+
+def modell_tipps_ab(rennen: dict, r: RegelAB = AB_VORGABE) -> list[dict]:
+    """Modell-Tipps eines Rennens nach Regel A/B: [{no, horse, fk, p, mrang, vf, wert, kelly, klasse, anteil, grund}].
+    Pferde wie im Value-Dashboard: ohne Nichtstarter, mit Siegchance power.sieg > 0; Value nur mit Festkurs > 1."""
+    st = []
+    for x in rennen.get("runners") or []:
+        p = _zahl((x.get("power") or {}).get("sieg"))
+        if x.get("nr") or x.get("no") is None or p is None or p <= 0:
+            continue
+        fk = _zahl((x.get("fk") or {}).get("sieg"))
+        fk = fk if fk and fk > 1 else None
+        st.append({"no": int(x["no"]), "horse": x.get("horse"), "fk": fk, "p": p,
+                   "vf": _zahl((x.get("power") or {}).get("wert")),
+                   "wert": None if fk is None else fk * p - 1, "kelly": None if fk is None else (fk * p - 1) / (fk - 1)})
+    for s in st:
+        s["mrang"] = 1 + sum(1 for o in st if o["p"] > s["p"])
+    gew = ab_rennen(st, len(st), r)
+    return [{**s, **gew[s["no"]]} for s in st if s["no"] in gew]
+
+
+def einsatz_ab(p: float | None, fk: float, bank: float, klasse: str | None, r: RegelAB | None = None) -> int:
+    """Einsatz nach Regel A/B in vollen Euro (halbe aufwärts): A (auch ohne Klasse) max(Kelly-Teil × Kelly × Bank,
+    bank_teil_a × Bank, Mindesteinsatz); B min(max(Kelly-Teil × Kelly × Bank, bank_teil_b × Bank, Mindesteinsatz),
+    deckel_b × Bank). Ohne p (oder Festkurs ≤ 1) entfällt der Kelly-Teil."""
+    r = r or regel_ab()
+    b = klasse == "B"
+    teile = [r.mindest, bank * (r.bank_teil_b if b else r.bank_teil_a)]
+    if p and fk and fk > 1:
+        teile.append(bank * (float(p) * fk - 1) / (fk - 1) * r.kelly)
+    x = max(teile)
+    if b:
+        x = min(x, bank * r.deckel_b)
+    return int(x + 0.5)
 
 
 def einsatz(p: float | None, fk: float, bank: float, nap: bool = False, r: Regel | None = None) -> int:
@@ -163,9 +266,12 @@ def markieren(daten: dict, r: Regel | None = None) -> int:
         je = {int(x["no"]): x for x in rn.get("runners") or [] if x.get("no") is not None}
         for t in modell_tipps(rn, r):
             je[t["no"]]["power"]["modell_tipp"] = {"mrang": t["mrang"], "fk": t["fk"], "wert": round(t["wert"], 4),
-                                                   "vf": t["vf"], "kelly": t["kelly"]}
+                                                   "vf": t["vf"], "kelly": t["kelly"],
+                                                   **({"klasse": t["klasse"], "anteil": round(t["anteil"], 4),
+                                                       "grund": t["grund"]} if "klasse" in t else {})}
             n += 1
     daten["wettregel"] = {"rang_max": r.rang_max, "rang_immer": r.rang_immer, "vf_min": r.vf_min,
                           "einsatz": {"kelly": r.kelly, "bank_teil": r.bank_teil, "mindest": r.mindest,
-                                      "nap_faktor": r.nap_faktor}}
+                                      "nap_faktor": r.nap_faktor},
+                          **({"ab": vars(r.ab)} if r.ab is not None else {})}
     return n

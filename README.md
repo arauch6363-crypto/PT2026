@@ -855,7 +855,8 @@ Ein zweiter Start am selben Tag bearbeitet nur Rennen, die noch in keinem Durchg
   nur eine Meldung; Grenze 30 Starts je Stunde und Aufgabe. Grundlage ist allein die Karte – sie enthält nur die
   Rennen, die gewettet werden (französische Flachrennen, ohne Araber).
 - **Wett-Agent:** am Ende jedes Durchgangs mit neuen Tipps `agent_wettstar/ausloesen.py` (siehe
-  [agent_wettstar/README.md](agent_wettstar/README.md)): NAP/BET des Durchgangs plus MODELL-Tipps nach `wettregel.json` (dazu jeder Modell-Rang 1 mit Value > 0),
+  [agent_wettstar/README.md](agent_wettstar/README.md)): NAP/BET des Durchgangs plus MODELL-Tipps nach `wettregel.json` (ab 16.12.2026 Regel A/B mit Kennzeichen A/B,
+  Value-Anteil, Begründung und gestaffeltem Einsatz; bis 15.12.2026 Modell-Rang ≤ 3 / Value-Faktor ≥ 1,05 und jeder Modell-Rang 1 mit Value > 0),
   als Festkurs-Siegwetten bei Wettstar, nur zum Festkurs beim Durchgang oder besser; Doppelschutz über die Sessions des
   Agenten.
 - **Format** einer Durchgang-Datei: `{"datum", "stand", "skill", "rennen": [{"race_id", "status" (bearbeitet,
@@ -914,6 +915,16 @@ vergleicht beide Rechnungen über Node.
   sobald nicht alle Klassen gewählt sind. Der Toto-Abzug ist fest 18 %. Vorgabe ist die Tipp-Strategie: ⅛ Kelly, nur Sieg,
   Wert ≥ 0,2, Kelly-Anteil ≥ 5 %, höchstens 7 je Veranstaltung und 1 je Rennen; „Auf Vorgabe zurück“ stellt sie
   wieder her. Modus (`max`/`rank`/`rel`) und Top-Wert gibt es nur noch in Python (`vb.FilterConfig`).
+- **Regel A/B** (ab 16.12.2026 die Vorgabe aus `wettregel.json`): Haken „Regel A/B“ (`regel_ab`, `regelAB` im Template,
+  dieselbe Rechnung wie `wettregel.ab_rennen`), Einsatz „gestaffelt A/B“ (`ab`: A max(⅛ Kelly, 1 %, 5 €), B
+  min(max(⅛ Kelly, 1,5 %, 5 €), 3 %)) und „1 € fest“ (`level1`). Der Bereich „Regel A/B“ zeigt A gesamt, B und A ohne B
+  (`vb.ab_auswertung` / `abAuswertung`: Wetten, Siege, Treffer- und Platzquote, Gewinn, ROI, ROI ohne die 3 größten
+  Gewinne, Wochen im Plus, größter Rückgang, Ø Festkurs, Ø Toto-Endquote) getrennt als **Rückblick** (bis 15.12.2026,
+  auf diesen Daten ist die Regel gebaut) und **Vorwärtstest** (ab 16.12.2026). „Alte Modell-Regel“ stellt die bisherige
+  Vorgabe ein (Rang ≤ 3, Rang 3 nur mit höchstem Kelly, Value-Faktor ≥ 1,05, Einsatz wie Wett-Agent).
+  Bei Gleichstand im Modell-Rang werden alle gleichrangigen passenden Pferde gewettet.
+  Rückrechnung 18.10.–15.12.2026 (1 € Sieg, 5 % Steuer, ohne Zinseszins): A 411 Wetten, 115 Siege, +254,35 €
+  (ROI +62 %), B 304 / 91 / +228,70 € (+75 %); `tests/test_regel_ab.py` mit `REGEL_AB_DASHBOARD=…/value_dashboard.html`.
 - **Zum Toto ausgezahlt** (Kachel in „Bank & Ergebnis“): dieselben Picks und Einsätze, aber das Sieg-Bein zur
   Toto-Endquote statt zum Festkurs und ohne die 5 % Wettsteuer (beim Toto fällt keine an) (`totoErgebnis`); Gewinn, ROI und Unterschied zum FK. Ohne Toto-Endquote
   zählt der Festkurs, das Platz-Bein (Each-Way) bleibt beim Festkurs (keine Toto-Platzquoten im Pool).

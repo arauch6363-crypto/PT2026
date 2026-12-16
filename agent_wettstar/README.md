@@ -1,6 +1,11 @@
 # Wett-Agent Wettstar (Sieg FK)
 
-Spielt die Claude-Tipps eines Durchgangs (Aufgabe „Racecard-Durchgang“) und MODELL-Tipps (passend: Modell-Rang ≤ 3,
+Spielt die Claude-Tipps eines Durchgangs (Aufgabe „Racecard-Durchgang“) und MODELL-Tipps. **Ab 16.12.2026 Regel A/B**
+(`wettregel.json` `regel_ab`): A = Modell-Rang 1 mit Value > 0 und Value-Faktor ≥ 1,00, oder Modell-Rang 2 ebenso, wenn
+Rang 1 im Rennen keinen Value hat; höchstens 1 je Rennen (bei Gleichstand im Modell-Rang alle gleichrangigen). B = A und Value-Anteil (Pferde mit Modell-Rang ≥ 4 und
+Value > 0 ÷ max(Starter − 3, 1)) ≤ 0,20. Einsatz A max(1/8 Kelly, 1 %, 5 €), B min(max(1/8 Kelly, 1,5 %, 5 €), 3 %) der
+Startbank. Jeder MODELL-Tipp trägt im Payload `klasse`, `anteil`, `grund` und (mit bekannter Startbank) `einsatz`; der
+Agent schreibt `klasse` in bets.json. Bis 15.12.2026 galt (passend: Modell-Rang ≤ 3,
 Value-Faktor ≥ 1,05 und Value ≥ 0; davon jedes mit Rang ≤ 2, Rang 3 nur mit dem höchsten Kelly-Anteil aller passenden;
 dazu ab 14.12.2026 jedes Pferd mit Modell-Rang 1 und Value > 0 (Festkurs × Siegchance − 1), auch mit Value-Faktor < 1,05;
 nicht, wenn schon NAP/BET oder schon MODELL – jedes Pferd höchstens eine Wette) als Festkurs-Siegwetten bei

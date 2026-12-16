@@ -1,5 +1,6 @@
 """Usage: WS_USER=.. WS_PASS=.. python3 bet_multi.py bets.json [LIVE]
 bets.json: [{"bahn":"Deauville","zeit":"16:50","nr":14,"name":"Superclass","min_fk":6.5,"stake":10}]
+  optional je Wette "p", "startbank" und bei MODELL "klasse" ("A"/"B", Regel A/B: B mit gestaffeltem Einsatz)
 bahn und name dürfen wie auf der PMU-Karte geschrieben sein („MANS“, „THE CAT'S“): verglichen wird ohne
 Groß-/Kleinschreibung, Akzente, Satzzeichen, Leerzeichen und Herkunft „(FR)“.
 
@@ -19,6 +20,8 @@ KELLY_TEIL = 1 / 8 # Einsatz = max(1/8 Kelly × Startbank, 1 % der Startbank, 5 
 BANK_TEIL = 0.01   # 1 % der Startbank
 GRUND_MIN = 5      # Mindesteinsatz in €
 NAP_FAKTOR = 2     # NAP (stake 10 in bets.json): Bank-Anteil und Mindesteinsatz doppelt, Kelly-Teil nicht
+BANK_TEIL_B = 0.015  # Regel A/B, Klasse B ("klasse": "B" in bets.json): max(1/8 Kelly, 1,5 %, 5 €) …
+DECKEL_B = 0.03      # … höchstens 3 % der Startbank (wettregel.json regel_ab; ein Test hält beide gleich)
 KLICK_TIMEOUT_MS = 15000  # hängender Klick (z. B. Overlay) bricht nach 15 s ab, dann zweiter Versuch
 GUTHABEN_LESEN = 3  # Versuche, das Guthaben im Seitenkopf zu lesen (Kopf lädt nach neuem Login manchmal verzögert)
 VERSUCHE = 2       # je Pferd; ein neuer Versuch nur bei Fehlern VOR dem Bestätigen (dann gibt es noch keine Wette)
@@ -77,15 +80,20 @@ def name_passt(nr, name, zeile):
     return bool(a and b) and (a == b or a.startswith(b) or SequenceMatcher(None, a, b).ratio() >= NAME_MIN)
 
 
-def einsatz(basis: float, p, fk: float, bank: float) -> int:
-    """BET/MODELL (basis 5): max(1/8 Kelly × Startbank, 1 % der Startbank, 5 €);
+def einsatz(basis: float, p, fk: float, bank: float, klasse=None) -> int:
+    """BET/MODELL (basis 5) und MODELL Klasse A: max(1/8 Kelly × Startbank, 1 % der Startbank, 5 €);
+    MODELL Klasse B: min(max(1/8 Kelly × Startbank, 1,5 % der Startbank, 5 €), 3 % der Startbank);
     NAP (basis 10): max(1/8 Kelly × Startbank, 2 % der Startbank, 10 €). Auf volle Euro gerundet (halbe aufwärts).
     Ohne p entfällt der Kelly-Teil."""
+    b = klasse == "B" and float(basis) < NAP_FAKTOR * GRUND_MIN
     faktor = NAP_FAKTOR if float(basis) >= NAP_FAKTOR * GRUND_MIN else 1
-    teile = [faktor * GRUND_MIN, faktor * bank * BANK_TEIL]
+    teile = [faktor * GRUND_MIN, faktor * bank * (BANK_TEIL_B if b else BANK_TEIL)]
     if p and fk > 1:
         teile.append(bank * (float(p) * fk - 1) / (fk - 1) * KELLY_TEIL)
-    return int(max(teile) + 0.5)
+    x = max(teile)
+    if b:
+        x = min(x, bank * DECKEL_B)
+    return int(x + 0.5)
 
 
 def kosten(stake): return round(float(stake) * (1 + STEUER), 2)
@@ -94,7 +102,8 @@ def kosten(stake): return round(float(stake) * (1 + STEUER), 2)
 def bedarf(bets, bank: float) -> float:
     """Mindestbedarf des Laufs: Einsätze samt Steuer, gerechnet zum Mindestkurs min_fk. Der Kelly-Teil steigt mit dem
     Kurs, die echten Einsätze liegen also gleich hoch oder höher (nicht nur die Grundeinsätze 5/10 aus bets.json)."""
-    return round(sum(kosten(einsatz(x["stake"], x.get("p"), float(x["min_fk"]), bank)) for x in bets if x.get("url")), 2)
+    return round(sum(kosten(einsatz(x["stake"], x.get("p"), float(x["min_fk"]), bank, x.get("klasse")))
+                     for x in bets if x.get("url")), 2)
 
 
 class Kasse:
@@ -246,8 +255,9 @@ def main():
                     fk = num(norm(row.locator(".c-runner-odd--type-fix .c-runner-odd__value").first.inner_text()))
                     print(f"{bt['name']}: FK {fk}")
                     if fk < min_fk: raise Skip(f"FK {fk} < {min_fk}")
-                    stake = einsatz(basis, bt.get("p"), fk, bank)
-                    print(f"{bt['name']}: Einsatz {stake} € (Mindest {basis:g}, p {bt.get('p')}, Bank {bank:.2f})")
+                    stake = einsatz(basis, bt.get("p"), fk, bank, bt.get("klasse"))
+                    print(f"{bt['name']}: Einsatz {stake} € (Mindest {basis:g}, p {bt.get('p')}, Bank {bank:.2f}"
+                          + (f", Klasse {bt['klasse']}" if bt.get("klasse") else "") + ")")
                     if stake < 1: raise Skip("Einsatz unter 1 €")
                     if not kasse.deckt(stake, gelesen):
                         print(f"{bt['name']}: ABBRUCH: zu wenig Guthaben ({kasse.rest:.2f} < {kosten(stake):.2f}), "
