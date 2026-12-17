@@ -12,6 +12,12 @@ geändert: M2 wird nur berichtet, M1b ist gleichwertiges Hauptziel, ein Schritt 
 Wochen), der Abschnitt „Wöchentlich“ läuft deshalb alle zwei Wochen. Die Empfehlungen zu L2, L4 und L8 sind
 entsprechend angepasst.
 
+**Stand 17.12.2026, abends:** Arbeitspaket 1 ist erledigt (`docs/lernschleife_ap1_ergebnis_2026-12-17.md`): Pool mit
+Leck-Wächter und fester Aufteilung, Messgrößen mit Bootstrap über Renntage, tägliche Ernte im Tagesablauf. Startpunkt
+des Champions (128 Rennen, 01.–16.12.): Trennung Tipp − nein in b +0,27 (90 %: +0,17 … +0,35), Korrelation e mit b
++0,22. Neu: Jede Durchgang-Datei trägt `skill_fassung`, weil sich der Skill auch im Dezember mehrfach geändert hat.
+Die Rekonstruktion beginnt am 01.12. statt am 15.11.
+
 ## Ziel
 
 Der Skill soll sich ohne tägliche Handarbeit verbessern, gemessen an dem, was der Markt nach dem Durchgang tut und
@@ -85,11 +91,13 @@ Vergleich heraus.
 
 - **Ernte täglich** auf der VM, ohne LLM: je Rennen mit mindestens einem Kandidaten den Kartenausschnitt **ohne
   Wissen aus dem Rennen** (AP 0: die letzte Kartendatei des Tages taugt, geprüft vom Leck-Wächter), die
-  Live-Ausgabe des Champions und am Morgen danach Einlauf und Endquoten. Ablage `<BASE>/lernschleife/pool/JJJJMMTT/<race_id>.json.gz`.
+  Live-Ausgabe des Champions mit ihrer Skill-Fassung und am Morgen danach Einlauf und Endquoten. Ablage
+  `<BASE>/lernschleife/pool/tage/JJJJMMTT.json` und `<BASE>/lernschleife/pool/karten/JJJJMMTT/<race_id>.json.gz`.
 - **Aufteilung** fest per Hash der race_id: Ideen-Pool 50 %, Prüf-Pool 35 %, Tresor 15 % (L3). Der Hash macht die
   Zuordnung unabhängig davon, was im Rennen passiert ist.
-- Rennen vor dem Start der Schleife: Die Tage mit gespeicherten Durchgängen ab 15.11. kommen in den Ideen-Pool,
-  soweit sich der Kartenstand rekonstruieren lässt (wie beim Testsatz).
+- Rennen vor dem Start der Schleife: rekonstruiert ab 01.12. (AP 1). Ältere Tage zeigen einen anderen Skill; sie
+  lassen sich für Fehlerbilder mit `pool.py ordner` nachernten.
+- Verglichen wird ein Herausforderer nur mit Live-Urteilen derselben Champion-Fassung (`skill_fassung`).
 
 ## Ablauf
 
@@ -209,7 +217,7 @@ ADR 0005 ersetzt.
 - **Teststärke**: aus der Streuung von M1 je Renntag abschätzen, ab wie vielen Rennen ein Effekt welcher Größe
   erkennbar ist. Daraus die Zahl der Rennen je Nacht (L4).
 
-### AP 1 – Pool und Metriken (ohne LLM)
+### AP 1 – Pool und Metriken (ohne LLM) – erledigt 17.12.
 
 - `lernschleife/pool.py`: Ernte auf der VM, Aufteilung per Hash, Rekonstruktion der Tage ab 15.11.
 - `lernschleife/metriken.py`: p_fk, p_end, b, e, z, M1–M4. Erwartungstabelle für z aus `pmu_runners`.

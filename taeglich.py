@@ -127,6 +127,7 @@ def main(argv: list[str] | None = None) -> int:
             if not e.get("ok"):
                 ok = False
                 log("Ergebnisse holen fehlgeschlagen (Details oben) – Tagesablauf läuft trotzdem weiter.")
+            tagesablauf.lernschleife_ernten(base, log=log)     # Pool der Lernschleife (nie fatal)
         if not a.nur_ergebnisse:
             tag = datetime.strptime(a.tag, "%Y-%m-%d").date() if a.tag else None
             import karte

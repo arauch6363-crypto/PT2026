@@ -306,6 +306,26 @@ def ergebnisse_holen(base, *, erstlauf_tage: int = 14, nachzuegler_tage: int = 0
     return {"uebersprungen": False, "ok": ok, **ergebnis}
 
 
+def lernschleife_ernten(base, log=print, _pool=None) -> dict:
+    """Pool der Lernschleife nachführen (lernschleife/pool.py): Rennen der letzten 14 Tage mit Live-Durchgang,
+    Einlauf und sauberem Kartenstand nach <BASE>/lernschleife/pool. Darf den Tagesablauf nie stören: Fehler werden
+    nur protokolliert. Rückgabe: {status: anzahl Tage}."""
+    try:
+        if _pool is None:
+            from lernschleife import pool as _pool
+        erg = _pool.nachholen(Path(base), pmu.heute(), log=log)
+    except Exception as e:
+        log(f"Lernschleife: Ernte fehlgeschlagen: {type(e).__name__}: {e}")
+        return {"fehler": 1}
+    zaehl: dict = {}
+    for r in erg:
+        zaehl[r.get("status", "?")] = zaehl.get(r.get("status", "?"), 0) + 1
+    neu = [r for r in erg if r.get("status") == "geerntet"]
+    if neu:
+        log("Lernschleife: geerntet " + ", ".join(f"{r['tag']} ({r.get('rennen', '?')} Rennen)" for r in neu))
+    return zaehl
+
+
 def _warten_bis(ziel: datetime, jetzt: Callable[[], datetime], schlafen: Callable[[float], None], log, was: str):
     s = (ziel - jetzt()).total_seconds()
     if s > 0:

@@ -443,3 +443,14 @@ def test_pruefen_cli(tmp_path):
     f.write_text(json.dumps(_rennen("X", (1, "nein", 6.0, 5.0))), encoding="utf-8")
     aus = subprocess.run([sys.executable, "-I", str(Path(dg.__file__)), "pruefen", str(f)], capture_output=True, text=True)
     assert aus.returncode != 0 and "FEHLER" in aus.stderr
+
+
+def test_skill_fassung_haengt_am_inhalt(tmp_path):
+    (tmp_path / "SKILL.md").write_text("a", encoding="utf-8")
+    eins = dg.skill_fassung(tmp_path)
+    assert len(eins) == 12 and dg.skill_fassung(tmp_path) == eins
+    (tmp_path / "SKILL.md").write_text("b", encoding="utf-8")
+    assert dg.skill_fassung(tmp_path) != eins
+    assert dg.skill_fassung(tmp_path / "fehlt") is None
+    assert dg.zusammenfuehren("2026-11-12", [], fassung="abc")["skill_fassung"] == "abc"
+    assert len(dg.zusammenfuehren("2026-11-12", [])["skill_fassung"]) == 12

@@ -635,3 +635,21 @@ def test_toto_aus_kein_training(tmp_path):
     ta.morgen(tmp_path, TAG, jetzt=uhr.jetzt, schlafen=uhr.schlafen, log=lambda *a: None, toto=False,
               _racecard=k, _value_bets=Dash(), _boden_fg=FG({}), _toto_modell=t)
     assert t.laeufe == [] and k.runs == ["11:30"]
+
+
+def test_lernschleife_ernten_nie_fatal(tmp_path):
+    class _Pool:
+        def __init__(self, fehler=False):
+            self.fehler = fehler
+
+        def nachholen(self, base, heute, log=print):
+            if self.fehler:
+                raise OSError("Drive weg")
+            return [{"tag": "20261215", "status": "geerntet", "rennen": 7},
+                    {"tag": "20261214", "status": "vorhanden"}, {"tag": "20261213", "status": "vorhanden"}]
+
+    zeilen = []
+    assert ta.lernschleife_ernten(tmp_path, log=zeilen.append, _pool=_Pool()) == {"geerntet": 1, "vorhanden": 2}
+    assert any("20261215 (7 Rennen)" in z for z in zeilen)
+    assert ta.lernschleife_ernten(tmp_path, log=zeilen.append, _pool=_Pool(fehler=True)) == {"fehler": 1}
+    assert "fehlgeschlagen" in zeilen[-1]

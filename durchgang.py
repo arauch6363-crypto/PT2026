@@ -80,7 +80,7 @@ def dateien(ordner: str | Path, datum: str) -> list[Path]:
 
 def je_rennen(pfade) -> dict[str, dict]:
     """race_id → Rennen aus dem neuesten Durchgang, in dem es bearbeitet wurde (Dateiname = Zeitstempel).
-    Jedes Rennen bekommt ``stand`` (Zeit des Durchgangs). Unlesbare Dateien werden übergangen."""
+    Jedes Rennen bekommt ``stand`` (Zeit des Durchgangs) und ``skill_fassung``. Unlesbare Dateien werden übergangen."""
     out: dict[str, dict] = {}
     for p in sorted((Path(x) for x in pfade), key=lambda p: p.name):
         try:
@@ -89,7 +89,7 @@ def je_rennen(pfade) -> dict[str, dict]:
             continue
         for r in d.get("rennen") or []:
             if r.get("status") == "bearbeitet" and r.get("race_id"):
-                out[str(r["race_id"])] = {**r, "stand": d.get("stand")}
+                out[str(r["race_id"])] = {**r, "stand": d.get("stand"), "skill_fassung": d.get("skill_fassung")}
     return out
 
 
@@ -408,10 +408,28 @@ def _massstab(r: dict) -> list[dict]:
     return out
 
 
-def zusammenfuehren(datum: str, rennen: list[dict], stand: str | None = None, skill: str | None = None) -> dict:
+SKILL_ORDNER = Path(__file__).resolve().parent / ".claude" / "skills" / "rennkarten-durchgang-neu"
+
+
+def skill_fassung(ordner: Path = SKILL_ORDNER) -> str | None:
+    """Kennung der Skill-Fassung: die ersten 12 Stellen von sha256 über Pfad und Inhalt aller Dateien des
+    Skill-Ordners (ohne __pycache__). Gleicher Inhalt = gleiche Kennung, egal welcher Commit oder Branch; die
+    Lernschleife trennt damit Champion und Herausforderer. None, wenn der Ordner fehlt."""
+    import hashlib
+    ordner = Path(ordner)
+    if not ordner.is_dir():
+        return None
+    h = hashlib.sha256()
+    for f in sorted(x for x in ordner.rglob("*") if x.is_file() and "__pycache__" not in x.parts):
+        h.update(f.relative_to(ordner).as_posix().encode() + b"\0" + f.read_bytes() + b"\0")
+    return h.hexdigest()[:12]
+
+
+def zusammenfuehren(datum: str, rennen: list[dict], stand: str | None = None, skill: str | None = None,
+                    fassung: str | None = None) -> dict:
     stand = stand or datetime.now(PARIS).strftime("%Y-%m-%dT%H:%M%z")
     return {"datum": str(datum), "stand": stand, "skill": skill or "rennkarten-durchgang-neu",
-            "rennen": [rennen_pruefen(r) for r in rennen]}
+            "skill_fassung": fassung or skill_fassung(), "rennen": [rennen_pruefen(r) for r in rennen]}
 
 
 def dateiname(datum: str, stand: datetime | None = None) -> str:
