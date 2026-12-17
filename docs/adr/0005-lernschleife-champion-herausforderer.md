@@ -26,6 +26,8 @@ Plan und offene Fragen: `docs/umsetzungsplan_lernschleife_2026-12-16.md`.
 ## Consequences
 
 - Jedes Rennen gehört per Hash dauerhaft zu Ideen-Pool, Prüf-Pool oder Tresor.
-- Der Kartenausschnitt muss zum Zeitpunkt des Live-Durchgangs eingefroren werden.
+- Ins Nachspiel kommt nur ein Kartenstand ohne Wissen aus dem Rennen (Leck-Wächter). Die letzte Kartendatei eines
+  Tages erfüllt das bisher (AP 0).
 - Ein Backtest in Python vor der Prüfung ist erwünscht (anders als in ADR 0003).
-- Ein Schritt dauert etwa eine Woche; feine Umformulierungen sind nicht messbar und werden nicht geprüft.
+- Ein Schritt dauert etwa zwei Wochen (rund 200 Rennen, AP 0); feine Umformulierungen sind nicht messbar und werden
+  nicht geprüft.

@@ -5,6 +5,13 @@ selbstlernende Schleife ersetzen, die den Skill `rennkarten-durchgang-neu` schri
 Startpunkt ist der heutige Skill. Dieser Plan dokumentiert nur; umgesetzt wird erst nach Freigabe. Die offenen
 Entscheidungen stehen am Ende als Fragen (L1–L12) mit Empfehlung. Grundsatzentscheidung: ADR 0005 (vorgeschlagen).
 
+**Stand 17.12.2026:** Arbeitspaket 0 ist erledigt (`docs/lernschleife_ap0_ergebnis_2026-12-17.md`): kein Leck in den
+Kartendaten; etwa 127 000 Tokens je Rennen plus etwa 130 000 je Rennen mit Wette; im A/A-Pilot drehten 3 von 20
+Urteilen schon durch Zufall; die Quotenbewegung trennt Tipps klar von „nein“, der Lauf gegen den Markt kaum. Daraus
+geändert: M2 wird nur berichtet, M1b ist gleichwertiges Hauptziel, ein Schritt umfasst etwa 200 Rennen (zwei
+Wochen), der Abschnitt „Wöchentlich“ läuft deshalb alle zwei Wochen. Die Empfehlungen zu L2, L4 und L8 sind
+entsprechend angepasst.
+
 ## Ziel
 
 Der Skill soll sich ohne tägliche Handarbeit verbessern, gemessen an dem, was der Markt nach dem Durchgang tut und
@@ -38,7 +45,7 @@ stammt. Einfachere Fassungen des Skills haben Vorrang, weil jede Zeile in jedem 
 3. **Getrennte Rennen.** Jedes Rennen gehört dauerhaft zu genau einem Teil: Ideen-Pool, Prüf-Pool oder Tresor.
    Ideen entstehen nur aus dem Ideen-Pool, geprüft wird nur am Prüf-Pool, der Tresor bleibt für die Monatsprüfung.
 4. **Ungleiche Hürden.** Eine Vereinfachung muss nur „nicht schlechter“ sein, eine Ergänzung „klar besser“.
-5. **Mutige Schritte.** Bei etwa 100 Rennen je Prüfung sind nur kräftige Effekte erkennbar. Feine Umformulierungen
+5. **Mutige Schritte.** Auch bei etwa 200 Rennen je Prüfung sind nur kräftige Effekte erkennbar (AP 0). Feine Umformulierungen
    lassen sich nicht vom Rauschen trennen und werden nicht geprüft; eine Änderung streicht, verschiebt eine Schwelle
    deutlich oder fügt eine klar umrissene Regel hinzu.
 6. **Der Mensch merged.** Die Schleife entscheidet nach Regel und legt einen PR an; der Nutzer merged (L1).
@@ -63,8 +70,8 @@ Kennzahlen, je Rennen r gepaart (H = Herausforderer, C = Champion):
 | Kennzahl | Formel je Rennen | Rolle |
 |---|---|---|
 | **M1 Quotenbewegung** | Σ_i (u_i^H − u_i^C) · b_i | **Hauptziel** |
-| M1b Kante gegen Bewegung | Σ_i (e_i^H − e_i^C) · b_i | Hauptziel für Änderungen an der Kursspanne |
-| **M2 Lauf gegen den Markt** | Σ_i (u_i^H − u_i^C) · z_i | zweites Ziel |
+| **M1b Kante gegen Bewegung** | Σ_i (e_i^H − e_i^C) · b_i | **Hauptziel** (gleichwertig mit M1) |
+| M2 Lauf gegen den Markt | Σ_i (u_i^H − u_i^C) · z_i | nur berichtet (AP 0: trennt kaum) |
 | M3 Ertrag | Gewinn zum Festkurs mit Einsatz nach `wettregel.json` | nur berichtet, monatlich |
 | **M4 Tokens** | Tokens je Rennen (Durchgang + Prüf-Subagent) | Nebenbedingung |
 
@@ -76,9 +83,9 @@ Vergleich heraus.
 
 ## Pool und Aufteilung
 
-- **Ernte täglich** auf der VM, ohne LLM: je Rennen mit mindestens einem Kandidaten den Kartenausschnitt **zum
-  Zeitpunkt des Live-Durchgangs** (eingefroren, nicht der Stand vom Abend), die Live-Ausgabe des Champions und am
-  Morgen danach Einlauf und Endquoten. Ablage `<BASE>/lernschleife/pool/JJJJMMTT/<race_id>.json.gz`.
+- **Ernte täglich** auf der VM, ohne LLM: je Rennen mit mindestens einem Kandidaten den Kartenausschnitt **ohne
+  Wissen aus dem Rennen** (AP 0: die letzte Kartendatei des Tages taugt, geprüft vom Leck-Wächter), die
+  Live-Ausgabe des Champions und am Morgen danach Einlauf und Endquoten. Ablage `<BASE>/lernschleife/pool/JJJJMMTT/<race_id>.json.gz`.
 - **Aufteilung** fest per Hash der race_id: Ideen-Pool 50 %, Prüf-Pool 35 %, Tresor 15 % (L3). Der Hash macht die
   Zuordnung unabhängig davon, was im Rennen passiert ist.
 - Rennen vor dem Start der Schleife: Die Tage mit gespeicherten Durchgängen ab 15.11. kommen in den Ideen-Pool,
@@ -95,12 +102,12 @@ Vergleich heraus.
 
 Vergleichswert ist die Live-Ausgabe des Champions für dasselbe Rennen (L5).
 
-### Wöchentlich (Aufgabe „Lernschleife Woche“)
+### Alle zwei Wochen (Aufgabe „Lernschleife Woche“, Name bleibt)
 
 1. **Bewerten** (`lernschleife/vergleich.py`): M1, M1b, M2, M4 über alle gepaarten Rennen des Herausforderers.
    Bootstrap über Renntage (Rennen eines Tages hängen über Boden und Bahn zusammen), 90-%-Intervall.
-2. **Entscheiden** nach der Annahmeregel (unten). Ergebnis: angenommen, verworfen oder weiter (höchstens eine zweite
-   Woche).
+2. **Entscheiden** nach der Annahmeregel (unten). Ergebnis: angenommen, verworfen oder weiter (höchstens eine
+   weitere Woche, Frist unten).
 3. Angenommen: PR gegen `main` mit Änderung, Kennzahlen, Rennen mit gedrehtem Urteil und Testsatz-Ergebnis.
    Verworfen: Eintrag in `lernschleife/ideen.csv` mit Kennzahlen; die Idee kommt nur mit neuem Beleg wieder.
 4. **Nächster Herausforderer**: die oberste Idee aus `ideen.csv` als Textänderung auf einem neuen Branch, geschrieben
@@ -117,15 +124,15 @@ Vergleichswert ist die Live-Ausgabe des Champions für dasselbe Rennen (L5).
 ## Annahmeregel
 
 - **Vereinfachung** (Herausforderer kürzer, keine neue Kennung, kein strengeres Veto): angenommen, wenn die untere
-  Grenze des 90-%-Intervalls von ΔM1 über −δ liegt und ΔM2 nicht klar negativ ist.
-- **Ergänzung oder Verschärfung**: angenommen, wenn die untere Grenze von ΔM1 (bei Spannen-Änderungen ΔM1b) über 0
-  liegt, ΔM2 nicht unter −δ fällt und M4 höchstens 10 % steigt.
+  Grenze des 90-%-Intervalls von ΔM1 und von ΔM1b über −δ liegt.
+- **Ergänzung oder Verschärfung**: angenommen, wenn die untere Grenze von ΔM1 oder ΔM1b über 0 liegt, die andere
+  nicht unter −δ fällt und M4 höchstens 10 % steigt.
 - **Leitplanken**, für beide Arten:
   - Testsatz (ADR 0002) ohne Kippfall von „stabil richtig“ auf „mehrheitlich falsch“. Ein Kippfall wird dem Nutzer
     gezeigt; er entscheidet (L7).
   - Tipp-Anteil (wette + klein unter den Kandidaten) zwischen der Hälfte und dem Doppelten des Champions.
   - `durchgang.py pruefen` „ok“ in mindestens 95 % der Läufe.
-- **Frist**: Nach zwei Wochen ohne Annahme wird verworfen. „Kein Effekt“ ist ein Ergebnis.
+- **Frist**: Nach drei Wochen (etwa 300 Rennen) ohne Annahme wird verworfen. „Kein Effekt“ ist ein Ergebnis.
 - δ = halbe Breite des 90-%-Intervalls aus der A/A-Prüfung.
 
 ## Ideenquellen
@@ -169,7 +176,7 @@ dann Ideen mit bestandener Vorprüfung nach Stärke des Zeichens.
 | Skill wächst mit jeder Lehre | ungleiche Hürden, Ablation, Token-Grenze |
 | Rauschen von Claude selbst | A/A-Prüfung, Rauschgrenze δ |
 | Schleife wandert, statt zu steigen | Tresor-Vergleich monatlich |
-| Ergebnis sickert ins Nachspiel | eingefrorener Kartenausschnitt, Leck-Prüfung (Arbeitspaket 0) |
+| Ergebnis sickert ins Nachspiel | Leck-Wächter in der Ernte, Leck-Prüfung (Arbeitspaket 0) |
 | Ziel misst etwas anderes als Ertrag | M3 vorwärts je Version, monatlich berichtet |
 | Skill wird unbemerkt strenger | Leitplanke Tipp-Anteil |
 
@@ -243,16 +250,18 @@ ADR 0005 ersetzt.
 
 - **L1 Wer übernimmt?** Empfehlung: Die Schleife entscheidet nach Regel und legt den PR an, der Nutzer merged.
   Automatisches Mergen erst, wenn drei Monate lang kein PR abgelehnt wurde.
-- **L2 Hauptziel.** Empfehlung: M1 (Quotenbewegung), M2 als zweites Ziel, Ertrag nur berichtet.
+- **L2 Hauptziel.** Empfehlung: M1 und M1b (Quotenbewegung nach Urteil und nach Kursspanne); M2 und Ertrag nur
+  berichtet (AP 0: M2 trennt kaum).
 - **L3 Aufteilung.** Empfehlung: 50 / 35 / 15 (Ideen / Prüf / Tresor).
-- **L4 Rennen je Nacht.** Empfehlung: 20, endgültig nach der Token-Messung aus AP 0.
+- **L4 Rennen je Nacht.** Empfehlung: 20 (etwa 3 Mio. Tokens je Nacht laut AP 0); ein Schritt sammelt etwa 200
+  Rennen.
 - **L5 Vergleichswert.** Empfehlung: die Live-Ausgabe des Champions, sofern die A/A-Prüfung keinen festen Unterschied
   zwischen Live und Nachspiel zeigt; sonst beide nachspielen (doppelte Kosten).
 - **L6 Ablage der Nachspiel-Ausgaben.** Empfehlung: im Repo unter `lernschleife/laeufe/<herausforderer>/` (klein,
   versioniert, für den Wochen-PR greifbar) statt in Drive.
 - **L7 Testsatz-Kippfall.** Empfehlung: blockiert die Annahme nicht automatisch, sondern geht als Frage in den PR.
   Das Urteil des Nutzers ist dann ein Beleg, kein Veto.
-- **L8 Wochenrhythmus.** Empfehlung: Entscheidung sonntags, neuer Herausforderer ab Montag.
+- **L8 Rhythmus.** Empfehlung: Entscheidung jeden zweiten Sonntag, neuer Herausforderer ab Montag.
 - **L9 Recherche.** Empfehlung: eine Recherche-Runde je Monat (ein Thema, Notiz unter `docs/recherche/`), Ideen
   daraus in die Warteschlange.
 - **L10 Ergebnisanalyse bis zur Umstellung.** Empfehlung: ab sofort aussetzen; die offenen Tage ab 25.11. erntet AP 1
