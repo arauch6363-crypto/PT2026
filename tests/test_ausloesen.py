@@ -191,3 +191,14 @@ def test_modell_rang_nach_siegchance_nicht_power():
     assert [m["no"] for m in wr.modell_tipps(r, ALT)] == [5, 11]   # Nr. 3: Rang 3 ohne den höchsten Kelly-Anteil
     r["runners"][0]["power"]["sieg"] = 0.09                   # Nr. 5 jetzt Rang 3 (ohne Value), Nr. 3 Rang 2
     assert [m["no"] for m in wr.modell_tipps(r, ALT)] == [3, 11]
+
+
+def test_http_fehler_mit_antwort_der_api():
+    import io
+    import urllib.error
+    body = b'{"type":"error","error":{"type":"permission_error","message":"nope"}}'
+    e = urllib.error.HTTPError("https://api.anthropic.com/v1/sessions", 403, "Forbidden", {}, io.BytesIO(body))
+    f = au.http_fehler(e, "Doppelprüfung nicht möglich: ")
+    assert f["fehler"] == "Doppelprüfung nicht möglich: HTTP Error 403: Forbidden"
+    assert f["status"] == 403 and "permission_error" in f["antwort"]
+    assert au.http_fehler(OSError("weg")) == {"fehler": "weg"}

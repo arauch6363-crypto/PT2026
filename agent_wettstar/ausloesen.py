@@ -15,7 +15,8 @@ Aufruf am Ende der Aufgabe „Racecard-Durchgang“ (Schritt 8 in claude_projekt
 - Rennen, die in weniger als VORLAUF_MIN Minuten starten (Paris), werden weggelassen.
 - Keine Tipps: keine Session, Ausgabe {"gestartet": false, ...}.
 - Doppelschutz: Jede echte Wett-Session trägt in metadata Datum und Tipps (race_id-nr). Vor dem Start werden die
-  heutigen Sessions des Agenten gelesen; schon geschickte Tipps fallen weg. Ist die Liste nicht lesbar: kein Start.
+  heutigen Sessions des Agenten gelesen; schon geschickte Tipps fallen weg. Ist die Liste nicht lesbar: kein Start
+  (Ausgabe mit "fehler", bei HTTP-Fehlern auch "status" und "antwort" = Antwort der API).
 - --zeige: nur den Payload ausgeben, nichts senden. --dry-run: Payload mit "dry_run": true (Agent setzt nichts).
 - API-Key aus der Umgebungsvariable WETT_AGENT_API_KEY (nie ausgeben).
 
@@ -192,6 +193,19 @@ def _http(methode: str, url: str, key: str, body: dict | None = None) -> dict:
         return json.loads(r.read().decode())
 
 
+def http_fehler(e: Exception, praefix: str = "") -> dict:
+    """Fehler einer API-Anfrage für die Ausgabe: Text und – bei HTTPError – Statuscode und Antwort der API (gekürzt),
+    damit z. B. ein 403 zeigt, ob die API (JSON mit error.type/message) oder ein Proxy abgelehnt hat."""
+    out = {"fehler": f"{praefix}{e}"}
+    if isinstance(e, urllib.error.HTTPError):
+        out["status"] = e.code
+        try:
+            out["antwort"] = e.read().decode(errors="replace")[:500]
+        except Exception as x:                           # Antwort nicht lesbar – Fehler trotzdem melden
+            out["antwort"] = f"(nicht lesbar: {type(x).__name__})"
+    return out
+
+
 def heutige_sessions(key: str) -> list[dict]:
     """Sessions des Wett-Agenten seit heute 00:00 Paris (auch archivierte)."""
     ab = datetime.now(durchgang.PARIS).replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
@@ -236,8 +250,7 @@ def starten(p: dict, key: str) -> dict:
     try:
         d = _http("POST", API, key, body)
     except urllib.error.HTTPError as e:
-        raise SystemExit(json.dumps({"gestartet": False, "fehler": f"HTTP {e.code}",
-                                     "antwort": e.read().decode(errors="replace")[:500]}, ensure_ascii=False))
+        raise SystemExit(json.dumps({"gestartet": False, **http_fehler(e, "HTTP ")}, ensure_ascii=False))
     return {"gestartet": True, "session_id": d.get("id"), "status": d.get("status")}
 
 
@@ -269,7 +282,7 @@ def main(argv: list[str]) -> None:
             geschickt = schon_geschickt(sessions, str(dg.get("datum")))
             startbank = startbank_heute(sessions, str(dg.get("datum")), key)
         except (urllib.error.URLError, OSError, ValueError) as e:
-            raise SystemExit(json.dumps({"gestartet": False, "fehler": f"Doppelprüfung nicht möglich: {e}",
+            raise SystemExit(json.dumps({"gestartet": False, **http_fehler(e, "Doppelprüfung nicht möglich: "),
                                          "payload": p}, ensure_ascii=False))
         ts, doppelt = ohne_doppelte(ts, geschickt)
         weg += doppelt
