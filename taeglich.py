@@ -18,6 +18,10 @@ späteren Veranstaltung mehr als eine Stunde Leerlauf, stellt taeglich.py den Cl
 Maschine dann herunter, der Job startet sie wieder. Der nächste Lauf erkennt am Stand <BASE>/logs/.tag_JJJJMMTT.json,
 dass Ergebnisse und Dashboard schon erledigt sind, und an den Kartendaten, dass die Karte schon gebaut ist.
 
+Wett-Agent: nach jedem Racecard-Durchgang startet dieser Lauf den Wett-Agenten (wett_ausloesen; Key
+WETT_AGENT_API_KEY in ~/.pt2026.env) – auch für Durchgänge, die kamen, während die VM aus war. Vor einer Pause bzw. dem
+Ende wartet er, bis die gerade ausgelösten Durchgänge abgelegt und an den Agenten gegeben sind.
+
 Toto-Erfassung (Quotenverlauf der PMU-Siegquote, toto.py): an, außer PT2026_TOTO=0 (Umgebung bzw. ~/.pt2026.env). Der Tag
 läuft dann bis zum letzten Rennen + 5 min; Pausen nur noch bei Lücken von mehr als einer Stunde.
 """
@@ -57,7 +61,7 @@ class Protokoll:
     """print-Ersatz: schreibt auf die Konsole und in die Log-Datei; wichtige Zeilen gehen zusätzlich als Push."""
     MELDEN = ("Rennkarte gebaut", "Rennkarte neu gebaut", "Festkurse da", "Tagesablauf fertig", "nicht gebaut", "fehlgeschlagen", "Keine französischen",
               "Boden nur angenommen", "erstes Rennen gelaufen, ohne Festkurse", "Pause bis", "Wecken nicht geplant",
-              "nicht weiter abgefragt", "Toto-Training v")
+              "nicht weiter abgefragt", "Toto-Training v", "Wett-Agent")
 
     def __init__(self, datei: Path):
         datei.parent.mkdir(parents=True, exist_ok=True)
@@ -138,9 +142,15 @@ def main(argv: list[str] | None = None) -> int:
                           toto=os.getenv("PT2026_TOTO", "").strip() != "0")      # Toto-Erfassung: aus mit PT2026_TOTO=0
             if pausen:
                 weiter["pause"] = lambda zeit: wecken_planen(zeit, log=log)
+            import wett_ausloesen
+            try:                                         # Durchgänge, die kamen, während die VM aus war
+                wett_ausloesen.ausloesen_alle(base, tag or pmu.heute(), log=log)
+            except Exception as e:
+                log(f"Wett-Agent nicht gestartet: {type(e).__name__}: {e}")
             try:
                 erg = tagesablauf.morgen(base, tag, log=log, **weiter)
             finally:
+                wett_ausloesen.abwarten(log=log)         # vor Pause/Herunterfahren: wartende Durchgänge abschließen
                 if not stand.get("morgen"):
                     stand_p.parent.mkdir(parents=True, exist_ok=True)
                     stand_p.write_text(json.dumps({"morgen": True}), encoding="utf-8")

@@ -142,20 +142,13 @@ PY
   contentMimeType `application/json`, disableConversionToGoogleType true, textContent = Inhalt der Datei (mit Read
   lesen und unverändert übergeben).
 
-## 5a. Wett-Agent starten
+## 5a. Wett-Agent (nicht hier)
 
-Direkt nach Schritt 5 (vor dem Veröffentlichen), nur wenn in diesem Durchgang eine neue Durchgang-Datei entstanden
-**und** create_file in Drive erfolgreich war (sonst sähe der nächste Durchgang die Rennen als offen und würde dieselben
-Tipps noch einmal auslösen). Ist die Ablage gescheitert: nicht auslösen, im Ergebnis „Wett-Agent nicht gestartet,
-Ablage in Drive fehlgeschlagen“ nennen.
-
-- `python3 -I /home/claude/pt2026/agent_wettstar/ausloesen.py KARTE /home/claude/rd/durchgang_JJJJMMTT_HHMM.json`
-  (nur die Datei **dieses** Durchgangs, nie ältere – sonst würden Tipps doppelt gespielt).
-- Das Skript nimmt die NAP/BET dieses Durchgangs samt MODELL-Tipps und startet den Wett-Agenten (Managed Agent,
-  Sieg FK; Einsatz BET/MODELL max(1/8 Kelly, 1 % der Startbank, 5 €), NAP max(1/8 Kelly, 2 % der Startbank, 10 €)). Ohne Tipps startet es nichts. Den API-Key liest es selbst aus `WETT_AGENT_API_KEY`: den Key nie
-  ausgeben, nie in Dateien oder Ergebnisse schreiben, keine anderen Aufrufe damit machen.
-- Nur einmal aufrufen, auch bei einem Fehler nicht wiederholen (sonst könnten zwei Agenten dieselben Tipps spielen).
-  Die Ausgabe (gestartet, session_id oder Fehler, weggelassene Tipps) ins Ergebnis übernehmen.
+Den Wett-Agenten startet **nicht** dieser Durchgang, sondern die VM bzw. Colab (`wett_ausloesen.py`), sobald die
+Datei aus Schritt 5 in Drive liegt. Aus Cloud-Sitzungen blockiert Anthropic API-Aufrufe mit einem Console-Key (403
+„Access restricted by network policy“). Deshalb `agent_wettstar/ausloesen.py` hier nie aufrufen und keinen API-Key
+benutzen. Ist die Ablage in Drive gescheitert, im Ergebnis „Ablage in Drive fehlgeschlagen – Wett-Agent startet für
+diesen Durchgang nicht“ nennen.
 
 ## 6. Markierte Karte veröffentlichen
 
@@ -183,4 +176,4 @@ Ablage in Drive fehlgeschlagen“ nennen.
 - Danach je Rennen eine Zeile: neu bearbeitet (mit Rennvergleich), schon erledigt, kein Festkurs (startet erneut,
   sobald Festkurse geholt sind; sonst von Hand), gelaufen, Araber, Fehler.
 - Link zum Artefakt „Racecard heute“ (oder „nicht neu veröffentlicht“) und der Name der neuen Drive-Datei (falls angelegt).
-- Wett-Agent: gestartet mit session_id und Zahl der Tipps, keine Tipps, oder der Fehler aus Schritt 5a.
+- Wett-Agent: „startet die VM nach der Ablage“ (oder dass die Ablage fehlgeschlagen ist).

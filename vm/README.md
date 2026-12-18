@@ -69,6 +69,10 @@ Gemeldet werden: Rennkarte gebaut, Festkurse je Reunion, Boden nur angenommen, F
 **Claude-Tipps starten:** den Schlüssel des API-Triggers der Aufgabe „Racecard-Durchgang“ (siehe Haupt-README) ebenfalls
 dort eintragen: `echo 'DURCHGANG_TOKEN=sk-ant-oat01-…' >> ~/.pt2026.env` und `echo 'DURCHGANG_ID=trig_…' >> ~/.pt2026.env` (nur für dich lesbar: `chmod 600 ~/.pt2026.env`).
 
+**Wett-Agent starten:** Die VM startet nach jedem Durchgang den Wett-Agenten (`wett_ausloesen.py`). Dafür den API-Key
+des Wett-Agenten (Anthropic Console) eintragen: `echo 'WETT_AGENT_API_KEY=sk-ant-api…' >> ~/.pt2026.env`. Ohne ihn
+meldet das Protokoll „Wett-Agent nicht gestartet: WETT_AGENT_API_KEY fehlt“.
+
 ## 6 · Zeitplan: Maschine nur bei Bedarf an
 
 Zwei Jobs im Cloud Scheduler starten die VM: **pt2026-morgen** jeden Tag um 6:45, **pt2026-wecken** stellt die VM
