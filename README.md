@@ -78,9 +78,14 @@ letztes Rennen + 5 min: Tag fertig → VM aus (bei Lücken > 60 min zwischendurc
    - Die Aufgabe ([claude_projekt/aufgabe_durchgang.md](claude_projekt/aufgabe_durchgang.md)) arbeitet je offenem
      Rennen mit einem Subagenten und dem Skill `rennkarten-durchgang-neu`. Rennen mit Wette prüft ein zweiter
      Subagent.
-   - Die Aufgabe legt `racecards/durchgang_JJJJMMTT_HHMM.json` in Drive ab, startet den **Wett-Agenten**
-     (`agent_wettstar/ausloesen.py`: NAP 10 €, BET und MODELL je 5 €, als Sieg-Festkurs bei Wettstar) und
-     veröffentlicht die markierte Karte im Artefakt „Racecard heute“.
+   - Die Aufgabe legt `racecards/durchgang_JJJJMMTT_HHMM.json` in Drive ab und veröffentlicht die markierte Karte im
+     Artefakt „Racecard heute“.
+   - Den **Wett-Agenten** startet die VM (`wett_ausloesen.py`, seit 18.12.2026; vorher die Aufgabe selbst): Sie wartet
+     im Hintergrund auf die neue Durchgang-Datei und ruft `agent_wettstar/ausloesen.py` auf (NAP 10 €, BET und MODELL
+     je 5 €, als Sieg-Festkurs bei Wettstar). Merker `racecards/.wett_ausgeloest_JJJJMMTT.json`. Vor einer Pause oder
+     dem Ende wartet die VM auf ausstehende Durchgänge (höchstens 25 min); Durchgänge aus der Zeit, in der die VM aus
+     war, gibt der nächste Lauf weiter. Grund: Aus Claude-Code-Cloud-Sitzungen blockiert Anthropic API-Aufrufe mit
+     einem Console-Key (403 „Access restricted by network policy“).
 6. **Toto-Erfassung** (`toto.py`, an, außer `PT2026_TOTO=0`): je Rennen der Karte (ohne Araber und reine
    Toto-Veranstaltungen) die PMU-Siegquote aller Starter 60, 30, 15, 5 und 2 min vor dem Start →
    `toto/toto_JJJJMMTT.csv`.
@@ -854,7 +859,8 @@ Ein zweiter Start am selben Tag bearbeitet nur Rennen, die noch in keinem Durchg
   einrichten: auf claude.ai/code/routines Aufgabe mit Auslöser **API** anlegen → **Generate token**). Ohne Schlüssel
   nur eine Meldung; Grenze 30 Starts je Stunde und Aufgabe. Grundlage ist allein die Karte – sie enthält nur die
   Rennen, die gewettet werden (französische Flachrennen, ohne Araber).
-- **Wett-Agent:** am Ende jedes Durchgangs mit neuen Tipps `agent_wettstar/ausloesen.py` (siehe
+- **Wett-Agent:** nach jedem Durchgang startet die VM bzw. Colab (`wett_ausloesen.py`, Key `WETT_AGENT_API_KEY`)
+  `agent_wettstar/ausloesen.py` mit dessen Datei (siehe
   [agent_wettstar/README.md](agent_wettstar/README.md)): NAP/BET des Durchgangs plus MODELL-Tipps nach `wettregel.json` (ab 16.12.2026 Regel A/B mit Kennzeichen A/B,
   Value-Anteil, Begründung und gestaffeltem Einsatz; bis 15.12.2026 Modell-Rang ≤ 3 / Value-Faktor ≥ 1,05 und jeder Modell-Rang 1 mit Value > 0),
   als Festkurs-Siegwetten bei Wettstar, nur zum Festkurs beim Durchgang oder besser; Doppelschutz über die Sessions des

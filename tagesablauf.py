@@ -18,6 +18,8 @@ Ablauf (Zeiten französisch):
 6. Die Claude-Tipps startet racecard.festkurse_aktualisieren selbst: Rennen mit neuen Festkursen, die noch nicht
    gestartet sind, gehen per API-Trigger an die Aufgabe „Racecard-Durchgang“ (durchgang_nach_festkursen) – auch wenn
    die Festkurse von Hand geholt werden.
+7. Den Wett-Agenten startet danach dieser Rechner, nicht der Durchgang (wett_ausloesen.nach_durchgang): im
+   Hintergrund auf die neue racecards/durchgang_JJJJMMTT_HHMM.json warten, dann agent_wettstar/ausloesen.py.
 
 Pause (VM): Mit pause=… gibt morgen() den Tag ab, wenn bis zum nächsten Schritt (Karte oder Festkurse einer späteren
 Veranstaltung) mehr als PAUSE_AB_MIN Minuten Leerlauf sind: pause(weckzeit) plant das Wecken (WECK_VORLAUF_MIN vor
@@ -217,6 +219,12 @@ def durchgang_nach_festkursen(base, tag: date, daten: dict, jetzt: str | None = 
         drive_abwarten(log=log)
     if not durchgang_ausloesen(text, log=log, _post=_post):
         return []
+    if _post is None:                                    # echter Lauf: Wett-Agent von hier (nicht aus der Cloud)
+        try:
+            import wett_ausloesen
+            wett_ausloesen.nach_durchgang(base, tag, log=log)
+        except Exception as e:
+            log(f"Wett-Agent nicht vorgemerkt: {type(e).__name__}: {e}")
     try:
         ap.parent.mkdir(parents=True, exist_ok=True)
         ap.write_text(json.dumps(sorted(schon | set(neu))), encoding="utf-8")
