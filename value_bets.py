@@ -20,6 +20,7 @@ import json
 import math
 import os
 import re
+import unicodedata
 import warnings
 from dataclasses import dataclass, field
 from decimal import ROUND_HALF_UP, Decimal
@@ -427,8 +428,31 @@ def _leerer_pool() -> pd.DataFrame:
 
 # ---------------------------------------------------------------- Claude-Tipps (Durchgänge)
 
-CLAUDE_SPALTEN = ["claude", "claude_einh", "claude_fk", "claude_mq"]
+CLAUDE_SPALTEN = ["claude", "claude_einh", "claude_fk", "claude_mq", "claude_v1"]
 CLAUDE_TIPPS = ("wette", "klein")                  # NAP (1 Einheit) und BET (½ Einheit); „nein“ = abgelehnter Kandidat
+V1_EINH = 0.5          # Vergleich 1 ohne eigenes NAP/BET: wie ein BET (½ Einheit)
+
+
+def _name(x) -> str:
+    return " ".join(unicodedata.normalize("NFKD", str(x or "")).encode("ascii", "ignore").decode().upper().split())
+
+
+def vergleich_erster(r: dict) -> Optional[int]:
+    """Nummer des Kandidaten, den Claude im Rennvergleich vorne sieht: der erste Name in „A > B > C – Maßstäbe …“,
+    sonst (kein Vergleich, Name nicht zuzuordnen) der erste Kandidat der Liste. Ohne Kandidaten: None."""
+    ks = r.get("kandidaten") or []
+    if not ks:
+        return None
+    kopf = re.split(r"\s[–—-]\s|\s*[;:(]", str(r.get("vergleich") or ""), maxsplit=1)[0]
+    erster = _name(kopf.split(">")[0])
+    for k in ks:
+        if erster and _name(k.get("horse")) == erster:
+            return int(k["no"])
+    for k in ks:                                                # Name mit Zusatz (z. B. Land „GB“)
+        n = _name(k.get("horse"))
+        if erster and n and (erster.startswith(n + " ") or n.startswith(erster + " ")):
+            return int(k["no"])
+    return int(ks[0]["no"])
 CLAUDE_STAKING = ("level50", "kelly8", "kelly4", "kelly2", "kelly1")   # Einsatz-Varianten der Claude-Tipps (BET = Hälfte)
 
 
@@ -442,7 +466,17 @@ def claude_spalten(pool: pd.DataFrame, rennen: dict[str, dict]) -> pd.DataFrame:
     pool["claude_einh"] = pd.to_numeric(pd.Series([k["einheiten"] if k else None for k in ks], index=pool.index, dtype=object))
     pool["claude_fk"] = pd.to_numeric(pd.Series([k.get("fk") if k else None for k in ks], index=pool.index, dtype=object))
     pool["claude_mq"] = pd.to_numeric(pd.Series([k.get("mq") if k else None for k in ks], index=pool.index, dtype=object))
+    v1 = {(str(rid), vergleich_erster(r)) for rid, r in rennen.items()}
+    pool["claude_v1"] = [(str(r), int(n)) in v1 for r, n in zip(pool["race_id"], pool["no"])]
     return pool
+
+
+def _v1_extra(pool: pd.DataFrame) -> pd.Series:
+    """Vergleich 1, den Claude nicht selbst als NAP/BET gewettet hat (Zusatzwette der Strategie „Claude + Vergleich
+    1“, unabhängig von NAP/BET anderer Pferde im Rennen)."""
+    if pool.empty or "claude_v1" not in pool:
+        return pd.Series(False, index=pool.index)
+    return pool["claude_v1"].fillna(False).astype(bool) & ~pool["claude"].isin(CLAUDE_TIPPS)
 
 
 def _claude_gewinn(einsatz: float, fk: float, won: bool, toto: Optional[float],
@@ -458,7 +492,10 @@ def _claude_gewinn(einsatz: float, fk: float, won: bool, toto: Optional[float],
 def claude_einsatz(bank: float, r, variant: str, faktor: Optional[float] = None) -> float:
     """Einsatz eines Claude-Tipps in Euro: volle Wette nach der Variante (level50 = 50 €, Kelly mit der Modell-Chance
     der Karte und dem Festkurs beim Durchgang), mal Einheiten (NAP 1, BET ½; faktor überschreibt)."""
-    e = float(r["claude_einh"]) if faktor is None else faktor
+    if faktor is not None:
+        e = faktor
+    else:
+        e = float(r["claude_einh"]) if r["claude_einh"] > 0 else V1_EINH   # „nein“ (0 Einheiten) nur als Vergleich 1
     return einsatz(bank, float(r["p"]), float(r["claude_fk"]), StakingConfig(variant, wettart="sieg"), faktor=e,
                    nap=e >= 1)
 
@@ -466,17 +503,19 @@ def claude_einsatz(bank: float, r, variant: str, faktor: Optional[float] = None)
 def claude_auswertung(pool: pd.DataFrame, variant: str = "level50", wettart: str = "sieg",
                       bank: float = START_BANK) -> list[dict]:
     """Claude-Tipps getrennt nach NAP und BET, dazu die abgelehnten Kandidaten (Urteil „nein“, gerechnet als volle
-    Wette). Einsatz je Wette wie claude_einsatz aus der festen Bank `bank` (ohne Zinseszins, damit die Gruppen
+    Wette) und „Vergleich 1“ (im Rennvergleich vorn, selbst kein NAP/BET, ½ Einheit). Einsatz je Wette wie claude_einsatz aus der festen Bank `bank` (ohne Zinseszins, damit die Gruppen
     vergleichbar sind); wettart "ew": dazu ein Platzbein mit gleichem Einsatz zum Platz-Festkurs der Karte. Nur
     abgerechnete Rennen, Nichtstarter erstattet. Je Gruppe: n, Siege, Einsatz (€), Gewinn und ROI zum Festkurs
     (5 % Steuer) und „Toto“ (Siegbein zur Toto-Endquote ohne Steuer, Platzbein wie beim Festkurs)."""
-    gruppen = [("NAP", "wette", None), ("BET", "klein", None), ("Abgelehnt", "nein", 1.0)]
+    gruppen = [("NAP", "wette", None), ("BET", "klein", None), ("Abgelehnt", "nein", 1.0),
+               ("Vergleich 1", "v1", V1_EINH)]
     out = []
     for name, urteil, fest in gruppen:
         n = siege = 0
         einsatz = g_fk = g_toto = 0.0
         if not pool.empty and "claude" in pool:
-            rs = pool[(pool["claude"] == urteil) & pool["settled"].astype(bool)]
+            wahl = _v1_extra(pool) if urteil == "v1" else pool["claude"] == urteil
+            rs = pool[wahl & pool["settled"].astype(bool)]
             for _, r in rs.sort_values(["date", "race_id", "no"]).iterrows():
                 if bool(r.get("nr")) or pd.isna(r["claude_fk"]):
                     continue
@@ -626,6 +665,7 @@ class FilterConfig:
     rennarten: tuple | None = None      # nur diese Rennarten (rennart); None = alle, Rennen ohne Rennart nur bei None
     altersklassen: tuple | None = None  # nur diese Altersklassen (2yo, 3yo, 3yo+, 4yo+); None = alle
     claude: bool = False        # Strategie Claude-Tipps: nur NAP/BET der Durchgänge, alle übrigen Filter ohne Wirkung
+    claude_v1: bool = False     # mit claude: dazu je Rennen das Pferd vorn im Rennvergleich, wenn kein NAP/BET (½ Einheit)
     regel_ab: bool = False      # Regel A/B (wettregel.ab_rennen): nur Tipps A/B, Spalten klasse und anteil; übrige Filter
                                 # schränken zusätzlich ein
 
@@ -667,7 +707,10 @@ def auswahl(pool: pd.DataFrame, f: FilterConfig) -> pd.DataFrame:
     if pool.empty:
         return pool.copy()
     if f.claude:
-        return pool[pool["claude"].isin(CLAUDE_TIPPS)].copy() if "claude" in pool else pool.iloc[0:0].copy()
+        if "claude" not in pool:
+            return pool.iloc[0:0].copy()
+        m = pool["claude"].isin(CLAUDE_TIPPS)
+        return pool[m | _v1_extra(pool)].copy() if f.claude_v1 else pool[m].copy()
     if f.regel_ab:
         pool = regel_ab_spalten(pool)
     w = pool["wert"].astype(float)

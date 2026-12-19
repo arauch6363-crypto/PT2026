@@ -306,7 +306,9 @@ button.wz { min-height: 44px; cursor: pointer; }
 <div id="claude_bereich" hidden>
   <h2>Claude-Tipps</h2>
   <p class="klein">NAP = Wette (volle Wette), BET = Kleine Wette (halbe Wette) aus den Durchgängen; Abgelehnt = Kandidaten mit
-    Urteil „keine Wette“, zum Vergleich als volle Wette. Einsätze nach der gewählten Variante aus 1.000 € (ohne
+    Urteil „keine Wette“, zum Vergleich als volle Wette; Vergleich 1 = das Pferd, das Claude im Rennvergleich
+    vorn sieht, soweit es nicht selbst NAP/BET ist, als halbe Wette (Strategie „Claude + Vergleich 1“ = NAP, BET und
+    in jedem Rennen Vergleich 1). Einsätze nach der gewählten Variante aus 1.000 € (ohne
     Zinseszins). FK = Festkurs beim Durchgang mit 5 % Steuer, Toto = Endquote ohne Steuer; Each-Way: Platzbein zum
     Platz-Festkurs der Karte.</p>
   <div class="tabelle" id="claude_tab"></div>
@@ -447,6 +449,9 @@ function besteJeVeranstaltung(rows, n, eins, nach = 'kelly') {   // wie value_be
 }
 
 const CLAUDE_TIPPS = ['wette', 'klein'];    // NAP (1 Einheit), BET (½ Einheit); „nein“ = abgelehnter Kandidat
+const V1_EINH = 0.5;                         // Vergleich 1 ohne eigenes NAP/BET: wie ein BET (½ Einheit)
+// Vergleich 1 (vorn im Rennvergleich), den Claude nicht selbst als NAP/BET gewettet hat – wie value_bets._v1_extra
+function v1Extra(pool) { return r => r.claude_v1 === true && !CLAUDE_TIPPS.includes(r.claude); }
 // Maximum je Rennen über alle Starter (ohne Nichtstarter), wie value_bets._bester_im_rennen
 function besteImRennen(pool, wert) {
   const m = {};
@@ -496,7 +501,8 @@ function regelAB(pool) {
     return {...r, klasse: e.nos.has(r.no) ? e.klasse : null, anteil: e.anteil}; });
 }
 function auswahl(pool, f) {
-  if (f.claude) return pool.filter(r => CLAUDE_TIPPS.includes(r.claude));
+  if (f.claude) { const x = f.claude_v1 ? v1Extra(pool) : () => false;
+    return pool.filter(r => CLAUDE_TIPPS.includes(r.claude) || x(r)); }
   if (f.regel_ab) pool = regelAB(pool).filter(r => r.klasse);
   const x = f.mode_value;
   const topK = f.top_kelly_rennen ? besteImRennen(pool, r => r.wert / (r.fk_sieg - 1)) : null;
@@ -560,7 +566,9 @@ function einsatz(bank, p, fk, v, faktor = 1, nap = false, klasse = null) {
   return Math.max(0, rhu(roh * faktor));
 }
 // Claude-Tipp in Euro: volle Wette nach der Variante (Kelly mit Modell-Chance und Festkurs beim Durchgang) × Einheiten
-const claudeEinsatz = (bank, r, v, faktor) => { const e = faktor ?? r.claude_einh; return einsatz(bank, r.p, r.claude_fk, v, e, e >= 1); };
+const claudeEinsatz = (bank, r, v, faktor) => {
+  const e = faktor ?? (r.claude_einh > 0 ? r.claude_einh : V1_EINH);   // „nein“ (0 Einheiten) nur als Vergleich 1
+  return einsatz(bank, r.p, r.claude_fk, v, e, e >= 1); };
 
 // teiler: Dead Heat um den Sieg – Festkurs Sieg ÷ Zahl der Sieger (Platz-Beine immer 1), wie value_bets._bein
 function bein(stake, quote, treffer, teiler = 1) {
@@ -862,13 +870,14 @@ function abAuswertung(bets, start = 1000, von = null, bis = null) {
   });
 }
 
-// Claude-Tipps nach NAP / BET und abgelehnte Kandidaten (als volle Wette), Einsätze aus fester Bank – wie
+// Claude-Tipps nach NAP / BET, abgelehnte Kandidaten (als volle Wette) und Vergleich 1 (½ Einheit), Einsätze aus fester Bank – wie
 // value_bets.claude_auswertung
 function claudeAuswertung(pool, variant = 'level50', wettart = 'sieg', bank = 1000) {
   const cmp = (a, b) => a < b ? -1 : a > b ? 1 : 0;
-  return [['NAP', 'wette', null], ['BET', 'klein', null], ['Abgelehnt', 'nein', 1]].map(([gruppe, urteil, fest]) => {
+  const v1 = v1Extra(pool);
+  return [['NAP', 'wette', null], ['BET', 'klein', null], ['Abgelehnt', 'nein', 1], ['Vergleich 1', 'v1', V1_EINH]].map(([gruppe, urteil, fest]) => {
     let n = 0, siege = 0, einsatz = 0, gFk = 0, gToto = 0;
-    const rs = pool.filter(r => r.claude === urteil && r.settled)
+    const rs = pool.filter(r => (urteil === 'v1' ? v1(r) : r.claude === urteil) && r.settled)
       .sort((a, b) => cmp(a.date, b.date) || cmp(a.race_id, b.race_id) || a.no - b.no);
     for (const r of rs) {
       if (r.nr === true || !_da(r.claude_fk)) continue;
@@ -1386,7 +1395,7 @@ if (typeof module !== 'undefined') module.exports = {fktKlasse, simulieren, toto
   // ---- Neu rechnen
   let zeitraum = 'gesamt';
   let art = 'modell';                          // Strategie: Tipp-Strategie (Modell, Filter) oder Claude-Tipps (Durchgänge)
-  try { if (localStorage.getItem('vd-art') === 'claude') art = 'claude'; } catch (e) { /* ohne Speicher */ }
+  try { const a = localStorage.getItem('vd-art'); if (a === 'claude' || a === 'claude_v1') art = a; } catch (e) { /* ohne Speicher */ }
   // Regel A/B: A gesamt, B, A ohne B – Rückblick (bis zum Tag vor dem Start der Regel) und Vorwärtstest (ab da)
   function abZeigen(F, res, start) {
     $('ab_bereich').hidden = !F.regel_ab;
@@ -1579,14 +1588,15 @@ if (typeof module !== 'undefined') module.exports = {fktKlasse, simulieren, toto
   function neu() {
     fktZeigen();
     const w = leseFelder();
-    segment($('strat_art'), [['modell', 'Tipp-Strategie'], ['claude', 'Claude-Tipps']], art, a => {
+    segment($('strat_art'), [['modell', 'Tipp-Strategie'], ['claude', 'Claude-Tipps'], ['claude_v1', 'Claude + Vergleich 1']], art, a => {
       art = a; try { localStorage.setItem('vd-art', a); } catch (e) { /* ohne Speicher */ } neu(); });
-    const cl = art === 'claude';
+    const cl = art !== 'modell', v1 = art === 'claude_v1';
     EH = '€'; ND = 0;
     strategie(w);
     const cSt = $('c_st').value, cWa = $('c_wa').value;
-    if (cl) { $('strat_titel').textContent = 'Claude-Tipps';
+    if (cl) { $('strat_titel').textContent = v1 ? 'Claude-Tipps + Vergleich 1' : 'Claude-Tipps';
       $('strat_text').textContent = (cSt === 'level50' ? 'NAP 50 € · BET 25 €' : `${EINSATZ[cSt]} · BET halb`)
+        + (v1 ? ' · dazu Vergleich 1 (ohne NAP/BET wie BET)' : '')
         + ` · ${cWa === 'ew' ? 'Each-Way' : 'nur Sieg'} · Festkurs beim Durchgang · Bank 1.000 €`; }
     $('strat_knopf').disabled = cl;
     $('claude_bereich').hidden = !cl;
@@ -1600,7 +1610,7 @@ if (typeof module !== 'undefined') module.exports = {fktKlasse, simulieren, toto
                mr_rang_min: Math.min(1, Math.max(0, zahl(w.mrrv))), mr_rang_max: Math.min(1, Math.max(0, zahl(w.mrrb))),
                fkt_klassen: fktLesen(w.fkt), n_min: nVon(w), n_max: nBis(w),
                rennarten: mfLesen(w.ra), altersklassen: mfLesen(w.ak),
-               min_faktor: Math.max(0, zahl(w.vf)), top_kelly_rennen: !!w.tk, top_wert_rennen: !!w.tw, claude: cl,
+               min_faktor: Math.max(0, zahl(w.vf)), top_kelly_rennen: !!w.tk, top_wert_rennen: !!w.tw, claude: cl, claude_v1: v1,
                regel_ab: !cl && !!w.ab};
     const START = 1000;
     const res = simulieren(pool, F, cl ? cSt : w.st, START, cl ? cWa : w.wa);

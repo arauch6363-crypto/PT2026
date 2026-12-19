@@ -854,6 +854,11 @@ Ein zweiter Start am selben Tag bearbeitet nur Rennen, die noch in keinem Durchg
   zum Platz-Festkurs der Karte). „Bank im Verlauf“ und „Zum Toto ausgezahlt“ zeigen dieselben Wetten zum Toto. Tabelle
   **Claude-Tipps** (`vb.claude_auswertung(pool, variant, wettart)`): NAP, BET und abgelehnte Kandidaten (als volle
   Wette) mit denselben Einsätzen aus fester Bank 1.000 € (ohne Zinseszins), ROI zum Festkurs und zum Toto. Kandidaten eines Durchgangs bleiben im Pool, auch wenn ihr Kurs danach unter Value 0 fiel.
+  Dritte Wahl **Claude + Vergleich 1** (nur Auswertung im Dashboard, keine Wettregel, der Wett-Agent wettet sie nicht):
+  NAP und BET wie oben, dazu in jedem Rennen das Pferd, das Claude im Rennvergleich vorn sieht (erster Name in
+  „A > B > C – Maßstäbe …“, sonst erster Kandidat; `vb.vergleich_erster`, Spalte `claude_v1`), auch wenn Claude es
+  abgelehnt hat oder ein anderes Pferd NAP/BET ist. Ist es selbst NAP/BET, bleibt es bei dieser einen Wette, sonst
+  ½ Einheit wie ein BET (`vb.FilterConfig(claude=True, claude_v1=True)`); die Tabelle zeigt es als Gruppe „Vergleich 1“.
 - **Auslösung:** `tagesablauf.durchgang_nach_festkursen` startet die Aufgabe über `POST
   https://api.anthropic.com/v1/claude_code/routines/<trig_…>/fire` (Schlüssel `DURCHGANG_TOKEN`, ID `DURCHGANG_ID`;
   einrichten: auf claude.ai/code/routines Aufgabe mit Auslöser **API** anlegen → **Generate token**). Ohne Schlüssel
