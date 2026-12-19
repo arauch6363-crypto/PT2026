@@ -163,8 +163,10 @@ def _claude_pool(tmp_path):
         je: dict[str, list] = {}
         for rid, no, u, fk in ks:
             je.setdefault(rid, []).append((no, u, round(fk, 2), 2.0))
-        (tmp_path / f"durchgang_{d}_1200.json").write_text(json.dumps(dg.zusammenfuehren(
-            d, [_rennen(rid, *k) for rid, k in je.items()])))
+        rs = [_rennen(rid, *k) for rid, k in je.items()]
+        for r in rs:        # Rennvergleich: letzter Kandidat vorn (prüft, dass der Name zählt, nicht die Liste)
+            r["vergleich"] = " > ".join(f"h{k['no']}" for k in reversed(r["kandidaten"])) + " – Maßstäbe X (3,0)"
+        (tmp_path / f"durchgang_{d}_1200.json").write_text(json.dumps(dg.zusammenfuehren(d, rs)))
     with pytest.warns(UserWarning):
         return vb.load_folder(tmp_path, ab=None)
 
@@ -199,13 +201,46 @@ def test_claude_strategie_python(tmp_path):
             assert r["stake_win"] == vb.round_half_up(voll * e)
 
 
+def test_vergleich_erster():
+    k = [{"no": 3, "horse": "CHILL Y FLAMA"}, {"no": 7, "horse": "BOCCA AL LUPO"}, {"no": 9, "horse": "ÉTOILE (GB)"}]
+    v = lambda t: vb.vergleich_erster({"vergleich": t, "kandidaten": k})
+    assert v("Bocca al Lupo > Chill y Flama – Maßstäbe Mister Black (3,0): …; Grenze nach Platz 1") == 7
+    assert v("Etoile > Bocca al Lupo") == 9                       # Akzente, Herkunft hinter dem Namen
+    assert v("Chill y Flama (36,4) > Bocca al Lupo") == 3
+    assert v("") == 3 and v("Unbekannt > Bocca al Lupo") == 3     # ohne Zuordnung: erster Kandidat der Liste
+    assert vb.vergleich_erster({"vergleich": "A", "kandidaten": []}) is None
+
+
+def test_claude_vergleich1_python(tmp_path):
+    pool = _claude_pool(tmp_path)
+    v1 = pool[pool["claude_v1"]]
+    assert v1.groupby("race_id").size().max() == 1 and len(v1) == pool.loc[pool["claude"].notna(), "race_id"].nunique()
+    extra = v1[~v1["claude"].isin(["wette", "klein"])]
+    assert len(extra) > 0
+    nur = vb.simulate(pool, vb.FilterConfig(claude=True), vb.StakingConfig("level50", wettart="sieg")).bets_df
+    mit = vb.simulate(pool, vb.FilterConfig(claude=True, claude_v1=True), vb.StakingConfig("level50", wettart="sieg")).bets_df
+    zus = mit.merge(nur[["race_id", "no"]], how="left", indicator=True).query("_merge == 'left_only'")
+    erw = extra[extra["settled"] & ~extra["nr"].astype(bool)]
+    assert len(zus) == len(erw) and (zus["stake_win"] == 25.0).all()        # Vergleich 1 ohne NAP/BET: ½ Einheit
+    a = {g["gruppe"]: g for g in vb.claude_auswertung(pool)}
+    assert a["Vergleich 1"]["n"] == len(erw) and a["Vergleich 1"]["einsatz"] == 25 * len(erw)
+
+
 def test_claude_strategie_js_gleich_python(tmp_path):
     if not shutil.which("node"):
         pytest.skip("node fehlt")
     pool = _claude_pool(tmp_path)
     t = vb.TEMPLATE.read_text(encoding="utf-8")
+    for v1 in (False, True):
+        _js_gleich(tmp_path, pool, t, v1)
+    # ohne Claude-Strategie unverändert: Kandidaten mit gefallenem Kurs zählen nicht als Value-Wetten
+    ohne = vb.simulate(pool, vb.FilterConfig(minw=0, mode="none"), vb.StakingConfig("level10"))
+    assert ohne.bets_df["wert"].min() > 0
+
+
+def _js_gleich(tmp_path, pool, t, v1):
     sim = t[t.index("// SIM-START"):t.index("// SIM-END")]
-    f = {**vars(vb.FilterConfig(claude=True))}
+    f = {**vars(vb.FilterConfig(claude=True, claude_v1=v1))}
     faelle = [("level50", "sieg"), ("level50", "ew"), ("kelly4", "ew"), ("kelly1", "sieg")]
     (tmp_path / "t.js").write_text(sim + f"\nconst pool = zeilen({json.dumps(vb.dashboard_daten(pool))});\n"
                                    f"console.log(JSON.stringify({json.dumps(faelle)}.map(([v, w]) => "
@@ -213,7 +248,7 @@ def test_claude_strategie_js_gleich_python(tmp_path):
                                    encoding="utf-8")
     out = json.loads(subprocess.run(["node", str(tmp_path / "t.js")], capture_output=True, text=True, check=True).stdout)
     for (v, w), (js, ausw) in zip(faelle, out):
-        py = vb.simulate(pool, vb.FilterConfig(claude=True), vb.StakingConfig(v, wettart=w))
+        py = vb.simulate(pool, vb.FilterConfig(claude=True, claude_v1=v1), vb.StakingConfig(v, wettart=w))
         assert js["kpi"]["bets"] == py.kpi_dict["bets"] > 5, (v, w)
         assert js["kpi"]["bank"] == pytest.approx(py.kpi_dict["bank"]), (v, w)
         assert [b["profit"] for b in js["bets"]] == pytest.approx(list(py.bets_df["profit"])), (v, w)
@@ -222,9 +257,6 @@ def test_claude_strategie_js_gleich_python(tmp_path):
                 assert a[k] == b[k], (v, w, k)
             for k in ("einsatz", "gewinn_fk", "roi_fk", "gewinn_toto", "roi_toto"):
                 assert a[k] == pytest.approx(b[k]), (v, w, k)
-    # ohne Claude-Strategie unverändert: Kandidaten mit gefallenem Kurs zählen nicht als Value-Wetten
-    ohne = vb.simulate(pool, vb.FilterConfig(minw=0, mode="none"), vb.StakingConfig("level10"))
-    assert ohne.bets_df["wert"].min() > 0
 
 
 def test_araber_ueber_ausschreibung():
