@@ -51,6 +51,10 @@ Einsätze zum Mindestkurs; die echten Einsätze können bei höherem FK darüber
 
 ## Seitenwissen
 - Cookie-Banner: `get_by_text("Ablehnen", exact=True)` (kein Button-Role).
+- Dialoge in `.app__modals` (z. B. Hinweis-Popup) können „Login“ und andere Knöpfe verdecken: das Skript schließt sie
+  vor dem Login und nach jedem Laden einer Rennseite (nur „Ablehnen“, „Schließen“, „OK“, Kreuz oder Escape, nie
+  „Akzeptieren“) und schreibt ihren Text als `HINWEIS: Dialog offen: …` ins Log; Login bis zu 3 Versuche, dann ein
+  frischer Browser. Steht danach `ABBRUCH: Login nicht möglich`, ist nichts gewettet: melden, nicht erneut starten.
 - Login-Formular erscheint erst nach Klick auf den Header-Button „Login“, dann `#login-username`.
 - Seiten mit `wait_until="networkidle"` laden (SPA).
 - Rennlink: Startseite > `a[href*='meeting=']` (Text enthält Bahn) > Meeting-Seite > `a[href*='/race/']` mit Text „Start HH:MM Uhr“. Bei mehreren Meetings derselben Bahn stoppt das Skript.

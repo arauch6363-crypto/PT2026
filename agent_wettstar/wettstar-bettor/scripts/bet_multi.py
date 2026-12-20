@@ -27,6 +27,33 @@ GUTHABEN_LESEN = 3  # Versuche, das Guthaben im Seitenkopf zu lesen (Kopf lädt 
 VERSUCHE = 2       # je Pferd; ein neuer Versuch nur bei Fehlern VOR dem Bestätigen (dann gibt es noch keine Wette)
 STEUER = 0.05     # Wettsteuer kommt zum Einsatz hinzu
 NAME_MIN = 0.80   # Mindestähnlichkeit des Namens bei gleicher Startnummer (Schreibweisen PMU-Karte vs. Wettstar)
+LOGIN_VERSUCHE = 3  # Login-Knopf verdeckt (Lauf 20.12.2026: Dialog in .app__modals): Dialog schließen, neu laden, nochmal
+DIALOG = ".app__modals [role='dialog']:visible, .app__modals .modal-wrapper:visible"
+# nur harmlose Knöpfe zum Schließen; nie „Akzeptieren“, „Bestätigen“, „Einzahlen“ o. Ä.
+SCHLIESSEN = re.compile(r"^\s*(ablehnen|schlie(ß|ss)en|ok|okay|verstanden|später|nein,? danke|abbrechen|zurück|×|x|✕)\s*$", re.I)
+
+
+def dialoge_schliessen(s, runden=3):
+    """Offene Dialoge der Seite (.app__modals) schließen: Text ausgeben, dann harmlosen Knopf, Schließen-Kreuz oder
+    Escape. Rückgabe True, wenn keiner mehr offen ist."""
+    for _ in range(runden):
+        d = s.locator(DIALOG)
+        if d.count() == 0:
+            return True
+        try: print("HINWEIS: Dialog offen:", norm(d.first.inner_text(timeout=2000))[:300])
+        except Exception: pass
+        geklickt = False
+        for k in (d.first.get_by_role("button", name=SCHLIESSEN), d.first.get_by_text("Ablehnen", exact=True),
+                  d.first.locator("[aria-label*='chließen' i], [aria-label*='close' i], [class*='close']")):
+            try:
+                if k.count():
+                    k.first.click(timeout=3000); geklickt = True; break
+            except Exception: pass
+        if not geklickt:
+            try: s.keyboard.press("Escape")
+            except Exception: pass
+        s.wait_for_timeout(800)
+    return s.locator(DIALOG).count() == 0
 
 
 SPERRE_EXIT = 4
@@ -150,8 +177,17 @@ def main():
             return s
 
         def einloggen(s):
-            s.locator("header").get_by_role("button", name="Login").first.click(timeout=8000)
-            s.wait_for_selector("#login-username", state="visible", timeout=15000)
+            for i in range(1, LOGIN_VERSUCHE + 1):
+                dialoge_schliessen(s)
+                try:
+                    s.locator("header").get_by_role("button", name="Login").first.click(timeout=8000)
+                    s.wait_for_selector("#login-username", state="visible", timeout=15000)
+                    break
+                except Exception as e:
+                    print(f"Login-Knopf (Versuch {i}/{LOGIN_VERSUCHE}): {type(e).__name__}: {str(e).splitlines()[0][:150]}")
+                    if i == LOGIN_VERSUCHE:
+                        raise
+                    s.goto(BASE, wait_until="networkidle")
             assert s.url.split("/")[2].endswith("wettstar-pferdewetten.de")
             s.fill("#login-username", os.environ["WS_USER"]); s.fill("#login-password", os.environ["WS_PASS"])
             s.get_by_role("button", name="Einloggen").click()
@@ -177,8 +213,18 @@ def main():
             try: bt["url"] = resolve(bt)
             except Skip as e: bt["url"] = None; bt["status"] = f"ABBRUCH: {e}"
 
-        # 2) Login (nach jeder echten Wette erneut in einem frischen Kontext, s. u.)
-        einloggen(pg)
+        # 2) Login (nach jeder echten Wette erneut in einem frischen Kontext, s. u.); scheitert er auch nach
+        # LOGIN_VERSUCHE, einmal frischer Browser, sonst Abbruch ohne Wette
+        try:
+            einloggen(pg)
+        except Exception as e:
+            print(f"HINWEIS: Login gescheitert ({type(e).__name__}), frischer Browser")
+            pg.context.close(); pg = neue_seite()
+            try:
+                einloggen(pg)
+            except Exception as e2:
+                print(f"ABBRUCH: Login nicht möglich ({type(e2).__name__}: {str(e2).splitlines()[0][:150]}), nichts gewettet")
+                b.close(); sys.exit(1)
 
         def balance():
             m = re.search(r"(\d{1,3}(?:\.\d{3})*,\d{2}) ?€", norm(pg.locator("header").first.inner_text()))
@@ -236,6 +282,7 @@ def main():
                 bestaetigt, schritt = False, "Rennseite laden"
                 try:
                     pg.goto(bt["url"], wait_until="networkidle")
+                    dialoge_schliessen(pg)
                     if pg.get_by_text("Start " + bt["zeit"], exact=False).count() == 0 and bt["zeit"] not in norm(pg.locator("body").inner_text()):
                         raise Skip("Startzeit nicht auf Seite")
                     schritt = "Anmeldung prüfen"

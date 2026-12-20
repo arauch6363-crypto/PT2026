@@ -117,3 +117,43 @@ def test_sperre_verhindert_zweiten_lauf(tmp_path):
         halter.kill(); halter.wait()
     f = bm.sperre(str(tmp_path))   # nach Abbruch des Halters frei
     f.close()
+
+
+_SEITE = """<header><button title="Login" onclick="document.body.dataset.login=1">Login</button></header>
+<div class="app__modals"><div role="dialog" aria-modal="true" class="modal-wrapper"
+  style="position:fixed;inset:0;background:#fff8" aria-hidden="false"><p>Wichtiger Hinweis</p>
+  <button onclick="this.closest('.app__modals').innerHTML=''">{knopf}</button>
+  <button onclick="document.body.dataset.akzeptiert=1">Akzeptieren</button></div></div>"""
+
+
+def _mit_seiten(pruefe, *knoepfe):
+    """Je Knopf eine nachgebaute Seite mit Dialog über dem Login-Knopf; ein Playwright für alle."""
+    pw = __import__("pytest").importorskip("playwright.sync_api")
+    with pw.sync_playwright() as p:
+        try:            # anderer Chromium als der von pip-Playwright: PW_CHROMIUM=<Pfad zu chrome>
+            b = p.chromium.launch(executable_path=__import__("os").environ.get("PW_CHROMIUM") or None)
+        except pw.Error as e:
+            __import__("pytest").skip(f"Chromium fehlt: {str(e).splitlines()[0][:80]}")
+        for knopf in knoepfe:
+            s = b.new_page()
+            s.set_content(_SEITE.format(knopf=knopf))
+            pruefe(s)
+            s.close()
+        b.close()
+
+
+def test_dialog_ueber_login_wird_geschlossen():
+    """Lauf 20.12.2026: Dialog in .app__modals fing den Klick auf „Login“ ab."""
+    def pruefe(s):
+        assert bm.dialoge_schliessen(s)
+        s.locator("header").get_by_role("button", name="Login").click(timeout=2000)
+        assert s.evaluate("document.body.dataset.login") == "1"
+        assert s.evaluate("document.body.dataset.akzeptiert") is None      # nie „Akzeptieren“
+    _mit_seiten(pruefe, "Schließen", "OK", "Ablehnen")
+
+
+def test_dialog_ohne_harmlosen_knopf_bleibt():
+    def pruefe(s):
+        assert not bm.dialoge_schliessen(s, runden=1)                      # Escape schließt ihn hier nicht
+        assert s.evaluate("document.body.dataset.akzeptiert") is None
+    _mit_seiten(pruefe, "Einzahlen")
