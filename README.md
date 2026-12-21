@@ -1082,6 +1082,15 @@ die Fristen (früher Anzeiger 4 Wochen nach dem ersten Training, Prüfzeit 12 Wo
 (`wettregel.schwellen`), im Dashboard zum Ausprobieren änderbar. Aus mit `PT2026_TOTO=0`; ein Fehler im Toto-Teil
 lässt den Rest des Dashboards stehen. Tests: `pytest tests/test_toto_dashboard.py`.
 
+**Modell 2 mit nichtlinearen Gliedern** (`toto_modell.M2_KURVE`, ab dem Training am 28.12.2026, also v4): Bis v3 rechnete
+Modell 2 alle Merkmale geradlinig (`M2_LINEAR`); die Prüfung „wirkt jedes Merkmal geradlinig?“ fand in v2 und v3
+dieselben Kurven (große Außenseiter enden über, Favoritenrang 3–5 und Steamer der letzten Minuten unter der Prognose,
+|z| bis 5). Dazu kommen `l_toto_q` = (log Toto 2 min − 2,6)², `bew_5_2_neg` = fallender Teil von `bew_5_2_rel`,
+`l_marktanteil` = log Marktanteil und `fav_rang_hinten` = max(0, Favoritenrang − 7), berechnet in `toto_modell.kurve`.
+Die rollierende Prüfung rechnet das geradlinige Modell daneben (`pruefung.modell_2.fehler_alle.linear`,
+`gegen_linear_alle`, `gegen_linear_sieger`; im Trainingsprotokoll „M2 − geradlinig“). Alte Modelldateien rechnen mit
+ihren eigenen Merkmalen weiter.
+
 Tests: `pytest tests/test_value_bets.py`. Mit `VALUE_BETS_DATA=<BASE>/racecards` und
 `VALUE_BETS_RESULTS=<BASE>/parquet/pmu_races` laufen auch die Referenzzahlen vom 18.–20.10.2026 mit, zum
 Beispiel ¼ Kelly → 2404,00 € bei 18 Wetten.

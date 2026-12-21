@@ -422,3 +422,68 @@ def test_markt_power_findet_die_gewichte():
     assert abs(w["markt"] - 0.6) < 3 * w["markt_se"] and abs(w["power"] - 0.5) < 3 * w["power_se"]
     assert w["markt_se"] < 0.15 and w["power_se"] < 0.15
     assert tm.markt_power_anpassen(pd.DataFrame(zeilen[:5])) is None                       # weniger als 2 Rennen
+
+
+# ------------------------------------------------------------ Modell 2: nichtlineare Glieder (ab v4)
+def test_kurve_werte():
+    df = pd.DataFrame({"l_toto": [tm.L_TOTO_MITTE, tm.L_TOTO_MITTE + 1, np.nan], "bew_5_2_rel": [-0.2, 0.3, np.nan],
+                       "marktanteil": [0.1, 0.0, np.nan], "fav_rang": [3, 10, np.nan]})
+    k = tm.kurve(df)
+    assert list(k["l_toto_q"][:2]) == pytest.approx([0.0, 1.0])
+    assert list(k["bew_5_2_neg"][:2]) == pytest.approx([-0.2, 0.0])          # nur fallende Quote
+    assert k["l_marktanteil"][0] == pytest.approx(math.log(0.1)) and np.isnan(k["l_marktanteil"][1])
+    assert list(k["fav_rang_hinten"][:2]) == pytest.approx([0.0, 10 - tm.FAV_RANG_KNICK])
+    assert k[tm.M2_KURVE].iloc[2].isna().all()                              # fehlt: bleibt fehlend (= Mittelwert)
+    assert tm.M2_MERKMALE == tm.M2_LINEAR + tm.M2_KURVE
+
+
+def _m2_daten(rng, rennen: int, kruemmung: float = 0.15) -> pd.DataFrame:
+    """Starter, deren Endquote bei großen Außenseitern und Favoriten (Krümmung in log Toto 2 min) steigt."""
+    zeilen = []
+    for r in range(rennen):
+        n = 12
+        q2 = np.exp(rng.uniform(0.4, 4.5, n))
+        eq = q2 * np.exp(kruemmung * (np.log(q2) - tm.L_TOTO_MITTE) ** 2 + rng.normal(0, 0.05, n))
+        eq *= (1 / eq).sum() / (1 / q2).sum()                 # Buch wie 2 min vorher (die Prognose wird so normiert)
+        sieger = int(rng.integers(n))
+        for i in range(n):
+            zeilen.append({"race_id": f"R{r}", "toto_2": q2[i], "endquote": eq[i], "sieg": int(i == sieger),
+                           "p_power": 1 / n, "fk_toto_2": np.nan, "bew_60_30": 0.0, "bew_30_15": 0.0,
+                           "bew_15_5": 0.0, "bew_5_2": 0.0, "marktanteil": (1 / q2[i]) / (1 / q2).sum(),
+                           "fav_rang": int((q2 < q2[i]).sum()) + 1, "n": n, "start_min": 900.0, "grosse_prise": 0.0,
+                           "fehlt_60": 0.0, "fehlt_30": 0.0, "fehlt_15": 0.0, "fehlt_5": 0.0})
+    return tm.grund(pd.DataFrame(zeilen))
+
+
+def test_m2_mit_kurve_trifft_gekruemmte_endquote_besser():
+    rng = np.random.default_rng(11)
+    lern, test = _m2_daten(rng, 120), _m2_daten(rng, 60)
+    g = tm.geraden(lern)
+    fehler = {}
+    for name, merkmale in (("kurve", None), ("linear", tm.M2_LINEAR)):
+        m2 = tm.m2_anpassen(lern, g, tm.M2_STRAFE, merkmale)
+        fehler[name] = float(np.abs(np.log(test["endquote"] / tm._m2_vorhersage(m2, test))).mean())
+    m2 = tm.m2_anpassen(lern, g)
+    assert m2["merkmale"] == tm.M2_MERKMALE and m2["koeffizienten"]["l_toto_q"] > 0
+    assert fehler["kurve"] < 0.8 * fehler["linear"], fehler
+
+
+def test_trainieren_vergleicht_mit_geradlinigem_modell_2(tmp_path):
+    ablage(tmp_path, 14)
+    erg = tm.trainieren(tmp_path, START + timedelta(days=14), log=lambda *_: None)
+    p2 = erg["pruefung"]["modell_2"]
+    assert "linear" in p2["fehler_alle"] and "linear" in p2["fehler_sieger"]
+    assert p2["gegen_linear_alle"]["n"] == p2["starter"] and "gegen_linear_sieger" in p2
+    assert "M2 − geradlinig" in tm.kurz(erg)
+    _, m2 = tm.laden(tmp_path)
+    assert set(tm.M2_KURVE) <= set(m2["koeffizienten"])
+
+
+def test_alte_version_ohne_kurve_rechnet_weiter(tmp_path):
+    """Modelldateien bis v3 kennen nur M2_LINEAR; die Prognose nimmt die Merkmale aus der Datei."""
+    rng = np.random.default_rng(12)
+    d = _m2_daten(rng, 30)
+    alt = tm.m2_anpassen(d, tm.geraden(d), tm.M2_STRAFE, tm.M2_LINEAR)
+    assert alt["merkmale"] == tm.M2_LINEAR
+    p = tm._m2_vorhersage(alt, d)
+    assert np.isfinite(p).all() and len(p) == len(d)
