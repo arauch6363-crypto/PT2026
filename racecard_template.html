@@ -286,6 +286,7 @@ input{color:inherit}
         <div style="display:flex;flex-direction:column;align-items:flex-end;gap:3px;padding-top:2px">
           <span title="{{ r.vfTip }}" style="font-family:'Spline Sans Mono',monospace;font-weight:600;font-size:21px;line-height:1;color:{{ r.fairFg }};border:{{ r.vfBd }};border-radius:5px;padding:{{ r.vfPad }}">{{ r.fairTxt }}</span>
           <span title="{{ r.kTip }}" style="font-family:'Spline Sans Mono',monospace;font-size:10.5px;font-weight:600;white-space:nowrap;color:{{ r.kFg }}">K {{ r.kTxt }}</span>
+          <span title="{{ r.vfTip }}" style="font-family:'Spline Sans Mono',monospace;font-size:10.5px;font-weight:600;white-space:nowrap;color:{{ r.vfFg }}">VF {{ r.vfTxt }}</span>
         </div>
         <div style="grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) 52px;gap:10px;align-items:center;margin-top:2px">
           <div style="position:relative;height:26px;margin:0 6px">
@@ -1070,7 +1071,7 @@ const LEGEND = [
   ['Power', 'Stärke-Einschätzung des Modells ohne Marktdaten (100 = Feldschnitt, ±10 je Standardabweichung). Steht aufgeklappt bei „Warum Power“ mit den stärksten Treibern und im Reiter Info; in der Übersicht zählt die faire Quote mit der Siegchance („Sieg 12 %“).'],
   ['Quoten-Leiter', 'Logarithmische Achse 1,5 – 100. Hohler Ring = faire Quote des Modells, gefüllter Punkt = Marktkurs: Wettstar-Festkurs, wenn vorhanden, sonst Toto, sonst PMU-Prognose (Marge herausgerechnet). Punkt rechts vom Ring = Markt zahlt mehr als fair (grün).'],
   ['Value-Lücke', 'Festkurs × Modell-Siegchance − 1, also der Erwartungswert je 1 € Einsatz. Ab der Schwelle (Standard +20 %) grün, spiegelbildlich rot; nur bis Kurs 30.'],
-  ['Rahmen um die faire Quote', 'Value-Faktor der Karte (eigenes Modell: wo das Modell dem Markt am ehesten voraus ist; 1 = neutral): silberner Rahmen ab 1,05, goldener Rahmen ab 1,10. Die Zahl steht im Tooltip der fairen Quote. Der Faktor fließt nicht in die faire Quote selbst ein.'],
+  ['Rahmen um die faire Quote', 'Value-Faktor der Karte (eigenes Modell: wo das Modell dem Markt am ehesten voraus ist; 1 = neutral): silberner Rahmen ab 1,05, goldener Rahmen ab 1,10. Die Zahl steht unter dem Kelly-Anteil (VF, gefärbt wie der Rahmen) und im Tooltip der fairen Quote. Der Faktor fließt nicht in die faire Quote selbst ein.'],
   ['Tipps', 'Modell-Regel wie beim Wett-Agenten: passend sind Pferde mit Modell-Rang ≤ 3 (M1–M3), Value-Faktor ≥ 1,05 und Value (Festkurs × Siegchance − 1) ≥ 0. Davon jedes mit M1 oder M2, ein M3 nur, wenn es unter allen passenden den höchsten Kelly-Anteil hat. Nur Sieg zum Festkurs; Einsatz ⅛ Kelly der Bank (Feld „Bank“), mindestens 5 €. Pferde, die schon NAP oder BET aus dem Claude-Durchgang sind, stehen nicht zusätzlich in der Liste.'],
   ['Valeur', 'Handicap-Rating. Groß: bereinigt aufs heutige Gewicht (Valeur − Gewicht + 55), klein: roh. S/P = letzte Sieg- bzw. Platzmarke im Handicap, in Klammern die Differenz zu heute.'],
   ['RTR / ARR / TR', 'RTR: Rating-Leistung, aufs heutige Gewicht bereinigt (klein: roh). ARR: Leistung gemessen am vorderen Drittel des Einlaufs (kg), Ø der letzten Läufe, gewichtsbereinigt. TR: Zeit-Rating (lb) plus Upgrade aus dem Finishing Speed, aufs heutige Gewicht umgerechnet. #x/n = Rang im Feld. In „Letzte Läufe“ ARR/TR antippen öffnet den Feldvergleich.'],
@@ -1460,6 +1461,7 @@ class Component extends DCLogic {
       // Rahmen um die faire Quote nach dem Value-Faktor der Karte: Gold ab VF_GOLD, Silber ab VF_SILBER
       ...(() => { const vf = pw?.wert, g = vf != null && vf >= VF_GOLD - 1e-9, s = !g && vf != null && vf >= VF_SILBER - 1e-9;
         return { vfBd: g ? '2px solid ' + C.gold : s ? '2px solid ' + C.silver : '2px solid transparent', vfPad: '1px 4px',
+          vfTxt: vf == null ? '–' : fx(vf, 2), vfFg: g ? C.gold : s ? C.silver : C.ink3,   // Value-Faktor als Zahl unter dem Kelly-Anteil
           vfTip: vf == null ? '' : 'Value-Faktor ×' + fx(vf, 2) + (g ? ' – goldener Rahmen (ab ' + fx(VF_GOLD, 2) + ')'
             : s ? ' – silberner Rahmen (ab ' + fx(VF_SILBER, 2) + ')' : '') }; })(),
       warnTip: pw?.warn ? 'Unterstes Fünftel des Value-Faktors (×' + fx(pw.wert, 2) + '): solche Pferde laufen seltener ins Geld, als ihre Quote erwarten lässt – im Test A/E ≈ 0,7' : '', power: p ?? '–', rank: rank ?? '–',
