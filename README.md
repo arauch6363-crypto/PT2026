@@ -1082,7 +1082,25 @@ die Fristen (früher Anzeiger 4 Wochen nach dem ersten Training, Prüfzeit 12 Wo
 (`wettregel.schwellen`), im Dashboard zum Ausprobieren änderbar. Aus mit `PT2026_TOTO=0`; ein Fehler im Toto-Teil
 lässt den Rest des Dashboards stehen. Tests: `pytest tests/test_toto_dashboard.py`.
 
-**Modell 2 mit nichtlinearen Gliedern** (`toto_modell.M2_KURVE`, ab dem Training am 28.12.2026, also v4): Bis v3 rechnete
+**Modell 1 mit Anker „Markt + Power“** (`toto_modell.M1_ANKER`, ab v4): Bis v3 war der feste Ausgangswert von
+Modell 1 log Power-Siegchance (Gewicht 1), der Markt (`l_toto`) eines der bestraften Merkmale (`M1_ALT`). Die Strafe
+zog das Modell damit zu „nur Power“ hin, obwohl die Daten etwa gleich viel Gewicht auf Markt 2 min und Power legen;
+in der Prüfung je Woche lag v3 in der Woche 14.–20.12. hinter Power und hinter dem Markt allein. Ab v4 bekommen log
+Markt-Siegchance 2 min und log Power-Siegchance freie Gewichte ohne Strafe (in der Modelldatei unter `anker`), die
+übrigen Merkmale (`M1_MERKMALE`: Value-Faktor, Schichten, Festkurs, Verlauf, Quotenfall, große Prise) kommen mit
+Strafe darauf. Ohne Zusatzmerkmale ist Modell 1 damit genau „Markt + Power“; ein Merkmal bleibt nur, wenn es über den
+Markt hinaus etwas weiß. Trainiert wird nur auf Rennen mit Toto-Quote 2 min bei allen Startern. Die rollierende
+Prüfung rechnet Modell 1 wie bis v3 daneben (`log_loss.modell_alt`, `gegen_alt`; je Woche „M1 alt“ und
+„M1 − M+Power“; im Trainingsprotokoll „M1 − M1 alt“). Alte Modelldateien ohne `anker` rechnen wie bisher.
+
+Sofort eine neue Version trainieren, ohne auf Montag zu warten (Daten bis gestern; die Montagsregel zählt danach ab
+dieser Version, am selben Tag trainiert der Tageslauf nicht noch einmal):
+
+```
+cd ~/pt2026 && git pull -q && ~/venv/bin/python toto_modell.py trainieren ~/drive/PT_tracking
+```
+
+**Modell 2 mit nichtlinearen Gliedern** (`toto_modell.M2_KURVE`, ab v4): Bis v3 rechnete
 Modell 2 alle Merkmale geradlinig (`M2_LINEAR`); die Prüfung „wirkt jedes Merkmal geradlinig?“ fand in v2 und v3
 dieselben Kurven (große Außenseiter enden über, Favoritenrang 3–5 und Steamer der letzten Minuten unter der Prognose,
 |z| bis 5). Dazu kommen `l_toto_q` = (log Toto 2 min − 2,6)², `bew_5_2_neg` = fallender Teil von `bew_5_2_rel`,
@@ -1094,7 +1112,8 @@ ihren eigenen Merkmalen weiter.
 **Prüfung je Testwoche** (`toto_modell.je_woche`, in `pruefung.je_woche` jeder neuen Version und im Dashboard unter
 dem Toto-Training): Die rollierende Prüfung sagt jede Kalenderwoche ab der zweiten mit einem Modell aus allen Wochen
 davor vorher. Je Woche stehen da, womit gelernt wurde (Tage, Rennen bzw. Starter davor), Log-Loss des Siegers von
-Modell 1, Power, Markt 2 min, Markt + Power und Endquote samt „M1 − Power“, und der Fehler von Modell 2 (Modell /
+Modell 1, Modell 1 wie bis v3 („M1 alt“), Power, Markt 2 min, Markt + Power und Endquote samt „M1 − Power“ und
+„M1 − M+Power“, und der Fehler von Modell 2 (Modell /
 geradlinig / Platzhalter, alle Starter und Sieger). Sofort aus den Daten, ohne zu trainieren und ohne zu schreiben:
 
 ```

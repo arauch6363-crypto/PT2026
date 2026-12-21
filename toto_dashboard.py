@@ -163,6 +163,7 @@ def training(base) -> dict:
                "achsenabschnitt_m2": m2.get("achsenabschnitt"),
                "gerade_fk_toto": (m1.get("geraden") or {}).get(f"fk_toto_{LETZTE}"),
                "markt_power": (m1.get("diagnose") or {}).get("markt_power"),   # Gewichte Markt : Power (Q67)
+               "m1_anker": m1.get("anker"),            # ab v4: Gewichte des Ankers „Markt + Power“ in Modell 1
                "auffaellig": [*((m1.get("geradlinig") or {}).get("auffaellig") or []),
                               *((m2.get("geradlinig") or {}).get("auffaellig") or [])]}
         for k, m in (("m1", m1), ("m2", m2)):
