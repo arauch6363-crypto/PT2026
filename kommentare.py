@@ -214,7 +214,7 @@ GRUPPEN = {"k_vorne": ["vorne"], "k_pech": ["behindert", "start_schlecht", "prob
            "k_ohne_deckung": ["ohne_deckung"], "k_gut": ["stark", "gut_beendet"], "k_nachgelassen": ["nachgelassen"],
            "k_knapp": ["knapp"]}
 # dazu aus mehreren Läufen und dem Feld (VORLAUF_N Läufe zurück):
-#   k_stil          Ø Lage der letzten VORLAUF_N Läufe − 0,5 (fehlt → 0 = Mitte)
+#   k_stil          Ø Lage der letzten VORLAUF_N Läufe − 0,5 (unbekannt NaN; in der Schicht zählt das 0 = Mitte)
 #   k_pech3         Pech in einem der letzten VORLAUF_N Läufe (0/1)
 #   k_vorne_feld    Führungspferd (Stil ≤ VORNE_BIS) in einem Feld mit mindestens FELD_VORNE_VIEL Führungspferden
 #   k_hinten_tempo  Pferd von hinten (Stil ≥ HINTEN_STIL) in einem solchen Feld (Tempo vorne hilft den Späten)
@@ -256,12 +256,12 @@ def vorlauf_merkmale(hist: pd.DataFrame, zeilen: pd.DataFrame) -> pd.DataFrame:
     out = pd.DataFrame(index=zeilen.index, columns=MERKMALE, dtype=float)
     out[list(GRUPPEN)] = m[list(GRUPPEN)].to_numpy(dtype=float)
     stil = m["_stil"].to_numpy(dtype=float)
-    out["k_stil"] = np.where(np.isnan(stil), 0.0, stil - 0.5)
+    out["k_stil"] = stil - 0.5
     out["k_pech3"] = m["k_pech3"].to_numpy(dtype=float)
     if "race_id" in zeilen:
         rid = zeilen["race_id"].astype(str).to_numpy()
         vorne = pd.Series(stil <= VORNE_BIS).groupby(rid).transform("sum").to_numpy()
         viel = vorne >= FELD_VORNE_VIEL
-        out["k_vorne_feld"] = np.where(np.isnan(stil), 0.0, (stil <= VORNE_BIS) & viel)
-        out["k_hinten_tempo"] = np.where(np.isnan(stil), 0.0, (stil >= HINTEN_STIL) & viel)
+        out["k_vorne_feld"] = np.where(np.isnan(stil), np.nan, (stil <= VORNE_BIS) & viel)
+        out["k_hinten_tempo"] = np.where(np.isnan(stil), np.nan, (stil >= HINTEN_STIL) & viel)
     return out
