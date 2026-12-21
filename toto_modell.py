@@ -21,6 +21,7 @@ Rennen normiert (Q47); dazu der Sieger-Abschlag (Q42).
 
     python3 toto_modell.py wochen <BASE>           → Prüfung je Testwoche auf den Daten bis gestern (schreibt nichts)
     python3 toto_modell.py trainieren <BASE>       → sofort eine neue Version trainieren (auch außerhalb von Montag)
+    python3 toto_modell.py strafen <BASE>          → Prüfung von Modell 1 je Stärke der Strafe (schreibt nichts)
 
 Trainingsdaten: je Tag mit Toto-Datei die Merkmale aus toto_schatten.merkmale() (dieselbe Funktion wie im
 Schattenmodus) mit dem Rennen aus der gespeicherten Karte (karte.py), Endquote, Plätze und Nichtstarter aus
@@ -51,6 +52,8 @@ M1_STRAFE = 50.0                     # feste L2-Strafe bis CV_AB_TAGE (Q45): etw
 M2_STRAFE = 500.0                    # … Modell 2: etwa die Starter einer Woche (Ridge, standardisiert)
 CV_AB_TAGE = 42                      # ab so vielen Tagen Daten wählt die zeitliche Kreuzvalidierung die Strafe (Q20)
 CV_FAKTOREN = (0.25, 0.5, 1.0, 2.0, 4.0)   # … aus diesen Vielfachen der festen Strafe
+STRAFEN_FAKTOREN = (1.0, 4.0, 16.0, 64.0)   # Befehl „strafen“: Vielfache von M1_STRAFE, dazu „nur Anker“
+NUR_ANKER = 1e9                      # Strafe, bei der die Zusatzmerkmale praktisch 0 sind (Modell 1 = Anker)
 ABSCHLAG_BREMSE = 20                 # Sieger-Abschlag: so viele gedachte Sieger bei 1 (Q42)
 ERSTES_NACH_TAGEN = 7                # erstes Training, sobald so viele Tage seit der ersten Toto-Datei vergangen sind
 MONTAG = 0                           # danach jeden Montag (Q10/Q18)
@@ -766,6 +769,67 @@ def _kreuzvalidierung(df: pd.DataFrame, pruefen, lam=None) -> dict:
             "gitter": {str(f): {"m1_log_loss": round(v[0], 4), "m2_mse": round(v[1], 5)} for f, v in erg.items()}}
 
 
+def strafen(df: pd.DataFrame, faktoren=STRAFEN_FAKTOREN, lam=None, pruefen=lambda: None) -> pd.DataFrame:
+    """Rollierende Prüfung von Modell 1 je Stärke der Strafe auf den Zusatzmerkmalen (Vielfache von M1_STRAFE und
+    „nur Anker“ = Markt + Power über die Plätze 1–3), dazu „Markt + Power“ nur auf die Sieger und Power. Alle auf
+    denselben Rennen (Toto-Quote 2 min bei allen Startern). Rückgabe je Prüfrennen der Log-Loss des Siegers je
+    Spalte (x1, x4, …, anker, markt_power, power) mit woche und lern_rennen."""
+    w = _woche(df)
+    teile = []
+    for wo in sorted(set(w))[1:]:
+        pruefen()
+        vor, hier = df[w < wo], df[w == wo]
+        mv, hm = _markt_power_rennen(vor), _markt_power_rennen(hier)
+        if mv["race_id"].nunique() < 2 or hm.empty:
+            continue
+        g = geraden(vor)
+        gr = hm["race_id"].astype(str).to_numpy()
+        ll = {f"x{f:g}": _ll_sieger(_m1_vorhersage(m1_anpassen(vor, g, M1_STRAFE * f, lam=lam), hm), hm)
+              for f in faktoren}
+        ll["anker"] = _ll_sieger(_m1_vorhersage(m1_anpassen(vor, g, NUR_ANKER, lam=lam), hm), hm)
+        mp = markt_power_anpassen(vor)
+        ll["markt_power"] = _ll_sieger(_markt_power_vorhersage(mp, hm), hm) if mp else np.nan
+        ll["power"] = _ll_sieger(_softmax(hm["l_power"].to_numpy(), gr), hm)
+        t = pd.DataFrame(ll)
+        t["woche"], t["lern_rennen"] = wo, int(mv["race_id"].nunique())
+        teile.append(t)
+    return pd.concat(teile) if teile else pd.DataFrame()
+
+
+def strafen_text(ll: pd.DataFrame, faktoren=STRAFEN_FAKTOREN) -> str:
+    """Tabelle zu strafen(): je Testwoche und gesamt, dazu jede Spalte gegen „nur Anker“ (gepaart, mit z)."""
+    if ll.empty:
+        return "Modell 1 je Strafe: keine Prüfwoche (zu wenige Daten)."
+    sp = [f"x{f:g}" for f in faktoren] + ["anker", "markt_power", "power"]
+    kopf = [f"×{f:g}" for f in faktoren] + ["nur Anker", "M+Power", "Power"]
+    f3 = lambda x: f"{x:.3f}" if pd.notna(x) else "–"
+    zeilen = [f"Modell 1 je Strafe auf den Zusatzmerkmalen (×1 = {M1_STRAFE:g}; Log-Loss des Siegers, kleiner = besser)",
+              f"{'Testwoche':<23} {'gelernt':>8} {'Rennen':>6} " + " ".join(f"{k:>9}" for k in kopf)]
+    for wo, w1 in ll.groupby("woche", sort=True):
+        zeilen.append(f"{wo:<23} {int(w1['lern_rennen'].iloc[0]):>6} R {len(w1):>6} "
+                      + " ".join(f"{f3(w1[c].mean()):>9}" for c in sp))
+    zeilen.append(f"{'gesamt':<23} {'':>8} {len(ll):>6} " + " ".join(f"{f3(ll[c].mean()):>9}" for c in sp))
+    gg = []
+    for c, k in zip(sp, kopf):
+        if c == "anker":
+            continue
+        d = _paar(ll[c], ll["anker"])
+        if "differenz" in d:
+            gg.append(f"{k} {d['differenz']:+.3f} (z {d['z']:+.1f})")
+    zeilen.append("gegen nur Anker: " + " · ".join(gg))
+    m = {k: ll[c].mean() for c, k in zip(sp[:len(faktoren) + 1], kopf[:len(faktoren) + 1])}
+    zeilen.append(f"kleinster Log-Loss in Modell 1: {min(m, key=m.get)} ({m[min(m, key=m.get)]:.3f})")
+    return "\n".join(zeilen)
+
+
+def strafen_jetzt(base, tag: date | None = None, faktoren=STRAFEN_FAKTOREN, log=print) -> pd.DataFrame:
+    """strafen() auf allen Daten vor tag (Vorgabe: heute), ohne etwas zu schreiben."""
+    roh = daten(base, tag or date.today(), log=log)
+    if roh.empty:
+        return pd.DataFrame()
+    return strafen(grund(roh), faktoren, lam=einlauf.laden(base)["markt"])
+
+
 # ---------------------------------------------------------------- Prüfung: wirkt ein Merkmal geradlinig?
 def _stufen_von(x: pd.Series, k: int = GERADLINIG_STUFEN) -> pd.Series:
     """Stufe je Zeile: bei höchstens k verschiedenen Werten der Wert selbst, sonst k gleich große Stufen nach Rang;
@@ -985,7 +1049,7 @@ def laden_oder_platzhalter(base) -> tuple[dict, dict] | None:
         return None
 
 
-if __name__ == "__main__":                                # python3 toto_modell.py wochen|trainieren <BASE> [JJJJ-MM-TT]
+if __name__ == "__main__":                        # python3 toto_modell.py wochen|trainieren|strafen <BASE> [JJJJ-MM-TT]
     import sys
     if len(sys.argv) >= 3 and sys.argv[1] == "wochen":
         print(je_woche_text(wochen_jetzt(sys.argv[2], date.fromisoformat(sys.argv[3]) if len(sys.argv) > 3 else None)))
@@ -993,5 +1057,7 @@ if __name__ == "__main__":                                # python3 toto_modell.
         erg = trainieren(sys.argv[2], date.fromisoformat(sys.argv[3]) if len(sys.argv) > 3 else date.today())
         print(kurz(erg))
         print(je_woche_text(erg["pruefung"]["je_woche"]))
+    elif len(sys.argv) >= 3 and sys.argv[1] == "strafen":      # Modell 1 je Strafe, Daten bis gestern
+        print(strafen_text(strafen_jetzt(sys.argv[2], date.fromisoformat(sys.argv[3]) if len(sys.argv) > 3 else None)))
     else:
-        print("Aufruf: python3 toto_modell.py wochen|trainieren <BASE> [JJJJ-MM-TT]")
+        print("Aufruf: python3 toto_modell.py wochen|trainieren|strafen <BASE> [JJJJ-MM-TT]")

@@ -574,3 +574,29 @@ def test_befehl_trainieren_sofort(tmp_path):
     assert "Toto-Training v2 fertig" in out.stdout and "M1 − M1 alt" in out.stdout and "Testwoche" in out.stdout
     assert tm.versionen(tmp_path) == [1, 2]                     # … der Befehl trainiert trotzdem neu
     assert tm.faellig(tmp_path, tag + timedelta(days=7)) == (True, "Montag")
+
+
+# ------------------------------------------------------------ Befehl „strafen“: Modell 1 je Stärke der Strafe
+def test_strafen_je_woche_und_gesamt(tmp_path):
+    ablage(tmp_path, 21, n_rennen=8)
+    ll = tm.strafen_jetzt(tmp_path, START + timedelta(days=21), log=lambda *_: None)
+    assert {"x1", "x4", "x16", "x64", "anker", "markt_power", "power", "woche", "lern_rennen"} <= set(ll.columns)
+    assert sorted(set(ll["woche"]))[0][:10] == "2026-12-07" and ll["woche"].nunique() == 3
+    assert ll[["x1", "x64", "anker", "power"]].notna().all().all()
+    # mehr Strafe → näher am Anker
+    d = lambda c: (ll[c] - ll["anker"]).abs().mean()
+    assert d("x64") < d("x1")
+    txt = tm.strafen_text(ll)
+    assert "nur Anker" in txt and "gesamt" in txt and "gegen nur Anker" in txt and "kleinster Log-Loss" in txt
+    assert tm.versionen(tmp_path) == []                         # schreibt nichts
+    assert "keine Prüfwoche" in tm.strafen_text(pd.DataFrame())
+
+
+def test_befehl_strafen(tmp_path):
+    import subprocess
+    import sys
+    ablage(tmp_path, 14, n_rennen=6)
+    out = subprocess.run([sys.executable, "toto_modell.py", "strafen", str(tmp_path), str(START + timedelta(days=14))],
+                         cwd=Path(tm.__file__).parent, capture_output=True, text=True, timeout=600)
+    assert out.returncode == 0, out.stderr
+    assert "Modell 1 je Strafe" in out.stdout and "×64" in out.stdout and "nur Anker" in out.stdout
