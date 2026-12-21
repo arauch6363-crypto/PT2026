@@ -319,7 +319,7 @@ Trend und Klasse:
 - **Korrekturschicht auf die faire Siegchance** (noch nicht im Hauptmodell – zu wenige Monate), Merkmale `km.MERKMALE`:
   - aus dem **letzten** Lauf: `k_vorne`, `k_pech` = behindert/schlecht gestartet/Problem/geschont, `k_ohne_deckung`,
     `k_gut` = stark/ordentlich beendet, `k_nachgelassen`, `k_knapp`;
-  - aus den **letzten 3** Läufen: `k_stil` = Ø Lage − 0,5 (unbekannt 0 = Mitte), `k_pech3` = Pech in einem davon;
+  - aus den **letzten 3** Läufen: `k_stil` = Ø Lage − 0,5 (unbekannt leer, in der Schicht 0 = Mitte), `k_pech3` = Pech in einem davon;
   - aus dem **Feld**: `k_vorne_feld` = Führungspferd (Stil ≤ 0,15) in einem Feld mit mindestens 3 Führungspferden,
     `k_hinten_tempo` = Pferd von hinten (Stil ≥ 0,6) in einem solchen Feld (braucht race_id).
   p ∝ p_fair × exp(Σ b × Merkmal), b per bedingtem Logit mit Schrumpfung. Prüfung rollierend: jede Woche wird mit

@@ -2039,11 +2039,11 @@ def kommentare_pruefen() -> None:
                                    "Dans le sillage de l'animateur X, a fini.", "En queue de peloton, a fini."]})
     vm = km.vorlauf_merkmale(hm, pd.DataFrame({"horse_id": ["V1", "V2", "V3", "H", "N"], "race_id": ["R"] * 5,
                                                "date": pd.to_datetime(["2026-10-01"] * 5)}))
-    pruefe(list(vm.columns) == km.MERKMALE and vm["k_stil"].round(2).tolist() == [-0.5, -0.5, -0.5, 0.24, 0.0]
-           and vm["k_pech3"].tolist()[3] == 0.0 and vm["k_vorne_feld"].tolist() == [1, 1, 1, 0, 0]
-           and vm["k_hinten_tempo"].tolist() == [0, 0, 0, 1, 0] and np.isnan(vm["k_pech3"].iloc[4]),
+    pruefe(list(vm.columns) == km.MERKMALE and vm["k_stil"].round(2).tolist()[:4] == [-0.5, -0.5, -0.5, 0.24]
+           and vm["k_pech3"].tolist()[3] == 0.0 and vm["k_vorne_feld"].tolist()[:4] == [1, 1, 1, 0]
+           and vm["k_hinten_tempo"].tolist()[:4] == [0, 0, 0, 1] and vm.iloc[4].isna().all(),
            "Kommentar-Merkmale aus mehreren Läufen: Laufstil = Ø Lage der letzten 3 Läufe (älterer Pech-Lauf fällt "
-           "heraus), Führungspferde im Feld, Pferd von hinten bei viel Tempo; unbekanntes Pferd Stil 0")
+           "heraus), Führungspferde im Feld, Pferd von hinten bei viel Tempo; unbekanntes Pferd leer")
     rng = np.random.default_rng(7)
     n_r, f_ = 1500, 8
     r_k = np.repeat(np.arange(n_r), f_); t_k = pd.Timestamp("2026-09-01") + pd.to_timedelta(r_k // 10, unit="D")
