@@ -1100,7 +1100,7 @@ dieser Version, am selben Tag trainiert der Tageslauf nicht noch einmal):
 cd ~/pt2026 && git pull -q && ~/venv/bin/python toto_modell.py trainieren ~/drive/PT_tracking
 ```
 
-**Modell 2 mit nichtlinearen Gliedern** (`toto_modell.M2_KURVE`, ab dem Training am 28.12.2026, also v4): Bis v3 rechnete
+**Modell 2 mit nichtlinearen Gliedern** (`toto_modell.M2_KURVE`, ab v4): Bis v3 rechnete
 Modell 2 alle Merkmale geradlinig (`M2_LINEAR`); die Prüfung „wirkt jedes Merkmal geradlinig?“ fand in v2 und v3
 dieselben Kurven (große Außenseiter enden über, Favoritenrang 3–5 und Steamer der letzten Minuten unter der Prognose,
 |z| bis 5). Dazu kommen `l_toto_q` = (log Toto 2 min − 2,6)², `bew_5_2_neg` = fallender Teil von `bew_5_2_rel`,
