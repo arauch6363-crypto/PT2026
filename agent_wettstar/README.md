@@ -2,8 +2,8 @@
 
 Spielt die Claude-Tipps eines Durchgangs (Aufgabe „Racecard-Durchgang“) und MODELL-Tipps. **Ab 21.12.2026, bis auf
 weiteres** (`wettregel.json` `claude_tipps: false`, `gold`): keine Claude-Tipps (NAP/BET) mehr, nur MODELL-Tipps der
-Regel A/B und dazu je Rennen das **Gold-Pferd**: unter den Pferden mit Value > 0 und Value-Faktor ≥ 1,10 (goldener
-Rahmen der Karte) das mit dem besten Modell-Rang (Gleichstand: höherer Value-Faktor). Ist es schon ein A/B-Tipp, wird
+Regel A/B und dazu je Rennen das **Gold-Pferd**: unter den Pferden mit Value > 0, Value-Faktor ≥ 1,10 (goldener
+Rahmen der Karte) und Modell-Rang relativ (Rang − 1) ÷ (Starter − 1) ≤ 0,5 (beste Hälfte des Feldes) das mit dem besten Modell-Rang (Gleichstand: höherer Value-Faktor). Ist es schon ein A/B-Tipp, wird
 es nicht doppelt gewettet. Im Payload als MODELL mit `klasse` "B" (Einsatz wie B), `gold: true` und `grund` „Gold: …“;
 am Agenten selbst ändert sich nichts. **Ab 16.12.2026 Regel A/B**
 (`wettregel.json` `regel_ab`): A = Modell-Rang 1 mit Value > 0 und Value-Faktor ≥ 1,00, oder Modell-Rang 2 ebenso, wenn
