@@ -108,7 +108,7 @@ def test_modell_tipps_der_karte_nach_regel_ab():
     r = {"runners": [l(1, 0.30, 3.0, 1.2), l(2, 0.25, 6.0, 1.1), l(3, 0.15, 9.0, 1.3), l(4, 0.10, 12.0, 1.0),
                      l(5, 0.10, 8.0, 1.0), l(6, 0.50, 1.5, 1.4, nr=True)]}
     # Nr. 1: Value −0,1 → Rang 2 (Nr. 2, Value 0,5) wird gewettet; Nichtstarter Nr. 6 zählt nicht
-    ts = wr.modell_tipps(r)
+    ts = wr.modell_tipps(r, wr.regel("2026-12-20"))           # A/B ohne Gold (ab 21.12. Gold dazu)
     assert [(t["no"], t["mrang"], t["klasse"]) for t in ts] == [(2, 2, "A")]
     assert abs(ts[0]["anteil"] - 1 / 2) < 1e-12                          # Rang ≥ 4 mit Value: Nr. 4 (Nr. 5 Rang 4 gleich)
     assert ts[0]["grund"] == "Rang 2, Rang 1 ohne Value, Anteil 0,50 → A"
@@ -277,3 +277,62 @@ def test_kontrolle_rueckrechnung_18_10_bis_15_12():
                f"const r = simulieren(pool, {json.dumps(vars(_f()))}, 'level1', 1000, 'sieg');\n"
                "console.log(JSON.stringify(abAuswertung(r.bets, 1000)));")
     assert [(g["n"], g["siege"], g["gewinn"]) for g in js] == [(411, 115, 254.35), (304, 91, 228.7), (107, 24, 25.65)]
+
+
+# ------------------------------------------------------------------ ab 21.12.2026: Gold-Pferd, keine Claude-Tipps
+
+def _gl(no, sieg, fk, vf, nr=False):
+    return {"no": no, "horse": f"H{no}", "nr": nr, "power": {"sieg": sieg, "wert": vf}, "fk": {"sieg": fk}}
+
+
+def test_regel_ab_21_12_gold_und_ohne_claude():
+    r = wr.regel("2026-12-21")
+    assert r.claude_tipps is False and r.gold_vf == 1.1 and r.ab is not None
+    alt = wr.regel("2026-12-20")
+    assert alt.claude_tipps is True and alt.gold_vf is None
+    assert wr.frist_ab() <= "2026-12-16"                     # Dashboard-Auswahl unverändert: Frist läuft weiter
+
+
+def test_gold_bester_modell_rang_mit_value_und_faktor():
+    # Nr. 1 Rang 1: VF 1,2, aber Value −0,1 → nicht Gold; Nr. 2 Rang 2 (A, VF 1,05); Nr. 3 Rang 3 VF 1,3 Value 0,35 → Gold;
+    # Nr. 4 Rang 4 VF 1,5 Value 0,2 → schlechterer Rang
+    rn = {"runners": [_gl(1, 0.30, 3.0, 1.2), _gl(2, 0.25, 6.0, 1.05), _gl(3, 0.15, 9.0, 1.3), _gl(4, 0.10, 12.0, 1.5),
+                      _gl(5, 0.50, 1.5, 1.4, nr=True)]}
+    g = wr.gold_tipp(rn, 1.1)
+    assert (g["no"], g["mrang"], g["klasse"], g["gold"]) == (3, 3, "B", True) and g["grund"].startswith("Gold")
+    ts = wr.modell_tipps(rn, wr.regel("2026-12-21"))
+    assert [(t["no"], t["klasse"], bool(t.get("gold"))) for t in ts] == [(2, "A", False), (3, "B", True)]
+    assert [t["no"] for t in wr.modell_tipps(rn, wr.regel("2026-12-20"))] == [2]
+
+
+def test_gold_schon_ab_kein_zweiter_tipp_und_ohne_passendes_keins():
+    rn = {"runners": [_gl(1, 0.30, 4.0, 1.15), _gl(2, 0.20, 6.0, 1.3), _gl(3, 0.10, 8.0, 0.9)]}
+    ts = wr.modell_tipps(rn, wr.regel("2026-12-21"))
+    assert [(t["no"], bool(t.get("gold"))) for t in ts] == [(1, False)]   # Nr. 1 ist A und zugleich Gold: nur einmal
+    assert wr.gold_tipp({"runners": [_gl(1, 0.30, 3.0, 1.2), _gl(2, 0.2, 4.0, 1.09)]}, 1.1) is None  # Value ≤ 0 / VF < 1,1
+
+
+def test_gleichstand_gold_hoeherer_faktor():
+    rn = {"runners": [_gl(1, 0.4, 2.0, 1.0), _gl(5, 0.2, 9.0, 1.2), _gl(3, 0.2, 9.0, 1.4)]}
+    assert wr.gold_tipp(rn, 1.1)["no"] == 3
+
+
+def test_ausloesen_ab_21_12_ohne_claude_mit_gold():
+    au_spec = importlib.util.spec_from_file_location("ausloesen", ROOT / "agent_wettstar" / "ausloesen.py")
+    au = importlib.util.module_from_spec(au_spec)
+    au_spec.loader.exec_module(au)
+    rid = "20261221R1C1"
+    rn = {"race_id": rid, "reunion": 1, "race_no": 1, "time": "15:00", "course": "DEAUVILLE",
+          "runners": [_gl(1, 0.30, 3.0, 1.2), _gl(2, 0.25, 6.0, 1.05), _gl(3, 0.15, 9.0, 1.3), _gl(4, 0.10, 12.0, 1.5)]}
+    karte = {"date": "2026-12-21", "races": {rid: rn}}
+    k = lambda no, u: {"no": no, "horse": f"H{no}", "urteil": u, "fk": 6.0, "mq": 6.0}
+    dg = {"datum": "2026-12-21", "rennen": [{"race_id": rid, "status": "bearbeitet",
+                                              "kandidaten": [k(2, "wette"), k(4, "klein")]}]}
+    ts, _ = au.tipps(karte, dg, "13:00")
+    assert [(t["nr"], t["kennzeichen"], t.get("klasse"), t.get("gold", False)) for t in ts] == [
+        (2, "MODELL", "A", False), (3, "MODELL", "B", True)]            # keine NAP/BET, Nr. 2 trotz „wette“ als MODELL
+    assert "anteil" not in ts[1] and ts[1]["grund"].startswith("Gold")
+    e = au.einsaetze(ts, 1000.0, "2026-12-21")
+    assert e[1]["einsatz"] == wr.einsatz_ab(ts[1]["p"], 9.0, 1000.0, "B")
+    dg["datum"] = "2026-12-20"                                             # Tag davor: Claude-Tipps wie bisher
+    assert {t["kennzeichen"] for t in au.tipps(karte, dg, "13:00")[0]} == {"NAP", "BET"}

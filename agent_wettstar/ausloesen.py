@@ -11,6 +11,10 @@ Aufruf am Ende der Aufgabe „Racecard-Durchgang“ (Schritt 8 in claude_projekt
   Karte (wettregel.einsatz_ab; bet_multi.py rechnet ihn beim Wetten mit dem aktuellen Festkurs neu). Bis 15.12.2026:
   Modell-Rang ≤ 3 / Value-Faktor ≥ 1,05 und jedes Pferd mit Modell-Rang 1 und Value > 0 (rang1_wert). Jedes Pferd höchstens einmal: Pferde, die schon NAP/BET sind, bekommen keinen MODELL-Tipp dazu. Gespielt wird zum Festkurs der Karte oder gar
   nicht.
+- Ab 21.12.2026 (wettregel.json claude_tipps false, bis auf weiteres): keine NAP/BET mehr – die Urteile des
+  Durchgangs werden nicht gespielt, nur MODELL-Tipps (auch auf Pferde, die Claude als „wette“/„klein“ urteilt). Dazu
+  je Rennen das Gold-Pferd (wettregel.gold_tipp: bester Modell-Rang unter Value > 0 und Value-Faktor ≥ 1,10), wenn es nicht schon
+  A/B ist, als MODELL mit "klasse" "B" (Einsatz wie B), "gold": true und "grund" „Gold: …“.
 - Keine Rennen für Araber/Anglo-Araber/AQPS (vollblut.karte_nicht_vollblut, derselbe Filter wie im Value-Dashboard).
 - Rennen, die in weniger als VORLAUF_MIN Minuten starten (Paris), werden weggelassen.
 - Keine Tipps: keine Session, Ausgabe {"gestartet": false, ...}.
@@ -94,10 +98,10 @@ def tipps(karte: dict, dg: dict, jetzt: str) -> tuple[list[dict], list[str]]:
                     for k in r.get("kandidaten") or [] if durchgang.KENNZEICHEN.get(k.get("urteil"))]
             continue
         kand = [{**k, "kz": durchgang.KENNZEICHEN.get(k.get("urteil"))} for k in r.get("kandidaten") or []]
-        kand = [k for k in kand if k["kz"]]
+        kand = [k for k in kand if k["kz"]] if regel.claude_tipps else []
         claude = {int(k["no"]) for k in kand}
         kand += [{"no": m["no"], "horse": m["horse"], "fk": m["fk"], "mq": m["fk"], "kz": "MODELL", "p_modell": m["p"],
-                  **{k: m[k] for k in ("klasse", "anteil", "grund") if k in m}}
+                  **{k: m[k] for k in ("klasse", "anteil", "grund", "gold") if k in m}}
                  for m in wettregel.modell_tipps(kr, regel) if m["no"] not in claude]
         laeufer = {int(x["no"]): x for x in (rennen.get(str(r["race_id"])) or {}).get("runners") or []
                    if x.get("no") is not None}
@@ -114,8 +118,9 @@ def tipps(karte: dict, dg: dict, jetzt: str) -> tuple[list[dict], list[str]]:
                         "nr": int(k["no"]), "name": k.get("horse"), "kennzeichen": kz,
                         "fk": k.get("fk"), "mq": k.get("mq") or k.get("fk"),
                         "p": round(float(pm), 4) if pm else None,
-                        **({"klasse": k["klasse"], "anteil": round(float(k["anteil"]), 4), "grund": k["grund"]}
-                           if k.get("klasse") else {})})
+                        **({"klasse": k["klasse"], "grund": k["grund"]} if k.get("klasse") else {}),
+                        **({"anteil": round(float(k["anteil"]), 4)} if k.get("anteil") is not None else {}),
+                        **({"gold": True} if k.get("gold") else {})})
     out.sort(key=lambda t: (t["zeit"], t["race_id"], t["nr"]))
     return out, weg
 

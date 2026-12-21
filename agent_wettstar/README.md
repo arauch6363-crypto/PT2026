@@ -1,6 +1,11 @@
 # Wett-Agent Wettstar (Sieg FK)
 
-Spielt die Claude-Tipps eines Durchgangs (Aufgabe „Racecard-Durchgang“) und MODELL-Tipps. **Ab 16.12.2026 Regel A/B**
+Spielt die Claude-Tipps eines Durchgangs (Aufgabe „Racecard-Durchgang“) und MODELL-Tipps. **Ab 21.12.2026, bis auf
+weiteres** (`wettregel.json` `claude_tipps: false`, `gold`): keine Claude-Tipps (NAP/BET) mehr, nur MODELL-Tipps der
+Regel A/B und dazu je Rennen das **Gold-Pferd**: unter den Pferden mit Value > 0 und Value-Faktor ≥ 1,10 (goldener
+Rahmen der Karte) das mit dem besten Modell-Rang (Gleichstand: höherer Value-Faktor). Ist es schon ein A/B-Tipp, wird
+es nicht doppelt gewettet. Im Payload als MODELL mit `klasse` "B" (Einsatz wie B), `gold: true` und `grund` „Gold: …“;
+am Agenten selbst ändert sich nichts. **Ab 16.12.2026 Regel A/B**
 (`wettregel.json` `regel_ab`): A = Modell-Rang 1 mit Value > 0 und Value-Faktor ≥ 1,00, oder Modell-Rang 2 ebenso, wenn
 Rang 1 im Rennen keinen Value hat; höchstens 1 je Rennen (bei Gleichstand im Modell-Rang alle gleichrangigen). B = A und Value-Anteil (Pferde mit Modell-Rang ≥ 4 und
 Value > 0 ÷ max(Starter − 3, 1)) ≤ 0,20. Einsatz A max(1/8 Kelly, 1 %, 5 €), B min(max(1/8 Kelly, 1,5 %, 5 €), 3 %) der
