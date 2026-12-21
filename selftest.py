@@ -2009,6 +2009,14 @@ def kommentare_pruefen() -> None:
                    "Le nez au vent, en troisième épaisseur, a terminé à son rythme.", None])
     k = km.kategorien(t)
     an = lambda i: {c for c in k.columns if k.at[i, c] == 1}
+    L = km.lage(pd.Series(["Dans le sillage de l'animateur X, a cédé.", "Patiente dans la seconde moitié du peloton.",
+                           "Pointée en cinquième position, a fini.", "Animatrice, a résisté.", "A cédé dans la ligne droite.",
+                           "A l'arrière-garde, n'a jamais été dangereuse."]), pd.Series([9, 9, 9, 9, 9, 9]))
+    pruefe(L.round(2).tolist()[:4] == [0.22, 0.7, 0.5, 0.0] and np.isnan(L.iloc[4]) and L.iloc[5] == 1.0
+           and km.kategorien(pd.Series(["A l'arrière-garde, n'a jamais été dangereuse."]))
+                 .iloc[0][["hinten", "ohne_steigerung", "vorne"]].tolist() == [1.0, 1.0, 0.0],
+           "Kommentar-Lage 0 Spitze … 1 Schluss: Sillage des Animateurs, zweite Hälfte, Ordinalplatz über die Feldgröße, "
+           "Animateur; ohne Lageangabe leer; „A l'arrière-garde“ ohne Akzent erkannt")
     pruefe(an(0) >= {"start_schlecht", "hinten", "behindert", "stark"} and "vorne" not in an(0)
            and an(1) >= {"vorne", "nachgelassen"} and "behindert" not in an(2) and "vorne" not in an(2)
            and an(2) >= {"gut_beendet", "knapp"} and an(3) >= {"ohne_deckung", "nachgelassen"}
@@ -2023,21 +2031,35 @@ def kommentare_pruefen() -> None:
     vk = km.vorlauf_merkmale(hk, pd.DataFrame({"horse_id": ["A", "A", "A", "B", "C"],
                                                "date": pd.to_datetime(["2026-09-10", "2026-09-15", "2026-09-25",
                                                                        "2026-09-05", "2026-09-30"])}))
+    # Mehrlauf und Feld: Laufstil aus den letzten 3 Läufen, Pech in einem davon, Führungspferde im heutigen Feld
+    hm = pd.DataFrame({"horse_id": ["V1", "V2", "V3", "H", "H", "H", "H"],
+                       "date": pd.to_datetime(["2026-09-01"] * 4 + ["2026-09-08", "2026-09-15", "2026-09-22"]),
+                       "comment": ["Animateur, a cédé.", "Vite en tête, a cédé.", "Animatrice, a fini.",
+                                   "En queue de peloton, a été gêné.", "En queue de peloton, a fini.",
+                                   "Dans le sillage de l'animateur X, a fini.", "En queue de peloton, a fini."]})
+    vm = km.vorlauf_merkmale(hm, pd.DataFrame({"horse_id": ["V1", "V2", "V3", "H", "N"], "race_id": ["R"] * 5,
+                                               "date": pd.to_datetime(["2026-10-01"] * 5)}))
+    pruefe(list(vm.columns) == km.MERKMALE and vm["k_stil"].round(2).tolist() == [-0.5, -0.5, -0.5, 0.24, 0.0]
+           and vm["k_pech3"].tolist()[3] == 0.0 and vm["k_vorne_feld"].tolist() == [1, 1, 1, 0, 0]
+           and vm["k_hinten_tempo"].tolist() == [0, 0, 0, 1, 0] and np.isnan(vm["k_pech3"].iloc[4]),
+           "Kommentar-Merkmale aus mehreren Läufen: Laufstil = Ø Lage der letzten 3 Läufe (älterer Pech-Lauf fällt "
+           "heraus), Führungspferde im Feld, Pferd von hinten bei viel Tempo; unbekanntes Pferd Stil 0")
     rng = np.random.default_rng(7)
     n_r, f_ = 1500, 8
     r_k = np.repeat(np.arange(n_r), f_); t_k = pd.Timestamp("2026-09-01") + pd.to_timedelta(r_k // 10, unit="D")
-    Kk = np.zeros((n_r * f_, len(km.GRUPPEN))); Kk[:, 1] = rng.random(n_r * f_) < .2      # k_pech
+    Kk = np.zeros((n_r * f_, len(km.MERKMALE))); Kk[:, 1] = rng.random(n_r * f_) < .2     # k_pech
     st_ = rng.normal(size=n_r * f_) + 0.8 * Kk[:, 1]                                          # Pech-Pferde stärker
     w_k = np.zeros(n_r * f_)
     for i_ in range(n_r):
         g_ = st_[i_ * f_:(i_ + 1) * f_] + rng.gumbel(size=f_); w_k[i_ * f_ + np.argmax(g_)] = 1
     p0_ = pm._softmax_im_rennen(st_ - 0.8 * Kk[:, 1], r_k)                                    # Modell ohne das Wissen
     ks_ = pm.kommentar_schicht(p0_, Kk, r_k, w_k, t_k)
+    vk = vk[list(km.GRUPPEN)]
     pruefe(vk.iloc[0].tolist()[:2] == [0.0, 1.0] and vk.iloc[1].tolist()[:2] == [1.0, 0.0] and vk.iloc[2].isna().all()
            and vk.iloc[3].isna().all() and vk.iloc[4].isna().all()
            and ks_["uebernommen"] and 0.4 < ks_["gewichte"]["k_pech"] < 1.2 and abs(ks_["gewichte"]["k_vorne"]) < 1e-9
            and ks_["pruef_z"] < -2
-           and abs(pm.kommentar_anwenden([.5, .5], [[0, 1, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0]], ["a", "a"],
+           and abs(pm.kommentar_anwenden([.5, .5], [[0, 1] + [0] * 8, [0] * 10], ["a", "a"],
                                          {"k_pech": np.log(3)})[0] - .75) < 1e-9,
            f"Kommentar zum letzten Lauf (nur frühere Läufe, am selben Tag nicht; ohne Kommentar leer); Korrekturschicht "
            f"findet ein eingebautes Signal (Gewicht Pech {ks_['gewichte']['k_pech']}, Prüfteil z {ks_['pruef_z']})")

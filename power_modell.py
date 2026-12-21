@@ -1479,20 +1479,20 @@ def _clogit_offset(off, F, w, g, l2: float, iter_max: int = 50) -> np.ndarray:
 
 
 def kommentar_anwenden(p, K: np.ndarray, rennen, b: dict, namen=None) -> np.ndarray:
-    """Faire Siegchance mit Korrektur: p ∝ p · exp(Σ b_g · Merkmal_g) je Rennen (Kommentar-Gruppen des letzten Laufs,
-    mit namen auch die Prognose-Merkmale); fehlende Merkmale zählen 0."""
-    namen = list(km.GRUPPEN) if namen is None else list(namen)
+    """Faire Siegchance mit Korrektur: p ∝ p · exp(Σ b_g · Merkmal_g) je Rennen (Kommentar-Merkmale km.MERKMALE aus
+    den früheren Läufen, mit namen auch die Prognose-Merkmale); fehlende Merkmale und Gewichte zählen 0."""
+    namen = list(km.MERKMALE) if namen is None else list(namen)
     F = np.nan_to_num(np.asarray(K, dtype=float)) @ np.array([b.get(g, 0.0) for g in namen])
     return _softmax_im_rennen(np.log(np.clip(np.asarray(p, dtype=float), 1e-9, 1)) + F, np.asarray(rennen))
 
 
 def kommentar_schicht(p, K: np.ndarray, rennen, won, datum, namen=None, l2: float | None = None) -> dict:
-    """Korrekturschicht auf die faire Siegchance p (Kommentare zum letzten Lauf, mit namen auch die Prognose): Gewichte
+    """Korrekturschicht auf die faire Siegchance p (Kommentar-Merkmale km.MERKMALE, mit namen auch die Prognose): Gewichte
     je Merkmal per bedingtem Logit mit p als festem Ausgangswert, geschrumpft (l2).
     Prüfung rollierend: Rennen nach Wochen; jede Woche wird mit Gewichten aus allen Wochen DAVOR vorhergesagt (wie auf
     der Karte), sobald davor mindestens SCHICHT_MIN_LERN Rennen liegen. Gepaarter Test (Log-Loss des Siegers mit gegen
     ohne Schicht) über alle so geprüften Rennen; übernommen bei z ≤ KOMMENTAR_Z, dann Gewichte aus allen Rennen."""
-    namen = list(km.GRUPPEN) if namen is None else list(namen)
+    namen = list(km.MERKMALE) if namen is None else list(namen)
     l2 = KOMMENTAR_L2 if l2 is None else l2
     d = pd.DataFrame({"r": np.asarray(rennen).astype(str), "w": np.nan_to_num(np.asarray(won, dtype=float)),
                       "p": np.asarray(p, dtype=float), "t": pd.to_datetime(np.asarray(datum))})

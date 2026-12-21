@@ -307,17 +307,32 @@ Trend und Klasse:
 
 ## Kommentare (PMU, seit Ende August 2026)
 
-- `kommentare.py`: fester Katalog von 16 Kategorien aus französischen Suchmustern (schlecht gestartet, vorne, hinten,
-  ohne Deckung, langsames/schnelles Rennen, behindert, stark/ordentlich beendet, nachgelassen, unruhig, geschont,
-  Problem, überlegen, knapp, Hinweis zum Merken); Verneinungen („sans être gêné“) zählen nicht. Kontrolle mit
-  `km.uebersicht(df)` und `km.beispiele(df, "behindert")`.
-- **Korrekturschicht auf die faire Siegchance** (noch nicht im Hauptmodell – zu wenige Monate): je Starter die Gruppen
-  aus dem Kommentar zu seinem **letzten** Lauf (`k_vorne`, `k_pech` = behindert/schlecht gestartet/Problem/geschont,
-  `k_ohne_deckung`, `k_gut` = stark/ordentlich beendet, `k_nachgelassen`, `k_knapp`); p ∝ p_fair × exp(Σ b × Gruppe),
-  b per bedingtem Logit mit Schrumpfung. Prüfung rollierend: jede Woche wird mit Gewichten aus allen Wochen davor
-  vorhergesagt (wie auf der Karte, ab 100 Rennen davor), gepaarter Test über alle so geprüften Rennen. Übernommen bei
-  z ≤ −1,645 (dann aus allen neu geschätzt, auf der Karte angewandt); der
-  Bericht zeigt es unter `kommentar_schicht (…)`. Mit jedem Monat mehr Daten – ab etwa einem Jahr ins Hauptmodell.
+- `kommentare.py`: fester Katalog von 17 Kategorien aus französischen Suchmustern (schlecht gestartet, vorne, hinten,
+  ohne Deckung, langsames/schnelles Rennen, behindert, stark/ordentlich beendet, nachgelassen, keine Steigerung,
+  unruhig, geschont, Problem, überlegen, knapp, Hinweis zum Merken); Verneinungen („sans être gêné“) zählen nicht.
+  Kontrolle mit `km.uebersicht(df)` (mit Anteil ohne Treffer und mit erkannter Lage) und `km.beispiele(df, "behindert")`
+  (`"-"` = Kommentare ohne Treffer). Stand Dezember 2026 (15 000 Kommentare): 13 % ohne Treffer (vorher 27 %).
+- **Lage** (`km.lage`): Lage im ersten Teil des Rennens, 0 = an der Spitze … 1 = am Schluss, aus dem Satzteil vor der
+  Endphase (Animateur 0, neben ihm 0,12, im Sillage 0,22, dritte Reihe 0,35, Mitte 0,5, zweite Hälfte 0,7, letztes
+  Drittel 0,85, Schluss 1; „en cinquième position“ über die Feldgröße). Bei 95 % der Kommentare erkannt. vorne/hinten
+  zählen auch über die Lage (bis 0,15 / ab 0,85).
+- **Korrekturschicht auf die faire Siegchance** (noch nicht im Hauptmodell – zu wenige Monate), Merkmale `km.MERKMALE`:
+  - aus dem **letzten** Lauf: `k_vorne`, `k_pech` = behindert/schlecht gestartet/Problem/geschont, `k_ohne_deckung`,
+    `k_gut` = stark/ordentlich beendet, `k_nachgelassen`, `k_knapp`;
+  - aus den **letzten 3** Läufen: `k_stil` = Ø Lage − 0,5 (unbekannt 0 = Mitte), `k_pech3` = Pech in einem davon;
+  - aus dem **Feld**: `k_vorne_feld` = Führungspferd (Stil ≤ 0,15) in einem Feld mit mindestens 3 Führungspferden,
+    `k_hinten_tempo` = Pferd von hinten (Stil ≥ 0,6) in einem solchen Feld (braucht race_id).
+  p ∝ p_fair × exp(Σ b × Merkmal), b per bedingtem Logit mit Schrumpfung. Prüfung rollierend: jede Woche wird mit
+  Gewichten aus allen Wochen davor vorhergesagt (wie auf der Karte, ab 100 Rennen davor), gepaarter Test über alle so
+  geprüften Rennen. Übernommen bei z ≤ −1,645 (dann aus allen neu geschätzt, auf der Karte angewandt); der Bericht
+  zeigt es unter `kommentar_schicht (…)`. Gespeicherte Gewichte älterer Modelle (6 Gruppen) gelten weiter, die neuen
+  Merkmale zählen dort 0.
+- **Befund Dezember 2026** (Aug.–Dez., 1 400 Rennen, Markt als Ausgangswert statt p_fair): gegen den Markt bringt
+  weder der alte noch der neue Satz etwas (rollierend z ≈ +1) – der Markt preist die Kommentare offenbar ein. Einzeln
+  am deutlichsten: Führungspferde laufen beim Platzanteil schlechter als der Markt erwartet (−0,027 ± 0,009), besonders
+  bei vielen Führungspferden im Feld; Pferde von hinten bei viel Tempo vorne gewinnen öfter (Logit +0,44 ± 0,22). Ob die
+  Schicht gegen p_fair (ohne Markt) hilft, zeigt erst `pm.trainieren`. Mit jedem Monat mehr Daten – ab etwa einem Jahr
+  ins Hauptmodell.
 
 ## PMU-Prognose (seit etwa Juli 2026 abrufbar)
 

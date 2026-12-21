@@ -421,8 +421,9 @@ Zählung neu, 0 = keine solche Pause in der bekannten Historie, leer bei Debüta
   (`power_modell.PROGNOSE_ERLAUBT = False`; Entscheidung 29.11.2026). Sie läuft nur als **Schattenversion** mit: die
   Karte speichert die faire Siegchance mit Prognose-Schicht (`power.sieg_schatten`, nicht angezeigt), das
   Value-Dashboard vergleicht sie im Vorwärtstest („Faire Quote“: Karte / Karte nur an Tagen mit Schatten / Schatten).
-- **Kommentare:** `kommentare.py` ordnet den PMU-Kommentar nach dem Rennen 16 Kategorien zu; die Kategorien zum
-  letzten Lauf korrigieren die faire Siegchance (Korrekturschicht), sobald der gepaarte Test sie belegt
+- **Kommentare:** `kommentare.py` ordnet den PMU-Kommentar nach dem Rennen 17 Kategorien zu und liest die Lage im
+  Feld als Zahl (0 Spitze … 1 Schluss); Gruppen des letzten Laufs, Laufstil und Pech aus den letzten 3 Läufen und das
+  Tempoprofil des Feldes korrigieren die faire Siegchance (Korrekturschicht), sobald der gepaarte Test sie belegt
   (Bericht: `kommentar_schicht (…)`).
 - **Abbruch wählbar:** `pm.trainieren(BASE, art="regression", abbruch="sieg")` bricht nach dem Log-Loss der Siegchance
   ab, `abbruch="ndcg"` nach NDCG@3 der Spitze. Vorgabe ist `"standard"` (quadratischer Fehler).
