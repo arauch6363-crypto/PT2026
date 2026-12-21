@@ -287,7 +287,7 @@ def _gl(no, sieg, fk, vf, nr=False):
 
 def test_regel_ab_21_12_gold_und_ohne_claude():
     r = wr.regel("2026-12-21")
-    assert r.claude_tipps is False and r.gold_vf == 1.1 and r.ab is not None
+    assert r.claude_tipps is False and r.gold_vf == 1.1 and r.gold_rang_rel == 0.5 and r.ab is not None
     alt = wr.regel("2026-12-20")
     assert alt.claude_tipps is True and alt.gold_vf is None
     assert wr.frist_ab() <= "2026-12-16"                     # Dashboard-Auswahl unverändert: Frist läuft weiter
@@ -295,10 +295,10 @@ def test_regel_ab_21_12_gold_und_ohne_claude():
 
 def test_gold_bester_modell_rang_mit_value_und_faktor():
     # Nr. 1 Rang 1: VF 1,2, aber Value −0,1 → nicht Gold; Nr. 2 Rang 2 (A, VF 1,05); Nr. 3 Rang 3 VF 1,3 Value 0,35 → Gold;
-    # Nr. 4 Rang 4 VF 1,5 Value 0,2 → schlechterer Rang
+    # Nr. 4 Rang 4 VF 1,5 Value 0,2 → schlechterer Rang; Nr. 6 Rang 5 (5 Starter: Rang 3 relativ 0,5)
     rn = {"runners": [_gl(1, 0.30, 3.0, 1.2), _gl(2, 0.25, 6.0, 1.05), _gl(3, 0.15, 9.0, 1.3), _gl(4, 0.10, 12.0, 1.5),
-                      _gl(5, 0.50, 1.5, 1.4, nr=True)]}
-    g = wr.gold_tipp(rn, 1.1)
+                      _gl(5, 0.50, 1.5, 1.4, nr=True), _gl(6, 0.05, 30.0, 1.0)]}
+    g = wr.gold_tipp(rn, 1.1, 0.5)
     assert (g["no"], g["mrang"], g["klasse"], g["gold"]) == (3, 3, "B", True) and g["grund"].startswith("Gold")
     ts = wr.modell_tipps(rn, wr.regel("2026-12-21"))
     assert [(t["no"], t["klasse"], bool(t.get("gold"))) for t in ts] == [(2, "A", False), (3, "B", True)]
@@ -309,6 +309,17 @@ def test_gold_schon_ab_kein_zweiter_tipp_und_ohne_passendes_keins():
     rn = {"runners": [_gl(1, 0.30, 4.0, 1.15), _gl(2, 0.20, 6.0, 1.3), _gl(3, 0.10, 8.0, 0.9)]}
     ts = wr.modell_tipps(rn, wr.regel("2026-12-21"))
     assert [(t["no"], bool(t.get("gold"))) for t in ts] == [(1, False)]   # Nr. 1 ist A und zugleich Gold: nur einmal
+
+
+def test_gold_nur_beste_haelfte_des_feldes():
+    # 5 Starter: Rang 3 relativ 0,5 (zählt), Rang 4 relativ 0,75 (nicht)
+    rn = {"runners": [_gl(1, 0.40, 2.0, 1.0), _gl(2, 0.25, 3.0, 1.0), _gl(3, 0.15, 9.0, 1.0), _gl(4, 0.12, 12.0, 1.3),
+                      _gl(5, 0.08, 20.0, 1.2)]}
+    assert wr.gold_tipp(rn, 1.1, 0.5) is None and wr.gold_tipp(rn, 1.1)["no"] == 4
+    rn["runners"][2]["power"]["wert"] = 1.12
+    g = wr.gold_tipp(rn, 1.1, 0.5)
+    assert g["no"] == 3 and "3/5, relativ 0,50" in g["grund"]
+    assert [t["no"] for t in wr.modell_tipps(rn, wr.regel("2026-12-21")) if t.get("gold")] == [3]
     assert wr.gold_tipp({"runners": [_gl(1, 0.30, 3.0, 1.2), _gl(2, 0.2, 4.0, 1.09)]}, 1.1) is None  # Value ≤ 0 / VF < 1,1
 
 
@@ -323,7 +334,8 @@ def test_ausloesen_ab_21_12_ohne_claude_mit_gold():
     au_spec.loader.exec_module(au)
     rid = "20261221R1C1"
     rn = {"race_id": rid, "reunion": 1, "race_no": 1, "time": "15:00", "course": "DEAUVILLE",
-          "runners": [_gl(1, 0.30, 3.0, 1.2), _gl(2, 0.25, 6.0, 1.05), _gl(3, 0.15, 9.0, 1.3), _gl(4, 0.10, 12.0, 1.5)]}
+          "runners": [_gl(1, 0.30, 3.0, 1.2), _gl(2, 0.25, 6.0, 1.05), _gl(3, 0.15, 9.0, 1.3), _gl(4, 0.10, 12.0, 1.5),
+                      _gl(5, 0.05, 30.0, 1.0)]}
     karte = {"date": "2026-12-21", "races": {rid: rn}}
     k = lambda no, u: {"no": no, "horse": f"H{no}", "urteil": u, "fk": 6.0, "mq": 6.0}
     dg = {"datum": "2026-12-21", "rennen": [{"race_id": rid, "status": "bearbeitet",

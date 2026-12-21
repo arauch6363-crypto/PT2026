@@ -1,5 +1,5 @@
 {
-  "beschreibung": "Gültige Einstellung (Wettregel + Toto-Schwellen) mit Datum, siehe docs/umsetzungsplan_toto_2026-12-02.md Q33a, Q35-Q37, Q50. Neuer Eintrag statt Änderung; ehrlich bewertet wird nur ab 'ab' des jüngsten Eintrags, der Auswahl ('filter' ohne 'st') oder 'schwellen' ändert – eine reine Einsatz-Änderung ('st', 'einsatz') setzt die Frist nicht neu in Gang (Q50). 'filter' hat dieselben Felder wie VORGABE in value_dashboard_template.html; value_bets setzt den jüngsten als Vorgabe ins Dashboard. 'einsatz' (ab 2026-12-08): Parameter der Einsatz-Formel in wettregel.py. 'rang1_wert' (ab 2026-12-14): Modell-Rang 1 mit Value > diesem Wert (Value = Festkurs × Siegchance − 1, nicht der Value-Faktor) ist immer ein Modell-Tipp (ohne Value-Faktor-Bedingung); gilt nur für Wett-Agent und Karte (wettregel.modell_tipps), nicht für Dashboard-/Toto-Auswahl, und setzt die Frist nicht neu. 'regel_ab' (ab 2026-12-16): Regel A/B ersetzt Modell-Rang ≤ 3 / Value-Faktor ≥ 1,05 und rang1_wert (Wett-Agent, Karte; im Dashboard Filter 'ab' und Einsatz 'ab' = gestaffelt A/B). Felder: vf_min, anteil_max (B: Value-Anteil höchstens), kelly, bank_teil_a, bank_teil_b, deckel_b, mindest; siehe wettregel.py. Claude-Tipps (NAP/BET) unverändert mit 'einsatz'. 'claude_tipps' (ab 2026-12-21, false): keine NAP/BET an den Wett-Agenten. 'gold' (ab 2026-12-21): zusätzlich je Rennen das Pferd mit dem besten Modell-Rang unter denen mit Value > 0 und Value-Faktor ≥ gold.vf_min (goldener Rahmen der Karte), Einsatz wie Klasse B (wettregel.gold_tipp); nur Wett-Agent und Karte, setzt die Frist nicht neu.",
+  "beschreibung": "Gültige Einstellung (Wettregel + Toto-Schwellen) mit Datum, siehe docs/umsetzungsplan_toto_2026-12-02.md Q33a, Q35-Q37, Q50. Neuer Eintrag statt Änderung; ehrlich bewertet wird nur ab 'ab' des jüngsten Eintrags, der Auswahl ('filter' ohne 'st') oder 'schwellen' ändert – eine reine Einsatz-Änderung ('st', 'einsatz') setzt die Frist nicht neu in Gang (Q50). 'filter' hat dieselben Felder wie VORGABE in value_dashboard_template.html; value_bets setzt den jüngsten als Vorgabe ins Dashboard. 'einsatz' (ab 2026-12-08): Parameter der Einsatz-Formel in wettregel.py. 'rang1_wert' (ab 2026-12-14): Modell-Rang 1 mit Value > diesem Wert (Value = Festkurs × Siegchance − 1, nicht der Value-Faktor) ist immer ein Modell-Tipp (ohne Value-Faktor-Bedingung); gilt nur für Wett-Agent und Karte (wettregel.modell_tipps), nicht für Dashboard-/Toto-Auswahl, und setzt die Frist nicht neu. 'regel_ab' (ab 2026-12-16): Regel A/B ersetzt Modell-Rang ≤ 3 / Value-Faktor ≥ 1,05 und rang1_wert (Wett-Agent, Karte; im Dashboard Filter 'ab' und Einsatz 'ab' = gestaffelt A/B). Felder: vf_min, anteil_max (B: Value-Anteil höchstens), kelly, bank_teil_a, bank_teil_b, deckel_b, mindest; siehe wettregel.py. Claude-Tipps (NAP/BET) unverändert mit 'einsatz'. 'claude_tipps' (ab 2026-12-21, false): keine NAP/BET an den Wett-Agenten. 'gold' (ab 2026-12-21): zusätzlich je Rennen das Pferd mit dem besten Modell-Rang unter denen mit Value > 0, Value-Faktor ≥ gold.vf_min und Modell-Rang relativ (Rang − 1) ÷ (Starter − 1) ≤ gold.rang_rel_max (goldener Rahmen der Karte), Einsatz wie Klasse B (wettregel.gold_tipp); nur Wett-Agent und Karte, setzt die Frist nicht neu.",
   "eintraege": [
     {
       "ab": "2026-12-07",
@@ -148,7 +148,7 @@
     },
     {
       "ab": "2026-12-21",
-      "grund": "Vom Nutzer am 21.12.2026 entschieden, bis auf weiteres: keine Claude-Tipps (NAP/BET) mehr an den Wett-Agenten (claude_tipps false). Zusätzlich zur Regel A/B je Rennen das Pferd mit dem besten Modell-Rang unter den Pferden mit Value > 0 und goldenem Rahmen (Value-Faktor ≥ gold.vf_min = 1,10), falls es eines gibt und es nicht schon ein A/B-Tipp ist; Einsatz wie Klasse B. Auswahl des Dashboards und Schwellen unverändert (Frist läuft weiter).",
+      "grund": "Vom Nutzer am 21.12.2026 entschieden, bis auf weiteres: keine Claude-Tipps (NAP/BET) mehr an den Wett-Agenten (claude_tipps false). Zusätzlich zur Regel A/B je Rennen das Pferd mit dem besten Modell-Rang unter den Pferden mit Value > 0, goldenem Rahmen (Value-Faktor ≥ gold.vf_min = 1,10) und Modell-Rang relativ ≤ gold.rang_rel_max = 0,5 (beste Hälfte des Feldes), falls es eines gibt und es nicht schon ein A/B-Tipp ist; Einsatz wie Klasse B. Auswahl des Dashboards und Schwellen unverändert (Frist läuft weiter).",
       "filter": {
         "st": "ab",
         "wa": "sieg",
@@ -192,7 +192,8 @@
       },
       "claude_tipps": false,
       "gold": {
-        "vf_min": 1.1
+        "vf_min": 1.1,
+        "rang_rel_max": 0.5
       }
     }
   ]

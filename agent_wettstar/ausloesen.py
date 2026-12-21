@@ -13,7 +13,7 @@ Aufruf am Ende der Aufgabe „Racecard-Durchgang“ (Schritt 8 in claude_projekt
   nicht.
 - Ab 21.12.2026 (wettregel.json claude_tipps false, bis auf weiteres): keine NAP/BET mehr – die Urteile des
   Durchgangs werden nicht gespielt, nur MODELL-Tipps (auch auf Pferde, die Claude als „wette“/„klein“ urteilt). Dazu
-  je Rennen das Gold-Pferd (wettregel.gold_tipp: bester Modell-Rang unter Value > 0 und Value-Faktor ≥ 1,10), wenn es nicht schon
+  je Rennen das Gold-Pferd (wettregel.gold_tipp: bester Modell-Rang unter Value > 0, Value-Faktor ≥ 1,10 und Modell-Rang relativ ≤ 0,5), wenn es nicht schon
   A/B ist, als MODELL mit "klasse" "B" (Einsatz wie B), "gold": true und "grund" „Gold: …“.
 - Keine Rennen für Araber/Anglo-Araber/AQPS (vollblut.karte_nicht_vollblut, derselbe Filter wie im Value-Dashboard).
 - Rennen, die in weniger als VORLAUF_MIN Minuten starten (Paris), werden weggelassen.
