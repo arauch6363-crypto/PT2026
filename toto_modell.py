@@ -532,6 +532,8 @@ def _rollierend(df: pd.DataFrame, l1: float, l2: float, pruefen: Callable[[], No
                 "markt_power": (_ll_sieger(_markt_power_vorhersage(mp, hm), hm) if mp else np.nan),
                 "markt_end": _ll_sieger(_markt(hm, "endquote"), hm)})
             ll["woche"] = wo
+            ll["lern_rennen"] = int(m1v["race_id"].nunique())
+            ll["lern_tage"] = int(vor["tag"].dt.date.nunique())
             r1.append(ll)
         h2 = hier[_m2_ziel(hier).notna() & hier["l_toto"].notna()]
         if not h2.empty and _m2_ziel(vor).notna().sum() >= 10:
@@ -542,6 +544,7 @@ def _rollierend(df: pd.DataFrame, l1: float, l2: float, pruefen: Callable[[], No
                                     "q2": h2[f"toto_{LETZTE}"].to_numpy(float), "prog": _m2_vorhersage(m2, h2),
                                     "abschlag": m2["sieger_abschlag"], "prog_linear": _m2_vorhersage(ml, h2),
                                     "abschlag_linear": ml["sieger_abschlag"], "l_toto": r["l_toto"].to_numpy(),
+                                    "lern_starter": int(_m2_ziel(vor).notna().sum()),
                                     **{c: r[c].to_numpy(float) for c in M2_MERKMALE}}))
     return (pd.concat(r1) if r1 else pd.DataFrame()), (pd.concat(r2, ignore_index=True) if r2 else pd.DataFrame())
 
@@ -581,7 +584,7 @@ def anteile_markt_zuerst(log_loss: dict) -> dict | None:
 
 
 def _pruefung(ll: pd.DataFrame, p2: pd.DataFrame) -> dict:
-    out: dict = {"modell_1": {"rennen": 0}, "modell_2": {"starter": 0}}
+    out: dict = {"modell_1": {"rennen": 0}, "modell_2": {"starter": 0}, "je_woche": je_woche(ll, p2)}
     if not ll.empty:
         out["modell_1"] = {"rennen": int(len(ll)), "wochen": int(ll["woche"].nunique()),
                            "log_loss": {k: round(float(ll[k].mean()), 4)
@@ -621,6 +624,89 @@ def _pruefung(ll: pd.DataFrame, p2: pd.DataFrame) -> dict:
                 out["modell_2"]["fehler_sieger"]["linear"] = round(float(fls.mean()), 4)
                 out["modell_2"]["gegen_linear_sieger"] = _paar(fs, fls)
     return out
+
+
+WOCHE_LL = ("modell", "power", "markt_2", "markt_power", "markt_end")   # Log-Loss je Testwoche
+
+
+def je_woche(ll: pd.DataFrame, p2: pd.DataFrame) -> list[dict]:
+    """Die rollierende Prüfung je Testwoche: womit gelernt (Tage, Rennen bzw. Starter davor) und wie gut vorhergesagt
+    (Modell 1: Log-Loss des Siegers gegen Power, Markt 2 min, Markt + Power, Endquote; Modell 2: mittlerer
+    |log-Fehler| gegen Platzhalter und geradliniges Modell, alle Starter und Sieger)."""
+    wochen = sorted((set(ll["woche"]) if not ll.empty else set()) | (set(p2["woche"]) if not p2.empty else set()))
+    out = []
+    for wo in wochen:
+        z: dict = {"woche": str(wo)}
+        w1 = ll[ll["woche"] == wo] if not ll.empty else ll
+        if len(w1):
+            z["m1"] = {"rennen": int(len(w1)), "lern_tage": int(w1["lern_tage"].iloc[0]),
+                       "lern_rennen": int(w1["lern_rennen"].iloc[0]),
+                       "log_loss": {k: (round(float(w1[k].mean()), 4) if w1[k].notna().any() else None)
+                                    for k in WOCHE_LL},
+                       "gegen_power": _paar(w1["modell"], w1["power"])}
+        w2 = p2[p2["woche"] == wo] if not p2.empty else p2
+        if len(w2):
+            s = w2["sieg"] == 1
+            fm = np.abs(np.log(w2["eq"] / w2["prog"]))
+            fp = np.abs(np.log(w2["eq"] / w2["q2"]))
+            m2 = {"starter": int(len(w2)), "sieger": int(s.sum()), "lern_starter": int(w2["lern_starter"].iloc[0]),
+                  "fehler_alle": {"modell": round(float(fm.mean()), 4), "platzhalter": round(float(fp.mean()), 4)}}
+            if "prog_linear" in w2:
+                m2["fehler_alle"]["linear"] = round(float(np.abs(np.log(w2["eq"] / w2["prog_linear"])).mean()), 4)
+            if s.any():
+                fs = np.abs(np.log(w2["eq"] / (w2["prog"] * w2["abschlag"])))[s]
+                m2["fehler_sieger"] = {"modell": round(float(fs.mean()), 4), "platzhalter": round(float(fp[s].mean()), 4)}
+                if "prog_linear" in w2:
+                    m2["fehler_sieger"]["linear"] = round(float(np.abs(np.log(
+                        w2["eq"] / (w2["prog_linear"] * w2["abschlag_linear"])))[s].mean()), 4)
+            z["m2"] = m2
+        out.append(z)
+    return out
+
+
+def je_woche_text(wochen: list[dict]) -> str:
+    """je_woche() lesbar für die Konsole."""
+    f = lambda x: "–" if x is None else f"{x:.3f}"
+    zeilen = ["Modell 1 (Log-Loss des Siegers, kleiner = besser)",
+              f"{'Testwoche':<23} {'gelernt':>16} {'Rennen':>6} {'Modell 1':>8} {'Power':>6} {'Markt 2':>7} "
+              f"{'M+Power':>7} {'Endq.':>6}  M1 − Power"]
+    for z in wochen:
+        m = z.get("m1")
+        if not m:
+            continue
+        l, g = m["log_loss"], m["gegen_power"]
+        zeilen.append(f"{z['woche']:<23} {m['lern_tage']:>3} T · {m['lern_rennen']:>4} R {m['rennen']:>6} "
+                      f"{f(l['modell']):>8} {f(l['power']):>6} {f(l['markt_2']):>7} {f(l['markt_power']):>7} "
+                      f"{f(l['markt_end']):>6}  "
+                      + (f"{g['differenz']:+.3f} (z {g['z']:+.1f})" if "differenz" in g else "–"))
+    zeilen += ["", "Modell 2 (mittlerer |log-Fehler| der Endquote: Modell / geradlinig / Platzhalter)",
+               f"{'Testwoche':<23} {'gelernt':>9} {'Starter':>7} {'alle':>23} {'Sieger':>6} {'Sieger':>23}"]
+    for z in wochen:
+        m = z.get("m2")
+        if not m:
+            continue
+        a, sg = m["fehler_alle"], m.get("fehler_sieger") or {}
+        drei = lambda d: f"{f(d.get('modell'))} / {f(d.get('linear'))} / {f(d.get('platzhalter'))}"
+        zeilen.append(f"{z['woche']:<23} {m['lern_starter']:>7} S {m['starter']:>7} {drei(a):>23} {m['sieger']:>6} "
+                      f"{drei(sg) if sg else '–':>23}")
+    return "\n".join(zeilen)
+
+
+def wochen_jetzt(base, tag: date | None = None, log=print) -> list[dict]:
+    """Die rollierende Prüfung je Testwoche auf allen Daten vor tag (Vorgabe: heute), ohne etwas zu schreiben;
+    Strafen wie im Training (fest bis CV_AB_TAGE, sonst die der jüngsten Version)."""
+    tag = tag or date.today()
+    roh = daten(base, tag, log=log)
+    if roh.empty:
+        return []
+    df = grund(roh)
+    l1, l2 = M1_STRAFE, M2_STRAFE
+    vs = versionen(base)
+    if vs:
+        m1, m2 = laden(base, vs[-1])
+        l1, l2 = float(m1.get("strafe", l1)), float(m2.get("strafe", l2))
+    ll, p2 = _rollierend(df, l1, l2, lambda: None, lam=einlauf.laden(base)["markt"])
+    return je_woche(ll, p2)
 
 
 def _kreuzvalidierung(df: pd.DataFrame, pruefen, lam=None) -> dict:
@@ -851,3 +937,11 @@ def laden_oder_platzhalter(base) -> tuple[dict, dict] | None:
     except Exception as e:                                # nie den Schattenmodus aufhalten
         warnings.warn(f"Toto-Modell nicht lesbar ({type(e).__name__}: {e}) – Platzhalter", stacklevel=2)
         return None
+
+
+if __name__ == "__main__":                                # python3 toto_modell.py wochen <BASE> [JJJJ-MM-TT]
+    import sys
+    if len(sys.argv) >= 3 and sys.argv[1] == "wochen":
+        print(je_woche_text(wochen_jetzt(sys.argv[2], date.fromisoformat(sys.argv[3]) if len(sys.argv) > 3 else None)))
+    else:
+        print("Aufruf: python3 toto_modell.py wochen <BASE> [JJJJ-MM-TT]")

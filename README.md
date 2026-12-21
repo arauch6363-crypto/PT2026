@@ -1091,6 +1091,16 @@ Die rollierende Prüfung rechnet das geradlinige Modell daneben (`pruefung.model
 `gegen_linear_alle`, `gegen_linear_sieger`; im Trainingsprotokoll „M2 − geradlinig“). Alte Modelldateien rechnen mit
 ihren eigenen Merkmalen weiter.
 
+**Prüfung je Testwoche** (`toto_modell.je_woche`, in `pruefung.je_woche` jeder neuen Version und im Dashboard unter
+dem Toto-Training): Die rollierende Prüfung sagt jede Kalenderwoche ab der zweiten mit einem Modell aus allen Wochen
+davor vorher. Je Woche stehen da, womit gelernt wurde (Tage, Rennen bzw. Starter davor), Log-Loss des Siegers von
+Modell 1, Power, Markt 2 min, Markt + Power und Endquote samt „M1 − Power“, und der Fehler von Modell 2 (Modell /
+geradlinig / Platzhalter, alle Starter und Sieger). Sofort aus den Daten, ohne zu trainieren und ohne zu schreiben:
+
+```
+cd ~/PT2026 && ~/venv/bin/python toto_modell.py wochen ~/drive/PT_tracking     # Daten bis gestern
+```
+
 Tests: `pytest tests/test_value_bets.py`. Mit `VALUE_BETS_DATA=<BASE>/racecards` und
 `VALUE_BETS_RESULTS=<BASE>/parquet/pmu_races` laufen auch die Referenzzahlen vom 18.–20.10.2026 mit, zum
 Beispiel ¼ Kelly → 2404,00 € bei 18 Wetten.

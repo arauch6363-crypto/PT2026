@@ -1552,6 +1552,26 @@ if (typeof module !== 'undefined') module.exports = {fktKlasse, simulieren, toto
         x.m2.sieger ? reihe('M2 Fehler, Sieger', x.m2.sieger, x.m2.modell_sieger, x.m2.platzhalter_sieger, x.m2.gegen_platzhalter_sieger) : '',
       ].join(''));
   }
+  // Prüfung je Testwoche (toto_modell.je_woche): womit gelernt und wie gut vorhergesagt
+  function totoWochen(v) {
+    const W = (v && v.pruefung && v.pruefung.je_woche) || [];
+    if (!W.length) return '<p class="klein">Prüfung je Testwoche: ab der nächsten Version.</p>';
+    const n3 = x => ok(x) ? nf(x, 3) : '–', zp = x => x && ok(x.differenz) ? `${sg(x.differenz, 3)} (z ${sg(x.z, 1)})` : '–';
+    const wo = w => { const [a, b] = w.split('/'); return b ? `${fdi(a)} – ${fdi(b)}` : esc(w); };
+    const m1 = W.filter(z => z.m1), m2 = W.filter(z => z.m2);
+    const drei = d => d ? `${n3(d.modell)} / ${n3(d.linear)} / ${n3(d.platzhalter)}` : '–';
+    return `<p class="klein"><b>Prüfung je Testwoche</b> (v${v.version}): jede Woche mit einem Modell aus allen Wochen davor vorhergesagt.</p>`
+      + (m1.length ? '<div class="tw"><table><tr><th>Testwoche</th><th>gelernt</th><th>Rennen</th><th>Modell 1</th><th>Power</th>'
+        + '<th>Markt 2 min</th><th>Markt + Power</th><th>Endquote</th><th>M1 − Power</th></tr>'
+        + m1.map(z => { const l = z.m1.log_loss; return `<tr><td>${wo(z.woche)}</td><td>${z.m1.lern_tage} T · ${z.m1.lern_rennen} R</td>`
+          + `<td>${z.m1.rennen}</td><td>${n3(l.modell)}</td><td>${n3(l.power)}</td><td>${n3(l.markt_2)}</td><td>${n3(l.markt_power)}</td>`
+          + `<td>${n3(l.markt_end)}</td><td class="${klasse(z.m1.gegen_power && -z.m1.gegen_power.differenz)}">${zp(z.m1.gegen_power)}</td></tr>`; }).join('')
+        + '</table></div><p class="klein">Log-Loss des Siegers, kleiner = besser; Endquote nur als Obergrenze (zum Wettzeitpunkt unbekannt).</p>' : '')
+      + (m2.length ? '<div class="tw"><table><tr><th>Testwoche</th><th>gelernt</th><th>Starter</th><th>Fehler alle</th><th>Sieger</th><th>Fehler Sieger</th></tr>'
+        + m2.map(z => `<tr><td>${wo(z.woche)}</td><td>${z.m2.lern_starter} Starter</td><td>${z.m2.starter}</td><td>${drei(z.m2.fehler_alle)}</td>`
+          + `<td>${z.m2.sieger}</td><td>${drei(z.m2.fehler_sieger)}</td></tr>`).join('')
+        + '</table></div><p class="klein">Modell 2: mittlerer |log-Fehler| der Endquote, Modell / geradlinig / Platzhalter (Toto 2 min).</p>' : '');
+  }
   function totoTraining(vs) {
     const a = TOTO.training.aktuell;
     if (!vs.length || !a) { $('toto_training').innerHTML = '<p class="klein">Noch kein Toto-Training (erstes nach 7 Tagen Daten, danach montags).</p>'; return; }
@@ -1583,6 +1603,7 @@ if (typeof module !== 'undefined') module.exports = {fktKlasse, simulieren, toto
                   + `Log-Loss „Markt + Power“ ${nf(l.markt_power, 3)}; gegen Markt 2 min ${zp(pw)}, Modell 1 gegen „Markt + Power“ ${zp(gm)}.`
                   + (mp ? ` Gewichte, die die Daten wählen (v${a.version}, ${mp.rennen} Rennen, ohne Strafe): Markt ${nf(mp.markt, 2)} ± ${nf(mp.markt_se, 2)}, Power ${nf(mp.power, 2)} ± ${nf(mp.power_se, 2)}.` : '')
                   + '</p>'; })(); })()
+      + totoWochen(vs[vs.length - 1])
       + `<p class="klein">Wirkt jedes Merkmal geradlinig? ${a.auffaellig && a.auffaellig.length ? 'Auffällig: ' + esc(a.auffaellig.join('; ')) : 'nichts auffällig (|z| ≥ 3)'}</p>`;
   }
   function neu() {

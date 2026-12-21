@@ -1,6 +1,7 @@
 import json
 import math
 from datetime import date, datetime, timedelta
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -487,3 +488,28 @@ def test_alte_version_ohne_kurve_rechnet_weiter(tmp_path):
     assert alt["merkmale"] == tm.M2_LINEAR
     p = tm._m2_vorhersage(alt, d)
     assert np.isfinite(p).all() and len(p) == len(d)
+
+
+# ------------------------------------------------------------ Prüfung je Testwoche
+def test_pruefung_je_woche(tmp_path):
+    ablage(tmp_path, 21)
+    erg = tm.trainieren(tmp_path, START + timedelta(days=21), log=lambda *_: None)
+    W = erg["pruefung"]["je_woche"]
+    assert [z["woche"][:10] for z in W] == ["2026-12-07", "2026-12-14", "2026-12-21"]   # ab der zweiten Woche
+    assert [z["m1"]["lern_tage"] for z in W] == [3, 10, 17]                             # nur die Tage davor
+    assert W[0]["m1"]["lern_rennen"] < W[1]["m1"]["lern_rennen"] < W[2]["m1"]["lern_rennen"]
+    assert sum(z["m1"]["rennen"] for z in W) == erg["pruefung"]["modell_1"]["rennen"]
+    assert sum(z["m2"]["starter"] for z in W) == erg["pruefung"]["modell_2"]["starter"]
+    assert set(W[0]["m1"]["log_loss"]) == set(tm.WOCHE_LL) and "differenz" in W[0]["m1"]["gegen_power"]
+    assert {"modell", "linear", "platzhalter"} <= set(W[0]["m2"]["fehler_alle"])
+    txt = tm.je_woche_text(W)
+    assert "2026-12-14/2026-12-20" in txt and "10 T" in txt and "Modell 2" in txt
+    # ohne zu schreiben dasselbe, auch sofort aus den Daten (Befehl „wochen“)
+    jetzt = tm.wochen_jetzt(tmp_path, START + timedelta(days=21), log=lambda *_: None)
+    assert [z["m1"]["lern_rennen"] for z in jetzt] == [z["m1"]["lern_rennen"] for z in W]
+    assert tm.versionen(tmp_path) == [1]
+
+
+def test_dashboard_zeigt_wochen():
+    t = (Path(tm.__file__).with_name("value_dashboard_template.html")).read_text(encoding="utf-8")
+    assert "function totoWochen(v)" in t and "totoWochen(vs[vs.length - 1])" in t
