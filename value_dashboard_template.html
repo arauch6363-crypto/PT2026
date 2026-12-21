@@ -1561,12 +1561,15 @@ if (typeof module !== 'undefined') module.exports = {fktKlasse, simulieren, toto
     const m1 = W.filter(z => z.m1), m2 = W.filter(z => z.m2);
     const drei = d => d ? `${n3(d.modell)} / ${n3(d.linear)} / ${n3(d.platzhalter)}` : '–';
     return `<p class="klein"><b>Prüfung je Testwoche</b> (v${v.version}): jede Woche mit einem Modell aus allen Wochen davor vorhergesagt.</p>`
-      + (m1.length ? '<div class="tw"><table><tr><th>Testwoche</th><th>gelernt</th><th>Rennen</th><th>Modell 1</th><th>Power</th>'
-        + '<th>Markt 2 min</th><th>Markt + Power</th><th>Endquote</th><th>M1 − Power</th></tr>'
-        + m1.map(z => { const l = z.m1.log_loss; return `<tr><td>${wo(z.woche)}</td><td>${z.m1.lern_tage} T · ${z.m1.lern_rennen} R</td>`
-          + `<td>${z.m1.rennen}</td><td>${n3(l.modell)}</td><td>${n3(l.power)}</td><td>${n3(l.markt_2)}</td><td>${n3(l.markt_power)}</td>`
-          + `<td>${n3(l.markt_end)}</td><td class="${klasse(z.m1.gegen_power && -z.m1.gegen_power.differenz)}">${zp(z.m1.gegen_power)}</td></tr>`; }).join('')
-        + '</table></div><p class="klein">Log-Loss des Siegers, kleiner = besser; Endquote nur als Obergrenze (zum Wettzeitpunkt unbekannt).</p>' : '')
+      + (m1.length ? '<div class="tw"><table><tr><th>Testwoche</th><th>gelernt</th><th>Rennen</th><th>Modell 1</th><th>M1 alt</th><th>Power</th>'
+        + '<th>Markt 2 min</th><th>Markt + Power</th><th>Endquote</th><th>M1 − Power</th><th>M1 − Markt + Power</th></tr>'
+        + m1.map(z => { const l = z.m1.log_loss, gp = z.m1.gegen_power, gm = z.m1.gegen_markt_power;
+          return `<tr><td>${wo(z.woche)}</td><td>${z.m1.lern_tage} T · ${z.m1.lern_rennen} R</td>`
+          + `<td>${z.m1.rennen}</td><td>${n3(l.modell)}</td><td>${n3(l.modell_alt)}</td><td>${n3(l.power)}</td><td>${n3(l.markt_2)}</td><td>${n3(l.markt_power)}</td>`
+          + `<td>${n3(l.markt_end)}</td><td class="${klasse(gp && -gp.differenz)}">${zp(gp)}</td>`
+          + `<td class="${klasse(gm && -gm.differenz)}">${zp(gm)}</td></tr>`; }).join('')
+        + '</table></div><p class="klein">Log-Loss des Siegers, kleiner = besser. Modell 1 ab v4 mit Anker „Markt + Power“, '
+        + '„M1 alt“ = Modell 1 wie bis v3 (Anker Power) auf denselben Wochen. Endquote nur als Obergrenze (zum Wettzeitpunkt unbekannt).</p>' : '')
       + (m2.length ? '<div class="tw"><table><tr><th>Testwoche</th><th>gelernt</th><th>Starter</th><th>Fehler alle</th><th>Sieger</th><th>Fehler Sieger</th></tr>'
         + m2.map(z => `<tr><td>${wo(z.woche)}</td><td>${z.m2.lern_starter} Starter</td><td>${z.m2.starter}</td><td>${drei(z.m2.fehler_alle)}</td>`
           + `<td>${z.m2.sieger}</td><td>${drei(z.m2.fehler_sieger)}</td></tr>`).join('')
@@ -1585,8 +1588,10 @@ if (typeof module !== 'undefined') module.exports = {fktKlasse, simulieren, toto
       + '<div class="tw"><table><tr><th>Merkmal</th><th>Gewicht</th><th>± SE</th></tr>'
       + zs.map(z => `<tr><td>${esc(z.merkmal)}</td><td>${sg(z.gewicht, 3)}</td><td>${nf(z.se, 3)}</td></tr>`).join('') + '</table></div>';
     const g = a.gerade_fk_toto;
+    const ak = a.m1_anker;
     $('toto_training').innerHTML = ver
-      + gew(`Modell 1 (v${a.version}, Markt-Siegchance)`, a.m1) + gew(`Modell 2 (v${a.version}, Endquote-Prognose, R² ${nf(a.r2_m2, 3)})`, a.m2)
+      + (ak ? `<p class="klein"><b>Anker von Modell 1</b> (v${a.version}, ohne Strafe, auf log Siegchance): Markt 2 min ${nf(ak.markt, 3)} ± ${nf(ak.markt_se, 3)} · Power ${nf(ak.power, 3)} ± ${nf(ak.power_se, 3)}; die Merkmale darunter kommen mit Strafe dazu.</p>` : '')
+      + gew(`Modell 1 (v${a.version}, Markt-Siegchance${ak ? ', über den Anker hinaus' : ''})`, a.m1) + gew(`Modell 2 (v${a.version}, Endquote-Prognose, R² ${nf(a.r2_m2, 3)})`, a.m2)
       + (g ? `<p class="klein">Üblicher Abstand Festkurs ↔ Toto 2 min: log(FK ÷ Toto) = ${nf(g.a, 3)} ${g.c < 0 ? '−' : '+'} ${nf(Math.abs(g.c), 3)} · log Toto (Q46)</p>` : '')
       + (() => { const v = vs[vs.length - 1], p1 = v.pruefung && v.pruefung.modell_1, an = p1 && p1.anteile, l = p1 && p1.log_loss;
           if (!an) return '<p class="klein">Erklärungsanteile: erst ab der nächsten Version (oder zu wenige Prüfrennen).</p>';

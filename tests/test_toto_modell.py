@@ -177,6 +177,8 @@ def test_trainieren_schreibt_version_und_montagsregel(tmp_path):
     assert m1["version"] == m2["version"] == 1
     assert m1["strafe_art"] == "fest" and m1["strafe"] == tm.M1_STRAFE and m2["strafe"] == tm.M2_STRAFE
     assert set(m1["koeffizienten"]) == set(tm.M1_MERKMALE) and set(m2["koeffizienten"]) == set(tm.M2_MERKMALE)
+    assert {"markt", "power", "markt_se", "power_se"} == set(m1["anker"])          # ab v4: Anker Markt + Power
+    assert "modell_alt" in m1["pruefung"]["modell_1"]["log_loss"] and "gegen_alt" in m1["pruefung"]["modell_1"]
     assert m1["stufen_gewichte"] == [1.0, 0.5, 0.25]
     assert m1["stufen_lambda"] == list(tm.STUFEN_LAMBDA)          # ohne Einlauf-Datei: Vorgabe (Q65)
     assert "lambda_gegen_harville" in m1["pruefung"]["modell_1"]
@@ -502,8 +504,9 @@ def test_pruefung_je_woche(tmp_path):
     assert sum(z["m2"]["starter"] for z in W) == erg["pruefung"]["modell_2"]["starter"]
     assert set(W[0]["m1"]["log_loss"]) == set(tm.WOCHE_LL) and "differenz" in W[0]["m1"]["gegen_power"]
     assert {"modell", "linear", "platzhalter"} <= set(W[0]["m2"]["fehler_alle"])
+    assert "differenz" in W[0]["m1"]["gegen_markt_power"] and W[0]["m1"]["log_loss"]["modell_alt"] > 0
     txt = tm.je_woche_text(W)
-    assert "2026-12-14/2026-12-20" in txt and "10 T" in txt and "Modell 2" in txt
+    assert "2026-12-14/2026-12-20" in txt and "10 T" in txt and "Modell 2" in txt and "M1 alt" in txt
     # ohne zu schreiben dasselbe, auch sofort aus den Daten (Befehl „wochen“)
     jetzt = tm.wochen_jetzt(tmp_path, START + timedelta(days=21), log=lambda *_: None)
     assert [z["m1"]["lern_rennen"] for z in jetzt] == [z["m1"]["lern_rennen"] for z in W]
@@ -513,3 +516,61 @@ def test_pruefung_je_woche(tmp_path):
 def test_dashboard_zeigt_wochen():
     t = (Path(tm.__file__).with_name("value_dashboard_template.html")).read_text(encoding="utf-8")
     assert "function totoWochen(v)" in t and "totoWochen(vs[vs.length - 1])" in t
+    assert "l.modell_alt" in t and "z.m1.gegen_markt_power" in t and "a.m1_anker" in t
+
+
+# ------------------------------------------------------------ Modell 1 mit Anker „Markt + Power“ (ab v4)
+def _grund(tmp_path, tage=14, n_rennen=8):
+    ablage(tmp_path, tage, n_rennen=n_rennen)
+    return tm.grund(tm.daten(tmp_path, START + timedelta(days=tage), log=lambda *_: None))
+
+
+def test_m1_ohne_merkmale_ist_markt_power(tmp_path):
+    """Mit riesiger Strafe auf den Merkmalen und nur dem Sieger ist Modell 1 genau das Vergleichsmodell
+    „Markt + Power“: dieselben Gewichte, dieselbe Siegchance."""
+    df = _grund(tmp_path)
+    m1 = tm.m1_anpassen(df, tm.geraden(df), 1e9, gewichte=(1.0, 0.0, 0.0))
+    mp = tm.markt_power_anpassen(df)
+    assert m1["merkmale"] == tm.M1_MERKMALE and m1["rennen"] == mp["rennen"]
+    assert abs(m1["anker"]["markt"] - mp["markt"]) < 2e-3 and abs(m1["anker"]["power"] - mp["power"]) < 2e-3
+    assert max(abs(v) for v in m1["koeffizienten"].values()) < 1e-4
+    d = tm._markt_power_rennen(df)
+    assert np.allclose(tm._m1_vorhersage(m1, d), tm._markt_power_vorhersage(mp, d), atol=1e-3)
+
+
+def test_m1_anker_ohne_strafe_merkmale_mit(tmp_path):
+    """Die Strafe zieht nur die Merkmale zu 0, nicht den Anker: der bleibt bei den freien Gewichten von
+    „Markt + Power“ (bis auf die Plätze 2–3, die Modell 1 mitlernt)."""
+    df = _grund(tmp_path)
+    g = tm.geraden(df)
+    lose, fest = tm.m1_anpassen(df, g, 1.0), tm.m1_anpassen(df, g, 1e5)
+    mp = tm.markt_power_anpassen(df)
+    assert fest["anker"]["markt"] > 1 and abs(fest["anker"]["markt"] - mp["markt"]) < 3 * mp["markt_se"]
+    assert (sum(abs(v) for v in fest["koeffizienten"].values())
+            < 0.01 * sum(abs(v) for v in lose["koeffizienten"].values()))
+
+
+def test_alte_version_m1_ohne_anker_rechnet_weiter(tmp_path):
+    """Modelldateien bis v3 haben keinen Anker: Ausgangswert log Power, Merkmale M1_ALT."""
+    df = _grund(tmp_path)
+    alt = tm.m1_anpassen(df, tm.geraden(df), anker=False)
+    assert "anker" not in alt and alt["merkmale"] == tm.M1_ALT
+    d = tm._m1_rennen(df)
+    p = pd.Series(tm._m1_vorhersage(alt, d))
+    assert np.isfinite(p).all() and np.allclose(p.groupby(d["race_id"].to_numpy()).sum(), 1)
+
+
+def test_befehl_trainieren_sofort(tmp_path):
+    """python3 toto_modell.py trainieren <BASE> [Tag]: neue Version auch außerhalb von Montag, mit Prüfung je Woche."""
+    import subprocess
+    import sys
+    ablage(tmp_path, 14, n_rennen=8)
+    tag = START + timedelta(days=17)                             # Montag 21.12.
+    tm.trainieren(tmp_path, tag, log=lambda *_: None)            # v1 heute schon trainiert …
+    assert tm.faellig(tmp_path, tag) == (False, "heute schon trainiert (v1)")
+    out = subprocess.run([sys.executable, "toto_modell.py", "trainieren", str(tmp_path), str(tag)],
+                         cwd=Path(tm.__file__).parent, capture_output=True, text=True, timeout=600)
+    assert out.returncode == 0, out.stderr
+    assert "Toto-Training v2 fertig" in out.stdout and "M1 − M1 alt" in out.stdout and "Testwoche" in out.stdout
+    assert tm.versionen(tmp_path) == [1, 2]                     # … der Befehl trainiert trotzdem neu
+    assert tm.faellig(tmp_path, tag + timedelta(days=7)) == (True, "Montag")

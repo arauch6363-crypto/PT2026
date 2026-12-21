@@ -1,9 +1,11 @@
 """Toto-Modelle trainieren (Arbeitspaket 3 aus docs/umsetzungsplan_toto_2026-12-02.md).
 
-Modell 1 (Markt-Siegchance): bedingtes Logit mit festem Ausgangswert log Power-Siegchance (sieg_blind), trainiert als
-Rang-Logit über die Plätze 1–3 mit gedämpften Stufengewichten (Q7, Q59); in Stufe k wird die Stärke mit λ_k des
-Einlauf-Modells (Markt) malgenommen, weil Harville die Favoriten auf den hinteren Plätzen überschätzt (Q65); L2-Strafe
-zum Platzhalter (Koeffizienten 0).
+Modell 1 (Markt-Siegchance): bedingtes Logit, trainiert als Rang-Logit über die Plätze 1–3 mit gedämpften
+Stufengewichten (Q7, Q59); in Stufe k wird die Stärke mit λ_k des Einlauf-Modells (Markt) malgenommen, weil Harville
+die Favoriten auf den hinteren Plätzen überschätzt (Q65). Ab v4 ist der Anker „Markt + Power“: Gewichte auf log
+Markt-Siegchance 2 min und log Power-Siegchance ohne Strafe (M1_ANKER), die Zusatzmerkmale (M1_MERKMALE) mit L2-Strafe
+darauf – ohne Zusatzmerkmale ist Modell 1 genau „Markt + Power“. Bis v3 war der Anker log Power allein (Gewicht 1)
+und der Markt eines der bestraften Merkmale (M1_ALT); die Strafe zog das Modell damit zu „nur Power“ hin.
 Modell 2 (Endquote-Prognose): Ridge auf log(Endquote ÷ Toto-Quote 2 min), Achsenabschnitt ohne Strafe, danach je
 Rennen normiert (Q47); dazu der Sieger-Abschlag (Q42).
 
@@ -15,7 +17,10 @@ Rennen normiert (Q47); dazu der Sieger-Abschlag (Q42).
     toto_modell.endquote_prognose(m2, mk)          → Endquote-Prognose je Zeile, je Rennen normiert
     toto_modell.geradlinig_text(m1["geradlinig"])  → je Merkmal und Stufe A/E bzw. Endquote ÷ Prognose (wirkt es geradlinig?)
     toto_modell.markt_power_anpassen(df)           → Vergleichsmodell „Markt + Power“: freie Gewichte auf log Markt 2 min
-                                                     und log Power (Q67; Prüfung und Diagnose, nicht für Wetten)
+                                                     und log Power, nur Sieger (Q67; Prüfung und Diagnose, nicht für Wetten)
+
+    python3 toto_modell.py wochen <BASE>           → Prüfung je Testwoche auf den Daten bis gestern (schreibt nichts)
+    python3 toto_modell.py trainieren <BASE>       → sofort eine neue Version trainieren (auch außerhalb von Montag)
 
 Trainingsdaten: je Tag mit Toto-Datei die Merkmale aus toto_schatten.merkmale() (dieselbe Funktion wie im
 Schattenmodus) mit dem Rennen aus der gespeicherten Karte (karte.py), Endquote, Plätze und Nichtstarter aus
@@ -56,8 +61,13 @@ GERADLINIG_Z = 3.0                   # … auffällig ab |z| (streng, weil ~150 
 GERADLINIG_MIN_STARTER = 20          # … und nur Stufen mit so vielen Startern (sonst z aus 2–3 Startern)
 GERADLINIG_MIN_ERWARTET = 5.0        # … bei Modell 1 außerdem so vielen erwarteten Siegern
 
-M1_MERKMALE = ["l_power", "l_vf", "l_schicht", "l_fk", "l_toto", "bew_60_5_rel", "bew_5_2_rel",
-               "fall_125_rel", "fall_160_rel", "grosse_prise"]
+M1_ALT = ["l_power", "l_vf", "l_schicht", "l_fk", "l_toto", "bew_60_5_rel", "bew_5_2_rel",
+          "fall_125_rel", "fall_160_rel", "grosse_prise"]           # bis v3: Anker log Power, alles andere bestraft
+M1_ANKER = ["l_markt", "l_power"]    # ab v4: Anker „Markt + Power“, freie Gewichte ohne Strafe (nicht standardisiert)
+M1_MERKMALE = ["l_vf", "l_schicht", "l_fk", "bew_60_5_rel", "bew_5_2_rel", "fall_125_rel", "fall_160_rel",
+               "grosse_prise"]       # … darauf mit Strafe (l_toto und l_power stecken im Anker)
+M1_PRUEFEN = ["l_power", "l_toto", *M1_MERKMALE]   # geradlinig(): auch Power und Quotenhöhe prüfen
+ANKER_STRAFE = 1e-6                  # praktisch keine Strafe auf den Anker (nur numerische Stütze)
 M2_LINEAR = ["bew_60_30_rel", "bew_30_15_rel", "bew_15_5_rel", "bew_5_2_rel", "marktanteil", "fav_rang", "n",
              "start_min", "fk_toto_2", "l_toto", "grosse_prise", "fall_125_rel", "fall_160_rel",
              "fehlt_60", "fehlt_30", "fehlt_15", "fehlt_5"]           # Modell 2 bis v3: alles geradlinig
@@ -279,10 +289,11 @@ def _softmax(eta, g) -> np.ndarray:
 
 def _clogit(off, F, y, g, gw, l2: float, iter_max: int = 60) -> tuple[np.ndarray, np.ndarray]:
     """Bedingtes Logit mit festem Ausgangswert off, Gruppengewichten gw (je Zeile, in der Gruppe gleich) und
-    L2-Strafe um 0. y: Ereignis je Zeile, je Gruppe Summe 1 (totes Rennen: geteilt). Rückgabe: Gewichte, Standardfehler
-    (aus der bestraften Hesse-Matrix)."""
+    L2-Strafe um 0 (l2: eine Zahl oder je Spalte von F). y: Ereignis je Zeile, je Gruppe Summe 1 (totes Rennen:
+    geteilt). Rückgabe: Gewichte, Standardfehler (aus der bestraften Hesse-Matrix)."""
     G = pd.factorize(np.asarray(g))[0]
     ng, k = G.max() + 1, F.shape[1]
+    L = np.broadcast_to(np.asarray(l2, dtype=float), (k,))
     wg = np.zeros(ng)
     wg[G] = gw
     b = np.zeros(k)
@@ -290,8 +301,8 @@ def _clogit(off, F, y, g, gw, l2: float, iter_max: int = 60) -> tuple[np.ndarray
         p = _softmax(off + F @ b, G)
         EF = np.zeros((ng, k))
         np.add.at(EF, G, p[:, None] * F)
-        grad = ((gw * y)[:, None] * F).sum(0) - (wg[:, None] * EF).sum(0) - l2 * b
-        H = -(np.einsum("i,ij,ik->jk", gw * p, F, F) - (wg[:, None] * EF).T @ EF) - l2 * np.eye(k)
+        grad = ((gw * y)[:, None] * F).sum(0) - (wg[:, None] * EF).sum(0) - L * b
+        H = -(np.einsum("i,ij,ik->jk", gw * p, F, F) - (wg[:, None] * EF).T @ EF) - np.diag(L)
         schritt = np.linalg.solve(H, grad)
         b -= schritt
         if np.abs(schritt).max() < 1e-9:
@@ -337,29 +348,53 @@ def stufen(df: pd.DataFrame, gewichte=STUFEN_GEWICHTE, lam=None) -> pd.DataFrame
     return pd.concat(teile) if teile else df.iloc[:0].assign(_y=[], _g=[], _w=[], _lam=[])
 
 
-def _stufen_clogit(s: pd.DataFrame, F: np.ndarray, l2: float) -> tuple[np.ndarray, np.ndarray]:
-    """Rang-Logit auf den Zeilen aus stufen(): Stärke in Stufe k = λ_k · (log p_power + F · b) (Q65)."""
+def _stufen_clogit(s: pd.DataFrame, F: np.ndarray, l2, power_fest: bool = True) -> tuple[np.ndarray, np.ndarray]:
+    """Rang-Logit auf den Zeilen aus stufen(): Stärke in Stufe k = λ_k · (log p_power + F · b) (Q65); power_fest=False:
+    ohne festen Ausgangswert, λ_k · F · b (der Anker steht dann als Spalten in F)."""
     la = s["_lam"].to_numpy(float)
-    return _clogit(la * s["l_power"].to_numpy(float), la[:, None] * F, s["_y"].to_numpy(), s["_g"].to_numpy(),
-                   s["_w"].to_numpy(), l2)
+    off = la * s["l_power"].to_numpy(float) if power_fest else np.zeros(len(s))
+    return _clogit(off, la[:, None] * F, s["_y"].to_numpy(), s["_g"].to_numpy(), s["_w"].to_numpy(), l2)
 
 
-def m1_anpassen(df: pd.DataFrame, g: dict, l2: float = M1_STRAFE, gewichte=STUFEN_GEWICHTE, lam=None) -> dict:
+def _mit_markt(d: pd.DataFrame) -> pd.DataFrame:
+    """l_markt = log Markt-Siegchance 2 min (1 ÷ Toto-Quote, je Rennen über die Zeilen von d normiert)."""
+    return d.assign(l_markt=np.log(_markt(d, f"toto_{LETZTE}")))
+
+
+def m1_anpassen(df: pd.DataFrame, g: dict, l2: float = M1_STRAFE, gewichte=STUFEN_GEWICHTE, lam=None,
+                anker: bool = True, merkmale: list[str] | None = None) -> dict:
     """Modell 1 auf grund()-Zeilen (mit pos, sieg); g: Geraden aus geraden(); lam: λ je Stufe (Liste ab λ_1, ohne:
-    STUFEN_LAMBDA). In Stufe k ist die Stärke λ_k · (log p_power + Merkmale · b) – b bleibt auf der Skala der
+    STUFEN_LAMBDA). anker=True (ab v4): Stärke in Stufe k = λ_k · (w_m · log Markt 2 min + w_p · log p_power +
+    Merkmale · b), w_m und w_p ohne Strafe, b mit L2-Strafe l2; nur Rennen mit Toto-Quote 2 min bei allen Startern.
+    anker=False (bis v3, Vergleich): λ_k · (log p_power + Merkmale · b) mit M1_ALT. b bleibt auf der Skala der
     Siegchance, die Vorhersage (Stufe 1) braucht λ nicht (Q65)."""
     lam = _lambda(lam)
+    namen = list(merkmale if merkmale is not None else (M1_MERKMALE if anker else M1_ALT))
     d = _m1_rennen(relativ(df, g))
+    if anker:
+        d = _mit_markt(_markt_power_rennen(d))
     if d.empty:
         raise ValueError("Modell 1: kein Rennen mit Sieger und Power-Siegchance")
-    mittel, streuung = _skalierung(d, M1_MERKMALE)
+    mittel, streuung = _skalierung(d, namen)
     s = stufen(d, gewichte, lam)
-    b, se = _stufen_clogit(s, _matrix(s, M1_MERKMALE, mittel, streuung), l2)
-    return {"modell": 1, "merkmale": M1_MERKMALE, "mittel": mittel, "streuung": streuung, "geraden": g,
-            "koeffizienten": {c: round(float(v), 6) for c, v in zip(M1_MERKMALE, b)},
-            "standardfehler": {c: round(float(v), 6) for c, v in zip(M1_MERKMALE, se)},
-            "strafe": l2, "stufen_gewichte": list(gewichte), "stufen_lambda": list(lam), "rennen": int(d["race_id"].nunique()),
-            "starter": int(len(d)), "ereignisse": int(s["_g"].nunique())}
+    F = _matrix(s, namen, mittel, streuung)
+    ank = None
+    if anker:
+        strafe = np.r_[np.full(len(M1_ANKER), ANKER_STRAFE), np.full(len(namen), float(l2))]
+        b, se = _stufen_clogit(s, np.column_stack([s[M1_ANKER].to_numpy(float), F]), strafe, power_fest=False)
+        ank = {"markt": round(float(b[0]), 6), "power": round(float(b[1]), 6),
+               "markt_se": round(float(se[0]), 6), "power_se": round(float(se[1]), 6)}
+        b, se = b[len(M1_ANKER):], se[len(M1_ANKER):]
+    else:
+        b, se = _stufen_clogit(s, F, l2)
+    m1 = {"modell": 1, "merkmale": namen, "mittel": mittel, "streuung": streuung, "geraden": g,
+          "koeffizienten": {c: round(float(v), 6) for c, v in zip(namen, b)},
+          "standardfehler": {c: round(float(v), 6) for c, v in zip(namen, se)},
+          "strafe": l2, "stufen_gewichte": list(gewichte), "stufen_lambda": list(lam), "rennen": int(d["race_id"].nunique()),
+          "starter": int(len(d)), "ereignisse": int(s["_g"].nunique())}
+    if ank:
+        m1["anker"] = ank
+    return m1
 
 
 def _m1_vorhersage(m1: dict, d: pd.DataFrame) -> np.ndarray:
@@ -367,7 +402,10 @@ def _m1_vorhersage(m1: dict, d: pd.DataFrame) -> np.ndarray:
     r = relativ(d, m1["geraden"])
     F = _matrix(r, m1["merkmale"], m1["mittel"], m1["streuung"])
     b = np.array([m1["koeffizienten"][c] for c in m1["merkmale"]])
-    return _softmax(r["l_power"].to_numpy() + F @ b, r["race_id"].astype(str).to_numpy())
+    a = m1.get("anker")                                   # ab v4: Markt + Power; bis v3: Power mit Gewicht 1
+    basis = (a["markt"] * _mit_markt(r)["l_markt"].to_numpy(float) + a["power"] * r["l_power"].to_numpy(float)
+             if a else r["l_power"].to_numpy(float))
+    return _softmax(basis + F @ b, r["race_id"].astype(str).to_numpy())
 
 
 def _markt_power_rennen(df: pd.DataFrame) -> pd.DataFrame:
@@ -385,7 +423,8 @@ def _markt_power_matrix(d: pd.DataFrame) -> np.ndarray:
 def markt_power_anpassen(df: pd.DataFrame) -> dict | None:
     """Vergleichsmodell „Markt + Power“ (Q67): bedingtes Logit auf die Sieger mit freien Gewichten auf log Markt-
     Siegchance 2 min und log Power-Siegchance, ohne Ausgangswert und ohne Strafe. Zeigt, was Power über den Markt
-    hinaus weiß und welches Verhältnis der Gewichte die Daten selbst wählen (Modell 1 schrumpft zu Power hin).
+    hinaus weiß und welches Verhältnis der Gewichte die Daten selbst wählen. Ab v4 ist „Markt + Power“ der Anker von
+    Modell 1 (dort über die Plätze 1–3 geschätzt, hier nur über die Sieger).
     df: grund()-Zeilen mit sieg. None mit weniger als 2 Rennen."""
     d = _markt_power_rennen(df)
     if d["race_id"].nunique() < 2:
@@ -512,16 +551,16 @@ def _rollierend(df: pd.DataFrame, l1: float, l2: float, pruefen: Callable[[], No
         pruefen()
         vor, hier = df[w < wo], df[w == wo]
         g = geraden(vor)
-        m1v, hm = _m1_rennen(vor), _m1_rennen(hier)
+        m1v, hm = _markt_power_rennen(vor), _markt_power_rennen(hier)   # alle Vergleiche auf denselben Rennen
         if m1v["race_id"].nunique() >= 2 and not hm.empty:
             p1 = _m1_vorhersage(m1_anpassen(vor, g, l1, lam=lam), hm)
             mp = markt_power_anpassen(vor)
             if starter is not None:
                 r = relativ(hm, g)
-                starter.append(r[M1_MERKMALE].assign(woche=wo, sieg=r["sieg"].to_numpy(), p=p1,
-                                                     l_toto=r["l_toto"].to_numpy()))
+                starter.append(r[M1_PRUEFEN].assign(woche=wo, sieg=r["sieg"].to_numpy(), p=p1))
             ll = pd.DataFrame({
                 "modell": _ll_sieger(p1, hm),
+                "modell_alt": _ll_sieger(_m1_vorhersage(m1_anpassen(vor, g, l1, lam=lam, anker=False), hm), hm),
                 "nur_sieg": _ll_sieger(_m1_vorhersage(m1_anpassen(vor, g, l1, (1.0, 0.0, 0.0)), hm), hm),
                 "harville": _ll_sieger(_m1_vorhersage(m1_anpassen(vor, g, l1, lam=(1.0, 1.0, 1.0)), hm), hm),
                 "power": _ll_sieger(_softmax(hm["l_power"].to_numpy(), hm["race_id"].astype(str).to_numpy()), hm),
@@ -570,7 +609,7 @@ def anteile(log_loss: dict) -> dict | None:
 def anteile_markt_zuerst(log_loss: dict) -> dict | None:
     """Erklärungsanteile in der Gegenrichtung (Q67): Gewinn an Log-Loss gegenüber „alle gleich“, aufgeteilt in Markt
     2 min allein, was Power über den Markt hinaus dazugewinnt („Markt + Power“ gegen Markt 2 min) und was Modell 1
-    darüber hinaus dazugewinnt (Verlauf, Quotenfall, Value-Faktor, Plätze 2–3, aber auch die Strafe zu Power hin).
+    darüber hinaus dazugewinnt (Verlauf, Quotenfall, Value-Faktor, Plätze 2–3; bis v3 auch die Strafe zu Power hin).
     Summe 1; negativ heißt: dieser Schritt hat auf den Prüfrennen geschadet."""
     try:
         g, mk, mp, m = (float(log_loss[x]) for x in ("gleich", "markt_2", "markt_power", "modell"))
@@ -588,12 +627,14 @@ def _pruefung(ll: pd.DataFrame, p2: pd.DataFrame) -> dict:
     if not ll.empty:
         out["modell_1"] = {"rennen": int(len(ll)), "wochen": int(ll["woche"].nunique()),
                            "log_loss": {k: round(float(ll[k].mean()), 4)
-                                        for k in ("modell", "nur_sieg", "harville", "power", "karte", "gleich",
-                                                  "markt_2", "markt_power", "markt_end")},
+                                        for k in ("modell", "modell_alt", "nur_sieg", "harville", "power", "karte",
+                                                  "gleich", "markt_2", "markt_power", "markt_end") if k in ll},
                            "gegen_markt_2": _paar(ll["modell"], ll["markt_2"]),
                            "gegen_power": _paar(ll["modell"], ll["power"]),
                            "rang_gegen_sieg": _paar(ll["modell"], ll["nur_sieg"]),
                            "lambda_gegen_harville": _paar(ll["modell"], ll["harville"])}
+        if "modell_alt" in ll:                                      # Umbau v4: Anker Markt + Power gegen Power
+            out["modell_1"]["gegen_alt"] = _paar(ll["modell"], ll["modell_alt"])
         out["modell_1"]["anteile"] = anteile(out["modell_1"]["log_loss"])
         voll = ll.dropna(subset=["markt_2", "markt_power"])            # Gegenrechnung nur auf denselben Rennen (Q67)
         if len(voll):
@@ -626,7 +667,7 @@ def _pruefung(ll: pd.DataFrame, p2: pd.DataFrame) -> dict:
     return out
 
 
-WOCHE_LL = ("modell", "power", "markt_2", "markt_power", "markt_end")   # Log-Loss je Testwoche
+WOCHE_LL = ("modell", "modell_alt", "power", "markt_2", "markt_power", "markt_end")   # Log-Loss je Testwoche
 
 
 def je_woche(ll: pd.DataFrame, p2: pd.DataFrame) -> list[dict]:
@@ -641,9 +682,10 @@ def je_woche(ll: pd.DataFrame, p2: pd.DataFrame) -> list[dict]:
         if len(w1):
             z["m1"] = {"rennen": int(len(w1)), "lern_tage": int(w1["lern_tage"].iloc[0]),
                        "lern_rennen": int(w1["lern_rennen"].iloc[0]),
-                       "log_loss": {k: (round(float(w1[k].mean()), 4) if w1[k].notna().any() else None)
+                       "log_loss": {k: (round(float(w1[k].mean()), 4) if k in w1 and w1[k].notna().any() else None)
                                     for k in WOCHE_LL},
-                       "gegen_power": _paar(w1["modell"], w1["power"])}
+                       "gegen_power": _paar(w1["modell"], w1["power"]),
+                       "gegen_markt_power": _paar(w1["modell"], w1["markt_power"])}
         w2 = p2[p2["woche"] == wo] if not p2.empty else p2
         if len(w2):
             s = w2["sieg"] == 1
@@ -668,17 +710,18 @@ def je_woche_text(wochen: list[dict]) -> str:
     """je_woche() lesbar für die Konsole."""
     f = lambda x: "–" if x is None else f"{x:.3f}"
     zeilen = ["Modell 1 (Log-Loss des Siegers, kleiner = besser)",
-              f"{'Testwoche':<23} {'gelernt':>16} {'Rennen':>6} {'Modell 1':>8} {'Power':>6} {'Markt 2':>7} "
-              f"{'M+Power':>7} {'Endq.':>6}  M1 − Power"]
+              f"{'Testwoche':<23} {'gelernt':>16} {'Rennen':>6} {'Modell 1':>8} {'M1 alt':>6} {'Power':>6} "
+              f"{'Markt 2':>7} {'M+Power':>7} {'Endq.':>6}  {'M1 − Power':<17} M1 − M+Power"]
     for z in wochen:
         m = z.get("m1")
         if not m:
             continue
-        l, g = m["log_loss"], m["gegen_power"]
+        l = m["log_loss"]
+        dz = lambda g: f"{g['differenz']:+.3f} (z {g['z']:+.1f})" if g and "differenz" in g else "–"
         zeilen.append(f"{z['woche']:<23} {m['lern_tage']:>3} T · {m['lern_rennen']:>4} R {m['rennen']:>6} "
-                      f"{f(l['modell']):>8} {f(l['power']):>6} {f(l['markt_2']):>7} {f(l['markt_power']):>7} "
-                      f"{f(l['markt_end']):>6}  "
-                      + (f"{g['differenz']:+.3f} (z {g['z']:+.1f})" if "differenz" in g else "–"))
+                      f"{f(l['modell']):>8} {f(l.get('modell_alt')):>6} {f(l['power']):>6} {f(l['markt_2']):>7} "
+                      f"{f(l['markt_power']):>7} {f(l['markt_end']):>6}  {dz(m['gegen_power']):<17} "
+                      f"{dz(m.get('gegen_markt_power'))}")
     zeilen += ["", "Modell 2 (mittlerer |log-Fehler| der Endquote: Modell / geradlinig / Platzhalter)",
                f"{'Testwoche':<23} {'gelernt':>9} {'Starter':>7} {'alle':>23} {'Sieger':>6} {'Sieger':>23}"]
     for z in wochen:
@@ -759,7 +802,7 @@ def geradlinig(s1: pd.DataFrame, p2: pd.DataFrame, k: int = GERADLINIG_STUFEN) -
     out: dict = {"modell_1": {}, "modell_2": {}, "auffaellig": []}
     if not s1.empty:
         out["modell_1_sieger"] = int(s1["sieg"].sum())
-        for c in M1_MERKMALE:
+        for c in [c for c in M1_PRUEFEN if c in s1]:
             st = _stufen_von(s1[c], k)
             tab = {}
             for gname, gmask in _gruppen(s1).items():
@@ -922,6 +965,9 @@ def kurz(erg: dict) -> str:
         zus.append(f"M1 − Markt 2 min {p1['differenz']:+.3f} (z {p1['z']:+.1f})")
     if "differenz" in p2:
         zus.append(f"M2 − Platzhalter {p2['differenz']:+.3f} (z {p2['z']:+.1f})")
+    pa = erg["pruefung"]["modell_1"].get("gegen_alt", {})
+    if "differenz" in pa:
+        zus.append(f"M1 − M1 alt {pa['differenz']:+.3f} (z {pa['z']:+.1f})")
     pl = erg["pruefung"]["modell_2"].get("gegen_linear_alle", {})
     if "differenz" in pl:
         zus.append(f"M2 − geradlinig {pl['differenz']:+.3f} (z {pl['z']:+.1f})")
@@ -939,9 +985,13 @@ def laden_oder_platzhalter(base) -> tuple[dict, dict] | None:
         return None
 
 
-if __name__ == "__main__":                                # python3 toto_modell.py wochen <BASE> [JJJJ-MM-TT]
+if __name__ == "__main__":                                # python3 toto_modell.py wochen|trainieren <BASE> [JJJJ-MM-TT]
     import sys
     if len(sys.argv) >= 3 and sys.argv[1] == "wochen":
         print(je_woche_text(wochen_jetzt(sys.argv[2], date.fromisoformat(sys.argv[3]) if len(sys.argv) > 3 else None)))
+    elif len(sys.argv) >= 3 and sys.argv[1] == "trainieren":   # neue Version sofort, Daten bis gestern
+        erg = trainieren(sys.argv[2], date.fromisoformat(sys.argv[3]) if len(sys.argv) > 3 else date.today())
+        print(kurz(erg))
+        print(je_woche_text(erg["pruefung"]["je_woche"]))
     else:
-        print("Aufruf: python3 toto_modell.py wochen <BASE> [JJJJ-MM-TT]")
+        print("Aufruf: python3 toto_modell.py wochen|trainieren <BASE> [JJJJ-MM-TT]")
