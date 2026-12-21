@@ -1098,7 +1098,7 @@ Modell 1, Power, Markt 2 min, Markt + Power und Endquote samt „M1 − Power“
 geradlinig / Platzhalter, alle Starter und Sieger). Sofort aus den Daten, ohne zu trainieren und ohne zu schreiben:
 
 ```
-cd ~/PT2026 && ~/venv/bin/python toto_modell.py wochen ~/drive/PT_tracking     # Daten bis gestern
+cd ~/pt2026 && ~/venv/bin/python toto_modell.py wochen ~/drive/PT_tracking     # Daten bis gestern
 ```
 
 Tests: `pytest tests/test_value_bets.py`. Mit `VALUE_BETS_DATA=<BASE>/racecards` und
