@@ -1100,6 +1100,15 @@ dieser Version, am selben Tag trainiert der Tageslauf nicht noch einmal):
 cd ~/pt2026 && git pull -q && ~/venv/bin/python toto_modell.py trainieren ~/drive/PT_tracking
 ```
 
+**Modell 1 je Stärke der Strafe** (`toto_modell.strafen`): Die rollierende Prüfung von Modell 1 für mehrere
+Vielfache der Strafe auf den Zusatzmerkmalen (`STRAFEN_FAKTOREN` ×1, ×4, ×16, ×64; ×1 = `M1_STRAFE`) und „nur Anker“
+(Zusatzmerkmale praktisch 0, also Markt + Power über die Plätze 1–3), dazu „Markt + Power“ nur auf die Sieger und
+Power, alles auf denselben Rennen. Je Testwoche und gesamt, dazu jede Spalte gegen „nur Anker“ mit z. Schreibt nichts:
+
+```
+cd ~/pt2026 && git pull -q && ~/venv/bin/python toto_modell.py strafen ~/drive/PT_tracking     # Daten bis gestern
+```
+
 **Modell 2 mit nichtlinearen Gliedern** (`toto_modell.M2_KURVE`, ab v4): Bis v3 rechnete
 Modell 2 alle Merkmale geradlinig (`M2_LINEAR`); die Prüfung „wirkt jedes Merkmal geradlinig?“ fand in v2 und v3
 dieselben Kurven (große Außenseiter enden über, Favoritenrang 3–5 und Steamer der letzten Minuten unter der Prognose,
