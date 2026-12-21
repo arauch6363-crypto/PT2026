@@ -58,9 +58,16 @@ GERADLINIG_MIN_ERWARTET = 5.0        # … bei Modell 1 außerdem so vielen erwa
 
 M1_MERKMALE = ["l_power", "l_vf", "l_schicht", "l_fk", "l_toto", "bew_60_5_rel", "bew_5_2_rel",
                "fall_125_rel", "fall_160_rel", "grosse_prise"]
-M2_MERKMALE = ["bew_60_30_rel", "bew_30_15_rel", "bew_15_5_rel", "bew_5_2_rel", "marktanteil", "fav_rang", "n",
-               "start_min", "fk_toto_2", "l_toto", "grosse_prise", "fall_125_rel", "fall_160_rel",
-               "fehlt_60", "fehlt_30", "fehlt_15", "fehlt_5"]
+M2_LINEAR = ["bew_60_30_rel", "bew_30_15_rel", "bew_15_5_rel", "bew_5_2_rel", "marktanteil", "fav_rang", "n",
+             "start_min", "fk_toto_2", "l_toto", "grosse_prise", "fall_125_rel", "fall_160_rel",
+             "fehlt_60", "fehlt_30", "fehlt_15", "fehlt_5"]           # Modell 2 bis v3: alles geradlinig
+# Nichtlineare Glieder ab v4 (geradlinig() in v2/v3: Außenseiter enden über, Favoritenrang 3–5 und Steamer der
+# letzten Minuten unter der Prognose, |z| bis 5): Krümmung in der Quotenhöhe, eigene Steigung für Steamer, Marktanteil
+# auf Log-Skala, Knick beim Favoritenrang
+M2_KURVE = ["l_toto_q", "bew_5_2_neg", "l_marktanteil", "fav_rang_hinten"]
+M2_MERKMALE = M2_LINEAR + M2_KURVE
+L_TOTO_MITTE = 2.6                   # Mitte der Krümmung l_toto_q: log Toto-Quote ≈ 13,5 (Mittel der Trainingsdaten)
+FAV_RANG_KNICK = 7                   # fav_rang_hinten = max(0, Favoritenrang − 7)
 GERADEN = ["fk_toto_2", "bew_60_5", "bew_60_30", "bew_30_15", "bew_15_5", "bew_5_2"]   # je auf log Toto 2 min (Q46, Q54)
 
 
@@ -231,6 +238,17 @@ def relativ(df: pd.DataFrame, g: dict) -> pd.DataFrame:
     for s in ts.FALL:
         df[f"fall_{round(s * 100)}_rel"] = (abst > math.log(s)).astype(int)
     df["fk_toto_2"] = df["fk_toto_2"].fillna(erw("fk_toto_2"))     # Modell 2: ohne Festkurs der übliche Abstand
+    kurve(df)
+    return df
+
+
+def kurve(df: pd.DataFrame) -> pd.DataFrame:
+    """Nichtlineare Glieder von Modell 2 (M2_KURVE) in df schreiben; braucht l_toto, bew_5_2_rel, marktanteil, fav_rang.
+    Fehlende Werte bleiben fehlend (zählen im Modell als Mittelwert)."""
+    df["l_toto_q"] = (df["l_toto"] - L_TOTO_MITTE) ** 2
+    df["bew_5_2_neg"] = df["bew_5_2_rel"].clip(upper=0.0)          # nur fallende Quote: eigene Steigung für Steamer
+    df["l_marktanteil"] = _log_pos(df["marktanteil"])
+    df["fav_rang_hinten"] = (_f(df["fav_rang"]) - FAV_RANG_KNICK).clip(lower=0.0)
     return df
 
 
@@ -401,15 +419,16 @@ def _m2_ziel(d: pd.DataFrame) -> pd.Series:
     return np.log(_f(d["endquote"]) / _f(d[f"toto_{LETZTE}"]))
 
 
-def m2_anpassen(df: pd.DataFrame, g: dict, l2: float = M2_STRAFE) -> dict:
+def m2_anpassen(df: pd.DataFrame, g: dict, l2: float = M2_STRAFE, merkmale: list[str] | None = None) -> dict:
     """Ridge mit standardisierten Merkmalen und unbestraftem Achsenabschnitt; danach Sieger-Abschlag auf den je
-    Rennen normierten Prognosen (Q42, Q47)."""
+    Rennen normierten Prognosen (Q42, Q47). merkmale: Vorgabe M2_MERKMALE (M2_LINEAR = Vergleich ohne Kurven)."""
+    namen = list(merkmale or M2_MERKMALE)
     d = relativ(df, g)
     d = d[_m2_ziel(d).notna() & d["l_toto"].notna()]
     if len(d) < 2:
         raise ValueError("Modell 2: keine Starter mit Endquote und Toto-Quote 2 min")
-    mittel, streuung = _skalierung(d, M2_MERKMALE)
-    X, y = _matrix(d, M2_MERKMALE, mittel, streuung), _m2_ziel(d).to_numpy()
+    mittel, streuung = _skalierung(d, namen)
+    X, y = _matrix(d, namen, mittel, streuung), _m2_ziel(d).to_numpy()
     a0 = float(y.mean())
     Xc = X - X.mean(0)
     A = Xc.T @ Xc + l2 * np.eye(X.shape[1])
@@ -420,9 +439,9 @@ def m2_anpassen(df: pd.DataFrame, g: dict, l2: float = M2_STRAFE) -> dict:
     dof = float(np.trace(Ai @ (Xc.T @ Xc))) + 1
     s2 = float(res @ res) / max(1.0, len(y) - dof)
     se = np.sqrt(np.clip(np.diag(s2 * Ai @ (Xc.T @ Xc) @ Ai), 0, None))
-    m2 = {"modell": 2, "merkmale": M2_MERKMALE, "mittel": mittel, "streuung": streuung, "geraden": g,
-          "achsenabschnitt": round(a, 6), "koeffizienten": {c: round(float(v), 6) for c, v in zip(M2_MERKMALE, b)},
-          "standardfehler": {c: round(float(v), 6) for c, v in zip(M2_MERKMALE, se)}, "strafe": l2,
+    m2 = {"modell": 2, "merkmale": namen, "mittel": mittel, "streuung": streuung, "geraden": g,
+          "achsenabschnitt": round(a, 6), "koeffizienten": {c: round(float(v), 6) for c, v in zip(namen, b)},
+          "standardfehler": {c: round(float(v), 6) for c, v in zip(namen, se)}, "strafe": l2,
           "rennen": int(d["race_id"].nunique()), "starter": int(len(d)),
           "r2": round(1 - float(res @ res) / max(1e-12, float(((y - a0) ** 2).sum())), 4), "sieger_abschlag": 1.0}
     prog = _m2_vorhersage(m2, d)
@@ -517,10 +536,12 @@ def _rollierend(df: pd.DataFrame, l1: float, l2: float, pruefen: Callable[[], No
         h2 = hier[_m2_ziel(hier).notna() & hier["l_toto"].notna()]
         if not h2.empty and _m2_ziel(vor).notna().sum() >= 10:
             m2 = m2_anpassen(vor, g, l2)
+            ml = m2_anpassen(vor, g, l2, M2_LINEAR)                  # Vergleich: dasselbe ohne nichtlineare Glieder
             r = relativ(h2, g)
             r2.append(pd.DataFrame({"woche": wo, "sieg": h2["sieg"].to_numpy(), "eq": h2["endquote"].to_numpy(float),
                                     "q2": h2[f"toto_{LETZTE}"].to_numpy(float), "prog": _m2_vorhersage(m2, h2),
-                                    "abschlag": m2["sieger_abschlag"], "l_toto": r["l_toto"].to_numpy(),
+                                    "abschlag": m2["sieger_abschlag"], "prog_linear": _m2_vorhersage(ml, h2),
+                                    "abschlag_linear": ml["sieger_abschlag"], "l_toto": r["l_toto"].to_numpy(),
                                     **{c: r[c].to_numpy(float) for c in M2_MERKMALE}}))
     return (pd.concat(r1) if r1 else pd.DataFrame()), (pd.concat(r2, ignore_index=True) if r2 else pd.DataFrame())
 
@@ -586,10 +607,19 @@ def _pruefung(ll: pd.DataFrame, p2: pd.DataFrame) -> dict:
         out["modell_2"] = {"starter": int(len(p2)), "sieger": int(s.sum()), "wochen": int(p2["woche"].nunique()),
                            "fehler_alle": {"modell": round(float(fm.mean()), 4), "platzhalter": round(float(fp.mean()), 4)},
                            "gegen_platzhalter_alle": _paar(fm, fp)}
+        lin = "prog_linear" in p2                                   # Vergleich mit Modell 2 ohne nichtlineare Glieder
+        if lin:
+            fl = np.abs(np.log(p2["eq"] / p2["prog_linear"]))
+            fls = np.abs(np.log(p2["eq"] / (p2["prog_linear"] * p2["abschlag_linear"])))[s]
+            out["modell_2"]["fehler_alle"]["linear"] = round(float(fl.mean()), 4)
+            out["modell_2"]["gegen_linear_alle"] = _paar(fm, fl)
         if s.sum():
             out["modell_2"]["fehler_sieger"] = {"modell": round(float(fs.mean()), 4),
                                                 "platzhalter": round(float(fp[s].mean()), 4)}
             out["modell_2"]["gegen_platzhalter_sieger"] = _paar(fs, fp[s])
+            if lin:
+                out["modell_2"]["fehler_sieger"]["linear"] = round(float(fls.mean()), 4)
+                out["modell_2"]["gegen_linear_sieger"] = _paar(fs, fls)
     return out
 
 
@@ -806,6 +836,9 @@ def kurz(erg: dict) -> str:
         zus.append(f"M1 − Markt 2 min {p1['differenz']:+.3f} (z {p1['z']:+.1f})")
     if "differenz" in p2:
         zus.append(f"M2 − Platzhalter {p2['differenz']:+.3f} (z {p2['z']:+.1f})")
+    pl = erg["pruefung"]["modell_2"].get("gegen_linear_alle", {})
+    if "differenz" in pl:
+        zus.append(f"M2 − geradlinig {pl['differenz']:+.3f} (z {pl['z']:+.1f})")
     return (f"Toto-Training v{erg['version']} fertig: {erg['rennen']} Rennen, {erg['starter']} Starter, "
             f"{erg['tage']} Tage, Strafe {erg['strafe_art']}, Sieger-Abschlag {erg['sieger_abschlag']:.3f}"
             + (" – " + ", ".join(zus) if zus else ""))
