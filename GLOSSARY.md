@@ -100,6 +100,10 @@ _Avoid_: Bodenangabe
 Festkurs × Modell-Siegchance − 1, also der erwartete Gewinn je 1 € Einsatz auf Sieg.
 _Avoid_: Wert, Value-Lücke, EV, Edge
 
+**Wett-Chance**:
+Die Siegchance eines Starters aus Modell-Siegchance und Festkurs (ohne Marge) zusammen, nur für Value und Einsatz gedacht. Läuft als Schattenversion mit (`wett_chance.py`); gewettet wird weiter nach der Modell-Siegchance.
+_Avoid_: faire Quote (die bleibt ohne Markt), Markt-Siegchance (Toto-Modell 1)
+
 **Value-Faktor**:
 Die geeichte Kennzahl des Value-Modells (oberstes Zehntel „gold“, unterstes Fünftel „Warnung“). Hat mit Value nichts zu tun.
 _Avoid_: Value (ohne „-Faktor“), Wert

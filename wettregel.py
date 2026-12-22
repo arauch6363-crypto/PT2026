@@ -171,15 +171,18 @@ def _zahl(x) -> float | None:
     return v if v == v else None
 
 
-def modell_tipps(rennen: dict, r: Regel | None = None) -> list[dict]:
-    """Modell-Tipps eines Rennens nach Nummer: [{no, horse, fk, p, mrang, vf, wert, kelly}]."""
+def modell_tipps(rennen: dict, r: Regel | None = None, wett: dict[int, float] | None = None) -> list[dict]:
+    """Modell-Tipps eines Rennens nach Nummer: [{no, horse, fk, p, mrang, vf, wert, kelly}]. wett: Value aus diesen
+    Chancen je Nummer statt aus power.sieg (Schattenversion wett_chance.py, nur Regel A/B); der Modell-Rang bleibt."""
     r = r or regel()
     if r.ab is not None:
-        out = modell_tipps_ab(rennen, r.ab)
-        g = gold_tipp(rennen, r.gold_vf, r.gold_rang_rel) if r.gold_vf is not None else None
+        out = modell_tipps_ab(rennen, r.ab, wett)
+        g = gold_tipp(rennen, r.gold_vf, r.gold_rang_rel, wett) if r.gold_vf is not None else None
         if g is not None and g["no"] not in {t["no"] for t in out}:
             out = sorted(out + [g], key=lambda t: t["no"])
         return out
+    if wett is not None:
+        raise ValueError("wett: nur mit Regel A/B")
     st = [x for x in rennen.get("runners") or [] if not x.get("nr") and x.get("no") is not None]
     ps = [_zahl((x.get("power") or {}).get("sieg")) for x in st]
     passend, rang1 = [], []
@@ -223,17 +226,18 @@ def ab_rennen(starter: list[dict], n: int, r: RegelAB = AB_VORGABE) -> dict[int,
             for s in passend}
 
 
-def modell_tipps_ab(rennen: dict, r: RegelAB = AB_VORGABE) -> list[dict]:
+def modell_tipps_ab(rennen: dict, r: RegelAB = AB_VORGABE, wett: dict[int, float] | None = None) -> list[dict]:
     """Modell-Tipps eines Rennens nach Regel A/B: [{no, horse, fk, p, mrang, vf, wert, kelly, klasse, anteil, grund}].
     Pferde wie im Value-Dashboard: ohne Nichtstarter, mit Siegchance power.sieg > 0; Value nur mit Festkurs > 1."""
-    st = _starter(rennen)
+    st = _starter(rennen, wett)
     gew = ab_rennen(st, len(st), r)
     return [{**s, **gew[s["no"]]} for s in st if s["no"] in gew]
 
 
-def _starter(rennen: dict) -> list[dict]:
+def _starter(rennen: dict, wett: dict[int, float] | None = None) -> list[dict]:
     """Pferde wie im Value-Dashboard (ohne Nichtstarter, mit Siegchance power.sieg > 0) mit Modell-Rang, Festkurs (nur
-    > 1), Value-Faktor, Value und Kelly-Anteil."""
+    > 1), Value-Faktor, Value und Kelly-Anteil. wett: p, Value und Kelly aus diesen Chancen je Nummer (ohne Eintrag kein
+    Value), Modell-Rang weiter nach power.sieg."""
     st = []
     for x in rennen.get("runners") or []:
         p = _zahl((x.get("power") or {}).get("sieg"))
@@ -246,16 +250,22 @@ def _starter(rennen: dict) -> list[dict]:
                    "wert": None if fk is None else fk * p - 1, "kelly": None if fk is None else (fk * p - 1) / (fk - 1)})
     for s in st:
         s["mrang"] = 1 + sum(1 for o in st if o["p"] > s["p"])
+    for s in st if wett is not None else []:
+        s["p"] = p = wett.get(s["no"])
+        ohne = s["fk"] is None or p is None
+        s["wert"] = None if ohne else s["fk"] * p - 1
+        s["kelly"] = None if ohne else s["wert"] / (s["fk"] - 1)
     return st
 
 
-def gold_tipp(rennen: dict, vf_min: float = 1.10, rang_rel_max: float = 1.0) -> dict | None:
+def gold_tipp(rennen: dict, vf_min: float = 1.10, rang_rel_max: float = 1.0,
+              wett: dict[int, float] | None = None) -> dict | None:
     """Gold-Pferd eines Rennens (ab 21.12.2026): unter den Pferden mit Value > 0 (Festkurs × Siegchance − 1),
     Value-Faktor ≥ vf_min (goldener Rahmen der Karte) und Modell-Rang relativ (Rang − 1) ÷ (Starter − 1) ≤ rang_rel_max
     (wie value_bets._modell_rang_rel; ein Starter: 0) das mit dem besten Modell-Rang; Gleichstand: höherer
     Value-Faktor, dann kleinere Nummer. Einsatz wie Klasse B: {…, klasse "B", gold True, grund}. None, wenn kein
     Pferd passt."""
-    st = _starter(rennen)
+    st = _starter(rennen, wett)
     rel = lambda s: (s["mrang"] - 1) / (len(st) - 1) if len(st) > 1 else 0.0
     gold = [s for s in st if s["wert"] is not None and s["wert"] > WTOL
             and s["vf"] is not None and s["vf"] >= vf_min - WTOL and rel(s) <= rang_rel_max + WTOL]
