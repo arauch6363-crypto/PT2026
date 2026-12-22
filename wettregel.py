@@ -22,8 +22,8 @@ Dashboard-Vorgabe, ``einsatz``, ``schwellen``). Dieses Modul liest sie und entsc
   ``klasse`` "B" (Einsatz wie B) und ``gold`` True. Ab demselben Eintrag ``claude_tipps`` false: der Wett-Agent bekommt
   keine NAP/BET mehr (``Regel.claude_tipps``, ausloesen.py liest es).
 - ab 23.12.2026 (Eintrag mit ``top_vf``) dazu das Pferd mit dem **höchsten Value-Faktor** (``top_vf_tipp``) unter denen mit
-  Value > 0 und Value-Faktor ≥ top_vf.vf_min = 1,10, gleich welcher Modell-Rang (Gleichstand: besserer Modell-Rang, dann
-  kleinere Nummer). Ist es schon A/B oder Gold, kommt keiner dazu (auch nicht der nächstbeste Value-Faktor). Es trägt
+  Value > 0 und Value-Faktor ≥ top_vf.vf_min = 1,10, gleich welcher Modell-Rang (Gleichstand: höherer Kelly-Anteil, dann
+  kleinere Nummer) – dieselbe Auswahl wie im Dashboard „höchstens 1 je Rennen nach Value-Faktor“, Value-Faktor ab 1,1. Ist es schon A/B oder Gold, kommt keiner dazu (auch nicht der nächstbeste Value-Faktor). Es trägt
   ``klasse`` "B" (Einsatz wie B) und ``top_vf`` True.
 - den **Einsatz** (``einsatz``): BET/MODELL max(Kelly-Teil × Kelly × Bank, Bank-Teil × Bank, Mindesteinsatz),
   NAP mit doppeltem Bank-Teil und Mindesteinsatz (Kelly-Teil nicht doppelt), auf volle Euro (halbe aufwärts).
@@ -286,14 +286,14 @@ def gold_tipp(rennen: dict, vf_min: float = 1.10, rang_rel_max: float = 1.0,
 
 def top_vf_tipp(rennen: dict, vf_min: float = 1.10, wett: dict[int, float] | None = None) -> dict | None:
     """Pferd mit dem höchsten Value-Faktor eines Rennens (ab 23.12.2026) unter den Pferden mit Value > 0 (Festkurs ×
-    Siegchance − 1) und Value-Faktor ≥ vf_min, ohne Grenze beim Modell-Rang; Gleichstand: besserer Modell-Rang, dann
-    kleinere Nummer. Einsatz wie Klasse B: {…, klasse "B", top_vf True, grund}. None, wenn kein Pferd passt."""
+    Siegchance − 1) und Value-Faktor ≥ vf_min, ohne Grenze beim Modell-Rang; Gleichstand (Value-Faktor auf 2 Stellen):
+    höherer Kelly-Anteil, dann kleinere Nummer, wie value_bets.beste_je_veranstaltung. Einsatz wie Klasse B: {…, klasse "B", top_vf True, grund}. None, wenn kein Pferd passt."""
     st = _starter(rennen, wett)
     passend = [s for s in st if s["wert"] is not None and s["wert"] > WTOL
                and s["vf"] is not None and s["vf"] >= vf_min - WTOL]
     if not passend:
         return None
-    t = min(passend, key=lambda s: (-s["vf"], s["mrang"], s["no"]))
+    t = min(passend, key=lambda s: (-s["vf"], -s["kelly"], s["no"]))
     return {**t, "klasse": "B", "top_vf": True,
             "grund": f"Höchster Value-Faktor: {_zahl_fmt(t['vf'])} ≥ {_zahl_fmt(vf_min)} mit Value > 0 "
                      f"(Modell-Rang {t['mrang']}/{len(st)}) → Einsatz wie B"}

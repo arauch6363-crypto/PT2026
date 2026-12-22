@@ -64,8 +64,8 @@ def test_zeilen_tipps_wie_wettregel_und_rang_bleibt():
     t = d[d["no"] == 1].iloc[0]
     assert t["einsatz_fair"] == wr.einsatz_ab(P[0], FK[0], 1000, echt[1]["klasse"], regel.ab)
     assert 0 < t["value_wett"] < t["value_fair"] and t["einsatz_wett"] <= t["einsatz_fair"]
-    # knapper Value fällt mit der Wett-Chance weg, der nächste Rang rückt nach
-    d = pd.DataFrame(wc.rennen_zeilen(rennen(fk=[3.4, 4.8, 3.2, 5.5, 9.0]), "2026-12-23")).set_index("no")
+    # knapper Value fällt mit der Wett-Chance weg, der nächste Rang rückt nach (Value-Faktor < 1,1: nur Regel A/B)
+    d = pd.DataFrame(wc.rennen_zeilen(rennen(fk=[3.4, 4.8, 3.2, 5.5, 9.0], vf=1.05), "2026-12-23")).set_index("no")
     assert d["tipp_fair"].notna().tolist() == [True, False, False, False, False]
     assert d["tipp_wett"].notna().tolist() == [False, True, False, False, False]
 
