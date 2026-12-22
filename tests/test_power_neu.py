@@ -221,3 +221,22 @@ def test_neuerungen_testen(hist, X):
     t = pm.neuerungen_testen(hist=hist, X=X, seeds=1, runden=8, aufwaermen=5, log=STILL)
     assert t["merkmale"].tolist() == ["ohne neue Merkmale", *(f"+ {g}" for g in pm.NEUE_MERKMALE), "+ alle"]
     assert t["differenz"].iloc[0] == 0 and (t["rennen"] > 0).all()
+
+
+def test_merkmals_speicher_bleibt_heil(hist, X, tmp_path, monkeypatch):
+    pfad = tmp_path / pm.MERKMAL_DATEI
+    pm._parquet_schreiben(X, pfad)
+    assert len(pd.read_parquet(pfad)) == len(X) and [d.name for d in tmp_path.iterdir()] == [pfad.name]
+    vorher = pfad.read_bytes()
+
+    def halb(self, ziel, **k):                            # Schreiben bricht mittendrin ab
+        Path(ziel).write_bytes(vorher[:1000])
+    monkeypatch.setattr(pd.DataFrame, "to_parquet", halb)
+    with pytest.raises((OSError, ValueError)):
+        pm._parquet_schreiben(X, pfad)
+    assert pfad.read_bytes() == vorher
+    # unlesbare Datei: verständliche Meldung statt stillem Neubau
+    pfad.write_bytes(vorher[:1000])
+    pfad.with_suffix(".json").write_text(json.dumps({"version": pm.MERKMAL_VERSION}))
+    with pytest.raises(RuntimeError, match="neu=True"):
+        pm._merkmale_holen(None, hist, tmp_path, None, False, STILL)
