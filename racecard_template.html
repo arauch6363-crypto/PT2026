@@ -120,8 +120,8 @@ input{color:inherit}
       <sc-if value="{{ tipsOpen }}" hint-placeholder-val="{{ false }}">
         <div style="padding:0 12px 12px">
           <sc-for list="{{ tips.rows }}" as="tw" hint-placeholder-count="3">
-            <button onClick="{{ tw.pick }}" style="width:100%;border:0;border-top:1px solid var(--tip-line);background:{{ tw.bg }};color:inherit;display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:2px 10px;align-items:center;padding:8px 6px;cursor:pointer;text-align:left;border-radius:{{ tw.rad }}">
-              <span style="grid-row:span 2;font-family:'Spline Sans Mono',monospace;font-size:13px;font-weight:600;color:#D9A43A">{{ tw.rang }}</span>
+            <button onClick="{{ tw.pick }}" style="width:100%;border:0;border-top:1px solid var(--tip-line);background:{{ tw.bg }};color:inherit;display:grid;grid-template-columns:42px minmax(0,1fr) auto;gap:2px 8px;align-items:center;padding:8px 6px;cursor:pointer;text-align:left;border-radius:{{ tw.rad }}">
+              <span style="grid-row:span 2;font-family:'Spline Sans Mono',monospace;font-size:13px;font-weight:600;line-height:1.25;color:#D9A43A">{{ tw.rang }}<br><span style="font-size:11px;letter-spacing:-.04em;white-space:nowrap">{{ tw.modell }}</span></span>
               <span style="min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px"><span style="font-family:'Spline Sans Mono',monospace;font-size:11px;color:var(--tip-mute);margin-right:6px">C{{ tw.c }} {{ tw.time }}</span><b style="margin-right:4px">{{ tw.no }}</b><span style="font-weight:700;font-stretch:80%;text-transform:uppercase">{{ tw.horse }}</span></span>
               <span style="grid-row:span 2;font-family:'Spline Sans Mono',monospace;font-size:15px;font-weight:600;text-align:right">{{ tw.einsatz }}</span>
               <span style="font-family:'Spline Sans Mono',monospace;font-size:11px;color:var(--tip-mute)">FK {{ tw.fk }} · Wert <b style="color:var(--tip-good)">{{ tw.wert }}</b> · {{ tw.kelly }}</span>
@@ -972,7 +972,8 @@ const SORTS = ["fair", "value", "kelly", "prono", "no"];
 // Modell-Tipps und Einsatz entscheidet wettregel.py (wie beim Wett-Agenten); die Karte zeigt nur an:
 // power.modell_tipp je Starter, daten.wettregel = Regel und Einsatz-Formel. Pferde mit NAP/BET nicht doppelt, solange
 // Claude-Tipps gespielt werden (ab 21.12.2026 WR.claude_tipps false). Gold-Pferd (gold): Einsatz wie B, angezeigt als „Gold“;
-// Pferd mit dem höchsten Value-Faktor (top_vf, ab 23.12.2026) ebenso, angezeigt als „VF“.
+// Pferd mit dem höchsten Value-Faktor (top_vf, ab 23.12.2026) = Modell C: Einsatz wie B, angezeigt als „C“;
+// ist das Pferd schon A/B oder Gold (auch_c): „B+C“, „Gold+C“.
 let WR = { rang_max: 3, vf_min: 1.05, einsatz: { kelly: 0.125, bank_teil: 0.01, mindest: 5, nap_faktor: 2 } };
 function modellTipps(r){
   const claude = new Set(WR.claude_tipps === false ? [] : (r.runners || []).filter(x => x.claude && (x.claude.urteil === 'wette' || x.claude.urteil === 'klein')).map(x => x.no));
@@ -988,9 +989,10 @@ const tippEinsatz = (bank, t) => {
     return Math.floor(x + 0.5); }
   const e = WR.einsatz;
   return Math.floor(Math.max(e.mindest, bank * e.bank_teil, bank * e.kelly * t.kelly) + 0.5); };
+const tippKlasse = t => (t.gold ? 'Gold' : t.top_vf ? 'C' : t.klasse || '') + (t.auch_c ? '+C' : '');   // Kennzeichen hinter dem Modell-Rang
 const einsatzText = () => { const a = WR.ab;
   if (a) return 'Einsatz A max(' + (a.kelly === 0.125 ? '⅛' : fx(a.kelly, 3)) + ' Kelly, ' + fx(a.bank_teil_a * 100, 1).replace(/,0$/, '')
-    + ' %, ' + a.mindest + ' €), B min(max(' + (a.kelly === 0.125 ? '⅛' : fx(a.kelly, 3)) + ' Kelly, ' + fx(a.bank_teil_b * 100, 1).replace(/,0$/, '')
+    + ' %, ' + a.mindest + ' €), B' + (WR.top_vf != null ? ', C' : '') + (WR.gold_vf != null ? ' und Gold' : '') + ' min(max(' + (a.kelly === 0.125 ? '⅛' : fx(a.kelly, 3)) + ' Kelly, ' + fx(a.bank_teil_b * 100, 1).replace(/,0$/, '')
     + ' %, ' + a.mindest + ' €), ' + fx(a.deckel_b * 100, 1).replace(/,0$/, '') + ' % der Bank)';
   const e = WR.einsatz; return 'Einsatz max(' + (e.kelly === 0.125 ? '⅛' : fx(e.kelly, 3)) + ' Kelly, '
   + fx(e.bank_teil * 100, 0) + ' % der Bank, ' + e.mindest + ' €)'; };
@@ -1332,14 +1334,14 @@ class Component extends DCLogic {
     const tips = {
       chips: tipList.map(t => ({ c: t.r.no, no: t.no, bg: t.r.id === s.raceId ? 'var(--tip-gold)' : 'var(--tip-line)', fg: t.r.id === s.raceId ? 'var(--tip-bg)' : 'var(--tip-fg)' })),
       none: !tipList.length, noneTxt: mtFK ? 'Kein Starter erfüllt die Modell-Regel' : 'Noch keine Festkurse',
-      rows: tipList.map(t => ({ rang: 'M' + t.mrang + (t.gold ? ' · Gold' : t.top_vf ? ' · VF' : t.klasse ? ' · ' + t.klasse : ''), c: t.r.no, time: t.r.time, no: t.no, horse: t.horse, fk: fx(t.fk, 1), wert: '+' + Math.round(t.wert * 100) + ' %',
+      rows: tipList.map(t => ({ rang: 'M' + t.mrang, modell: tippKlasse(t), c: t.r.no, time: t.r.time, no: t.no, horse: t.horse, fk: fx(t.fk, 1), wert: '+' + Math.round(t.wert * 100) + ' %',
         kelly: 'VF ' + fx(t.vf, 2), einsatz: tippEinsatz(bank, t) + ' €',
         bg: t.r.id === s.raceId ? 'var(--tip-sel)' : 'transparent', rad: '6px', pick: () => this.pickRace(t.r.id) })),
       rule: WR.ab ? 'Regel A/B wie beim Wett-Agenten: A = Modell-Rang 1 mit Value > 0 und Value-Faktor ≥ ' + fx(WR.ab.vf_min, 2)
         + ', Modell-Rang 2 ebenso, wenn Rang 1 ohne Value; höchstens 1 je Rennen (bei Gleichstand im Modell-Rang alle gleichrangigen) · B = A und Value-Anteil (Rang ≥ 4 mit Value ÷ (Starter − 3)) ≤ '
         + fx(WR.ab.anteil_max, 2)
         + (WR.gold_vf != null ? ' · Gold = bester Modell-Rang der besseren Feldhälfte mit Value > 0 und Value-Faktor ≥ ' + fx(WR.gold_vf, 2) + ', Einsatz wie B' : '')
-        + (WR.top_vf != null ? ' · VF = höchster Value-Faktor im Rennen (≥ ' + fx(WR.top_vf, 2) + ') mit Value > 0, falls noch kein Tipp, Einsatz wie B' : '')
+        + (WR.top_vf != null ? ' · C = Modell C: höchster Value-Faktor (≥ ' + fx(WR.top_vf, 2) + ') unter den Pferden mit Value > 0, Einsatz wie B; ist es schon A/B oder Gold, steht +C dahinter (keine zweite Wette)' : '')
         + ' · nur Sieg zum Festkurs · ' + einsatzText() + ' · Pferde mit NAP/BET nicht doppelt'
         + (idx.festkurse_bahnen?.[mt.course] ? ' · FK Stand ' + idx.festkurse_bahnen[mt.course] : '')
         : 'Modell-Regel wie beim Wett-Agenten: Modell-Rang ≤ ' + WR.rang_max + ' (M' + WR.rang_max + ' nur mit dem höchsten Kelly-Anteil), Value-Faktor ≥ ' + fx(WR.vf_min, 2) + ', Value ≥ 0 · nur Sieg zum Festkurs · ' + einsatzText() + ' · Pferde mit NAP/BET nicht doppelt' + (idx.festkurse_bahnen?.[mt.course] ? ' · FK Stand ' + idx.festkurse_bahnen[mt.course] : ''),
@@ -1481,7 +1483,7 @@ class Component extends DCLogic {
       fairTxt: fOdds(fair), winPct: win ? Math.round(win * 100) + '%' : '', mktLab: mkt ? mkt.lab : 'Prognose', mktTxt: mkt ? (mkt.lab === 'Prognose' ? x.prono.sel.cote : fOdds(mkt.odds)) : '–',
       mktSub: [mkt && mkt.lab === 'FK' && x.fk.toto != null ? 'Toto ' + fOdds(x.fk.toto) : '', mkt && mkt.lab !== 'Prognose' && x.prono?.sel?.cote ? 'Prog ' + x.prono.sel.cote : ''].filter(Boolean).map(t => '· ' + t).join(' '),
       ...(() => { const T = (ctx.idx.races[ctx.race.id]?.tips || []).find(t => t.no === x.no), ok = !!T;
-        return { isTip: ok, tipRang: ok ? 'M' + T.mrang + (T.gold ? ' · Gold' : T.top_vf ? ' · VF' : T.klasse ? ' · ' + T.klasse : '') : '', tipEinsatz: ok ? tippEinsatz(ctx.bank, T) + ' €' : '', tipTip: ok ? (T.grund ? (T.gold || T.top_vf ? '' : 'Regel A/B: ') + T.grund + ' · ' : '') + 'Modell-Rang ' + T.mrang + ' · Value-Faktor ' + fx(T.vf, 2) + ' · Festkurs ' + fx(T.fk, 1) + ' · Wert +' + Math.round(T.wert * 100) + ' % · Sieg, ' + einsatzText() : '' }; })(),
+        return { isTip: ok, tipRang: ok ? 'M' + T.mrang + (tippKlasse(T) ? ' · ' + tippKlasse(T) : '') : '', tipEinsatz: ok ? tippEinsatz(ctx.bank, T) + ' €' : '', tipTip: ok ? (T.grund ? (T.gold || T.top_vf ? '' : 'Regel A/B: ') + T.grund + ' · ' : '') + (T.auch_c ? 'zugleich Modell C (höchster Value-Faktor) · ' : '') + 'Modell-Rang ' + T.mrang + ' · Value-Faktor ' + fx(T.vf, 2) + ' · Festkurs ' + fx(T.fk, 1) + ' · Wert +' + Math.round(T.wert * 100) + ' % · Sieg, ' + einsatzText() : '' }; })(),
       ...claudeVals(x, ctx.race),
       tip: x.prono?.konsens ? '· Tipp ' + x.prono.konsens.pos + '/' + x.prono.konsens.of : '',
       cycle: () => this.cycle(no), zu: () => this.zuklappen(no), isMid, isOpen,

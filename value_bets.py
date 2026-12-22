@@ -669,6 +669,9 @@ class FilterConfig:
     regel_ab: bool = False      # Regel A/B (wettregel.ab_rennen): nur Tipps A/B, Spalten klasse und anteil; übrige Filter
                                 # schränken zusätzlich ein
 
+    modell_c: bool = False      # Modell C (wettregel.top_vf_waehlen): je Rennen der höchste Value-Faktor ≥ 1,10 mit Value > 0;
+                                # mit regel_ab: beide zusammen (Klasse C nur, was nicht schon A/B ist)
+
     def __post_init__(self) -> None:
         if self.chance not in CHANCEN:
             raise ValueError(f"chance muss einer von {CHANCEN} sein")
@@ -711,11 +714,12 @@ def auswahl(pool: pd.DataFrame, f: FilterConfig) -> pd.DataFrame:
             return pool.iloc[0:0].copy()
         m = pool["claude"].isin(CLAUDE_TIPPS)
         return pool[m | _v1_extra(pool)].copy() if f.claude_v1 else pool[m].copy()
-    if f.regel_ab:
-        pool = regel_ab_spalten(pool)
+    modelle = f.regel_ab or f.modell_c
+    if modelle:
+        pool = modelle_spalten(pool, f.regel_ab, f.modell_c)
     w = pool["wert"].astype(float)
     ok = (w > TOL) & (w >= f.minw - TOL)
-    if f.regel_ab:
+    if modelle:
         ok &= pool["klasse"].notna()
     x = f.mode_value
     if f.mode == "max":
@@ -774,11 +778,11 @@ def auswahl(pool: pd.DataFrame, f: FilterConfig) -> pd.DataFrame:
 
 def regel_ab_spalten(pool: pd.DataFrame, r: "wettregel.RegelAB | None" = None) -> pd.DataFrame:
     """Pool mit den Spalten klasse ("A"/"B", sonst None) und anteil (Value-Anteil des Rennens) nach Regel A/B
-    (wettregel.ab_rennen). Das Rennen sehen alle Zeilen des Pools (auch Nichtstarter laut Ergebnis: entschieden wird
+    (wettregel.ab_rennen) sowie ist_c (Modell C, wettregel.top_vf_waehlen). Das Rennen sehen alle Zeilen des Pools (auch Nichtstarter laut Ergebnis: entschieden wird
     vor dem Rennen); Pferde ohne Zeile zählen als ohne Value. Starter = n der Karte."""
     r = r or wettregel.regel_ab()
     p = pool.copy()
-    p["klasse"], p["anteil"] = pd.Series(None, index=p.index, dtype=object), np.nan
+    p["klasse"], p["anteil"], p["ist_c"] = pd.Series(None, index=p.index, dtype=object), np.nan, False
     if p.empty:
         return p
     rg, w = _modell_rang(p).to_numpy(), pd.to_numeric(p["wert"], errors="coerce").to_numpy(dtype=float)
@@ -786,27 +790,42 @@ def regel_ab_spalten(pool: pd.DataFrame, r: "wettregel.RegelAB | None" = None) -
     fk = pd.to_numeric(p["fk_sieg"], errors="coerce").to_numpy(dtype=float)
     nos, ns = p["no"].to_numpy(), pd.to_numeric(p["n"], errors="coerce").to_numpy()
     zahl = lambda x: None if x is None or np.isnan(x) else float(x)
-    klasse, anteil = [None] * len(p), [np.nan] * len(p)
+    klasse, anteil, ist_c = [None] * len(p), [np.nan] * len(p), [False] * len(p)
+    c_min = wettregel.modell_c()["vf_min"]
     for idx in p.groupby("race_id", sort=False).indices.values():
         st = [{"no": int(nos[i]), "mrang": None if np.isnan(rg[i]) else int(rg[i]), "wert": zahl(w[i]), "vf": zahl(vf[i]),
                "kelly": zahl(w[i] / (fk[i] - 1)) if fk[i] > 1 else None} for i in idx]
         gew = wettregel.ab_rennen(st, int(ns[idx[0]]), r)
         a = sum(1 for s in st if (s["mrang"] or 0) >= 4 and s["wert"] is not None and s["wert"] > wettregel.WTOL) \
             / max(int(ns[idx[0]]) - 3, 1)
+        c = wettregel.top_vf_waehlen([s for s in st if s["kelly"] is not None], c_min)
         for i in idx:
             anteil[i] = a
+            ist_c[i] = c is not None and int(nos[i]) == c["no"]
             if int(nos[i]) in gew:
                 klasse[i] = gew[int(nos[i])]["klasse"]
-    p["klasse"], p["anteil"] = klasse, anteil
+    p["klasse"], p["anteil"], p["ist_c"] = klasse, anteil, ist_c
+    return p
+
+
+def modelle_spalten(pool: pd.DataFrame, ab: bool = True, c: bool = False) -> pd.DataFrame:
+    """regel_ab_spalten für die gewählten Modelle: klasse "A"/"B" (mit ab), sonst "C" (mit c, Modell C), sonst None;
+    auch_ab: das Pferd ist Tipp nach Regel A/B, auch wenn nur Modell C gewählt ist. Wie modelle im Dashboard."""
+    p = regel_ab_spalten(pool)
+    p["auch_ab"] = p["klasse"].notna()
+    p["klasse"] = pd.Series([k if ab and isinstance(k, str) else "C" if c and i else None
+                             for k, i in zip(p["klasse"], p["ist_c"])], index=p.index, dtype=object)
     return p
 
 
 AB_GRUPPEN = (("A gesamt", ("A", "B")), ("B", ("B",)), ("A ohne B", ("A",)))
+C_GRUPPEN = (("C gesamt", (True, False)), ("C ohne A/B", (False,)), ("C, zugleich A/B", (True,)))
 
 
 def ab_auswertung(bets: pd.DataFrame, start_bank: float = START_BANK, von: str | None = None,
-                  bis: str | None = None) -> list[dict]:
-    """Wetten der Regel A/B getrennt nach A gesamt, B und A ohne B (Spalte klasse), Zeitraum von/bis (JJJJMMTT,
+                  bis: str | None = None, gruppen=AB_GRUPPEN, spalte: str = "klasse") -> list[dict]:
+    """Wetten der Regel A/B getrennt nach A gesamt, B und A ohne B (Spalte klasse; für Modell C allein: gruppen=C_GRUPPEN,
+    spalte="auch_ab"), Zeitraum von/bis (JJJJMMTT,
     einschließlich). Je Gruppe: n, siege, trefferquote, platzquote, gewinn, einsatz, roi, roi_ohne_top3 (ohne die 3
     Wetten mit dem größten Gewinn), wochen_plus/wochen (ISO-Wochen mit Gewinn > 0 / mit Wetten), rueckgang (größter
     Rückgang der Bank start_bank + kumulierter Gewinn der Gruppe, € und Anteil am Höchststand), fk_mittel, toto_mittel
@@ -816,8 +835,8 @@ def ab_auswertung(bets: pd.DataFrame, start_bank: float = START_BANK, von: str |
     if not b.empty:
         b = b[(b["date"] >= (von or "")) & (b["date"] <= (bis or "99999999"))]
         b = b.sort_values(["date", "race_id", "no"], kind="stable")
-    for name, klassen in AB_GRUPPEN:
-        g = b[b["klasse"].isin(klassen)] if not b.empty else b
+    for name, klassen in gruppen:
+        g = b[b[spalte].isin(klassen)] if not b.empty else b
         n = int(len(g))
         z = {"gruppe": name, "n": n}
         if not n:
@@ -1061,6 +1080,7 @@ def simulate(pool: pd.DataFrame, filters: FilterConfig = None,
                 "bank_start": bank_start,
                 "klasse": r.get("klasse") if isinstance(r.get("klasse"), str) else None,
                 "anteil": None if pd.isna(r.get("anteil", np.nan)) else float(r["anteil"]),
+                "auch_ab": bool(r.get("auch_ab", False)),
             })
         bank = round_half_up(bank_start + gw_s + gw_p, 2)
         tage.append({"date": tag, "bank_start": bank_start, "bets": n_tag,
@@ -1342,6 +1362,7 @@ def dashboard_daten(pool: pd.DataFrame, toto: dict | None = None) -> dict:
     return {"spalten": _HTML_SPALTEN, "zeilen": zeilen, "aenderungen": aenderungen(pool),
             "vorgabe": wettregel.dashboard_vorgabe(),
             "regel_ab": {**vars(wettregel.regel_ab()), "seit": wettregel.regel_ab_seit()},
+            "modell_c": wettregel.modell_c(),
             "einsatz": {"kelly": regel.kelly, "bank_teil": regel.bank_teil, "mindest": regel.mindest,
                         "nap_faktor": regel.nap_faktor},
             "erstellt": pd.Timestamp.now(tz="Europe/Paris").strftime("%d.%m.%Y %H:%M"), "toto": toto}

@@ -143,6 +143,8 @@ def test_einsatz_bet_multi_gleich_wettregel():
 def test_einsatz_dashboard_und_karte_gleich_python():
     faelle = [(p, fk, b, kl) for p in (None, 0.05, 0.162, 0.25, 0.4) for fk in (1.8, 5.0, 8.5, 21.0)
               for b in (60, 174.21, 400, 1000) for kl in (None, "A", "B")]
+    assert all(wr.einsatz_ab(p, fk, b, "C") == wr.einsatz_ab(p, fk, b, "B") for p, fk, b, _ in faelle)   # C wie B
+    faelle += [(p, fk, b, "C") for p, fk, b, kl in faelle if kl == "B"]
     out = _node(_sim_js() + f"\nconst F = {json.dumps(faelle)};\n"
                 "console.log(JSON.stringify(F.map(([p, fk, b, k]) => einsatz(b, p, fk, 'ab', 1, false, k))));")
     assert out == [wr.einsatz_ab(p, fk, b, kl) for p, fk, b, kl in faelle]
@@ -150,7 +152,7 @@ def test_einsatz_dashboard_und_karte_gleich_python():
     teil = t[t.index("let WR = "):t.index("function tippN(TR)")]
     wrj = {"einsatz": {"kelly": 0.125, "bank_teil": 0.01, "mindest": 5, "nap_faktor": 2}, "ab": vars(wr.regel_ab())}
     tk = [(p * fk - 1) / (fk - 1) for p, fk, _, _ in faelle if p]
-    ks = [(k, b, kl) for k, (p, fk, b, kl) in zip(tk, [f for f in faelle if f[0]]) if k > 0 and kl]
+    ks = [(k, b, kl) for k, (p, fk, b, kl) in zip(tk, [f for f in faelle if f[0]]) if k > 0 and kl in ("A", "B")]
     out = _node(teil + f"\nWR = {json.dumps(wrj)};\nconst F = {json.dumps(ks)};\n"
                 "console.log(JSON.stringify(F.map(([k, b, kl]) => tippEinsatz(b, {kelly: k, klasse: kl}))));")
     erw = []
@@ -181,7 +183,9 @@ def test_regel_ab_spalten_im_pool():
 def _ab_faelle():
     return [(_f(), "ab", "sieg"), (_f(), "level1", "sieg"), (_f(), "agent", "sieg"), (_f(), "kelly8", "ew"),
             (_f(min_kelly=0.03), "ab", "sieg"), (_f(fk_min=3, fk_max=20), "ab", "ew"),
-            (vb.FilterConfig(minw=0.0, mode="none"), "ab", "sieg")]          # ohne Regel: Einsatz wie A
+            (vb.FilterConfig(minw=0.0, mode="none"), "ab", "sieg"),           # ohne Regel: Einsatz wie A
+            (vb.FilterConfig(minw=0.0, mode="none", modell_c=True), "ab", "sieg"),                  # Modell C für sich
+            (_f(modell_c=True), "ab", "sieg"), (_f(modell_c=True, fk_max=20), "level1", "ew")]       # A/B und C zusammen
 
 
 def test_simulation_und_auswertung_python_gleich_js(tmp_path):
@@ -191,7 +195,8 @@ def test_simulation_und_auswertung_python_gleich_js(tmp_path):
     js = _node(_sim_js() + f"\nconst pool = zeilen({daten});\nconst faelle = {json.dumps([[vars(f), v, w] for f, v, w in faelle])};\n"
                "console.log(JSON.stringify(faelle.map(([f, v, w]) => { const r = simulieren(pool, f, v, 1000, w);"
                " return {bets: r.bets.map(b => [b.race_id, b.no, b.klasse || null, b.stake_win, b.profit]),"
-               " bank: r.kpi.bank, ab: abAuswertung(r.bets, 1000), vor: abAuswertung(r.bets, 1000, '20250912', null)}; })));")
+               " bank: r.kpi.bank, ab: abAuswertung(r.bets, 1000), vor: abAuswertung(r.bets, 1000, '20250912', null),"
+               " c: abAuswertung(r.bets, 1000, null, null, C_GRUPPEN, 'auch_ab')}; })));")
     gesehen = set()
     for (f, v, w), j in zip(faelle, js):
         py = vb.simulate(pool, f, vb.StakingConfig(v, wettart=w))
@@ -199,13 +204,17 @@ def test_simulation_und_auswertung_python_gleich_js(tmp_path):
         assert j["bets"] == [[r, int(n), k, s, p] for r, n, k, s, p in
                              zip(b["race_id"], b["no"], b["klasse"], b["stake_win"], b["profit"])], (f, v)
         assert j["bank"] == py.kpi_dict["bank"]
-        for x, y in zip(j["ab"] + j["vor"], vb.ab_auswertung(b, 1000) + vb.ab_auswertung(b, 1000, "20250912")):
+        c = vb.ab_auswertung(b, 1000, gruppen=vb.C_GRUPPEN, spalte="auch_ab") if f.modell_c and not f.regel_ab else []
+        if c:
+            assert set(b["klasse"]) == {"C"} and c[0]["n"] == c[1]["n"] + c[2]["n"] == len(b) and c[1]["n"] and c[2]["n"]
+        for x, y in zip(j["ab"] + j["vor"] + (j["c"] if c else []),
+                        vb.ab_auswertung(b, 1000) + vb.ab_auswertung(b, 1000, "20250912") + c):
             assert set(x) == set(y), (f, v)
             for k in x:
                 assert x[k] == pytest.approx(y[k], abs=1e-9) if isinstance(y[k], float) else x[k] == y[k], (f, v, k)
         if f.regel_ab:
             gesehen |= set(b["klasse"])
-    assert gesehen == {"A", "B"}, "Zufallspool deckt beide Klassen ab"
+    assert gesehen == {"A", "B", "C"}, "Zufallspool deckt alle Klassen ab"
 
 
 def test_ab_auswertung_kennzahlen():
@@ -234,6 +243,7 @@ def test_dashboard_bietet_regel_ab_an():
     assert 'id="alte_regel"' in html and 'id="ab_vor"' in html and 'id="ab_rueck"' in html
     d = vb.dashboard_daten(pd.DataFrame())
     assert d["vorgabe"]["ab"] is True and d["regel_ab"]["seit"] == "2026-12-16"
+    assert 'id="mc"' in html and d["modell_c"] == {"vf_min": 1.1, "seit": "2026-12-23"} and "mc" not in d["vorgabe"]
     assert "seit" in d["regel_ab"] and d["regel_ab"]["anteil_max"] == 0.2
 
 
@@ -367,7 +377,7 @@ def test_top_vf_hoechster_faktor_mit_value_zusaetzlich():
     ts = wr.modell_tipps(_feld_vf(), r)
     assert [(t["no"], t["klasse"], bool(t.get("gold")), bool(t.get("top_vf"))) for t in ts] == [
         (2, "A", False, False), (3, "B", True, False), (4, "B", False, True)]
-    assert ts[2]["grund"].startswith("Höchster Value-Faktor: 1,50") and "4/5" in ts[2]["grund"]
+    assert ts[2]["grund"].startswith("Modell C: höchster Value-Faktor 1,50") and "4/5" in ts[2]["grund"]
     assert [t["no"] for t in wr.modell_tipps(_feld_vf(), wr.regel("2026-12-22"))] == [2, 3]
 
 
@@ -429,3 +439,19 @@ def test_top_vf_in_payload_karte_und_grenze():
     assert wr.markieren(karte) == 3 and karte["wettregel"]["top_vf"] == 1.1
     mt = {x["no"]: x["power"].get("modell_tipp") for x in rn["runners"]}
     assert mt[4]["top_vf"] is True and "gold" not in mt[4] and mt[3]["gold"] is True and mt[5] is None
+
+
+def test_modell_c_kennzeichen_der_karte():
+    """Karte: C für den zusätzlichen Tipp, +C hinter A/B/Gold, wenn das Pferd zugleich Modell C ist."""
+    a, b, c = _feld_vf("a"), _feld_vf("b"), _feld_vf("c")
+    b["runners"][2]["power"]["wert"] = 1.6                      # Gold-Pferd ist zugleich C
+    c["runners"][1]["power"]["wert"] = 1.7                      # A-Pferd ist zugleich C
+    karte = {"date": "2026-12-23", "races": {"a": a, "b": b, "c": c}}
+    assert wr.markieren(karte) == 3 + 2 + 1
+    t = (ROOT / "racecard_template.html").read_text(encoding="utf-8")
+    teil = t[t.index("let WR = "):t.index("function tippN(TR)")]
+    out = _node(teil + f"\nconst D = {json.dumps(karte)};\nWR = D.wettregel;\n"
+                "console.log(JSON.stringify(Object.values(D.races).map(r => modellTipps(r).map(t => [t.no, tippKlasse(t), tippEinsatz(1000, t)]))));")
+    assert [[(no, k) for no, k, _ in r] for r in out] == [[(2, "A"), (3, "Gold"), (4, "C")], [(2, "A"), (3, "Gold+C")], [(2, "A+C")]]
+    assert out[0][2][2] == wr.einsatz_ab(0.10, 12.0, 1000, "C")
+    assert "modell: tippKlasse(t)" in t and "{{ tw.modell }}" in t and "tippKlasse(T)" in t   # Tipp-Liste und Starter
