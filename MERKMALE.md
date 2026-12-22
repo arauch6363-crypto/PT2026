@@ -1,4 +1,4 @@
-# Merkmale des Power- und Value-Modells (Version 22)
+# Merkmale des Power- und Value-Modells (Version 24)
 
 Übersicht aller Eingangsgrößen von `power_modell.merkmale` mit kurzer Definition und Berechnung. Die Angaben sind
 bewusst knapp gehalten; maßgeblich ist der Code.
@@ -93,7 +93,17 @@ Zuordnung über den Bahnnamen, auch mit Zusatz wie ANGERS EVENTARD → ANGERS; f
 
 ## Erfahrung, Pausen, Frische
 
-- `runs` – Zahl früherer Starts; `runs365` – davon in den letzten 365 Tagen.
+- `runs` – Zahl früherer Starts **in unserer Historie** (ab Oktober 2022, dazu bekannte externe Läufe); `runs365` –
+  davon in den letzten 365 Tagen. Bei älteren Pferden ist `runs` abgeschnitten, die ganze Karriere steht in `karr_…`.
+- Karriere (Version 24): Zahlen, die PMU zum Rennen mitliefert (`starts`, `wins`, `places`, `earnings_eur`), Stand vor
+  dem Rennen (geprüft: ein Sieg steht erst beim nächsten Start darin). Sie enthalten auch Läufe vor 2022 und im Ausland.
+  - `karr_starts` – log(1 + Karrierestarts).
+  - `karr_siegquote` – (Siege + 5 × 0,10) ÷ (Starts + 5); `karr_platzquote` – (Plätze + 5 × 0,48) ÷ (Starts + 5).
+    „Plätze“ sind bei PMU Läufe in den Preisgeldrängen ohne die Siege.
+  - `karr_epr` – log(1 + Karriere-Preisgeld ÷ Starts), leer bei Debütanten.
+  - `karr_unbekannt` – Anteil der Karrierestarts, die in unserer Historie fehlen.
+  - Anlass: Auf 5.354 Prüfrennen (9/2025–12/2026) gewannen Pferde mit über 80 Starts 97-mal statt der vom Modell
+    erwarteten 120-mal, Debütanten 316- statt 293-mal.
 - `days` – Tage seit dem letzten Lauf.
 - `starts_nach_pause60` / `starts_nach_pause180` – Starts seit der letzten Pause von ≥ 60 bzw. ≥ 180 Tagen
   (1 = heute erster Start danach, bis 10; neue Pause beginnt neu; 0 = keine solche Pause; leer bei Debüt).
@@ -119,6 +129,20 @@ Zeitgewichtet über bis zu 10 Läufe, Gewicht 0,5^(Tage ÷ 90) (`formz_…`):
 - `formz_pos_pmu` – `formz_pos` nur aus PMU-Läufen (ohne PMH/Ausland).
 - `formz_pos_vb` – `formz_pos` um den Rennverlauf bereinigt: Läufe gegen den Verlauf bekommen einen Zuschlag, mit dem
   Verlauf einen Abzug (Ø Pos+ aller minus Ø Pos+ der Klasse, laufend aus früheren Tagen).
+
+Kurze und lange Halbwertszeit (Version 24): dieselbe Rechnung wie `formz_…`, daneben statt an deren Stelle
+(`FORM_HWZ_WEITERE`):
+- `formz30_pos` / `_arr` / `_ue` / `_n` – Halbwertszeit 30 Tage, bis 10 Läufe (was gerade ist).
+- `formz365_pos` / `_arr` / `_ue` / `_n` – Halbwertszeit 365 Tage, bis 20 Läufe (was das Pferd grundsätzlich kann).
+- `formz_trend_pos` / `formz_trend_arr` – 30 Tage minus 365 Tage (> 0: zuletzt besser als gewohnt).
+
+Markt-Rating (Version 24), feldstärke-bereinigt aus den Endquoten **früherer** Rennen:
+- `markt_rating` – je Lauf ln(Marktchance) minus Rennmittel plus Ø Rating des damaligen Feldes; Mittel mit Halbwertszeit
+  180 Tage, zur 0 geschrumpft wie mit einem Lauf. 10 % Chance gegen starke Gegner zählt also mehr als gegen schwache.
+  Stand vor dem Renntag; leer ohne früheren Lauf mit vollständigen Quoten.
+- `markt_rating_n` – Summe der Gewichte (wie viele „frische“ Läufe dahinterstehen).
+- Das ist indirekt Marktinformation, wie schon `f1_pm`, `f1_odds` und `form5_ue`. Die Quote des **heutigen** Rennens
+  geht weiterhin nicht ein.
 
 Form auf dem heutigen Belag (Version 22; PSF gegen Gras – im Herbst und Frühjahr wechselt der Belag, die Form stammt
 dann meist vom anderen):
@@ -347,6 +371,25 @@ Trend und Klasse:
   zusätzlich mit ihr (Gewichte `gewichte_alle` aus allen Rennen des Trainings, Value danach wie bei der fairen Quote) und
   speichert sie als `power.sieg_schatten` – nicht angezeigt, die Tipps bleiben bei der Karte. Im Value-Dashboard
   wählbar („Faire Quote: Schatten“), zum Vergleich über dieselben Tage „Karte (nur Tage mit Schatten)“.
+
+## Training: Ensemble und Varianten des Sieg-Modells (ab Version 24)
+
+- **Ensemble** (`seeds`, Vorgabe `ENSEMBLE_SEEDS` = 5): Das Power-Modell und das Sieg-Modell werden je fünfmal mit
+  verschiedenen Seeds gelernt (andere Zufallsauswahl von Zeilen und Spalten je Baum), Vorhersage und Treiber sind das
+  Mittel. Jeder Lauf hat seine eigene Baumzahl. Dateien `power_modell.txt`, `power_modell_lauf1.txt` … bzw.
+  `power_sieg.txt`, `power_sieg_lauf1.txt` …; die Meta-Datei nennt sie unter `laeufe`. Bericht `ensemble`: gepaarter Test
+  gegen dieselbe Rechnung mit nur einem Lauf. `seeds=1` = wie früher.
+- **Varianten des Sieg-Modells** (`sieg_varianten`, Vorgabe `SIEG_VARIANTEN`): Lern-Ziel „sieg“ mit 63 (früherer
+  Stand), 31 und 15 Blättern, „top3“ mit 31 und 15. Je Variante zwei Läufe; genommen wird die mit dem kleinsten Log-Loss
+  der Power-Mischung auf der Validierung, erst sie bekommt alle Läufe. Bericht `sieg_varianten` mit allen Varianten,
+  auch im Test (dort nur zur Information).
+- **Lern-Ziel „top3“** (`einlauf_ziel`, Plackett-Luce): lernt aus drei Entscheidungen je Rennen – wer gewinnt, wer unter
+  den übrigen Zweiter, wer danach Dritter wird – mit den Gewichten 1 / 0,5 / 0,25 (`EINLAUF_GEWICHTE`). Mehr Information
+  je Rennen als nur der Sieger. Abgebrochen und ausgewählt wird weiter nach dem Log-Loss der Siegchance.
+- **Vergleichslauf der neuen Merkmale:** `pm.neuerungen_testen(BASE)` lernt ohne sie, mit jeder Gruppe einzeln
+  (`NEUE_MERKMALE`: Karriere, Halbwertszeiten, Markt-Rating) und mit allen; Tabelle mit gepaarter Differenz und z.
+- **Zwischenspeicher:** Einer Merkmalsdatei der Version 23 werden nur die neuen Spalten angehängt (Minuten); neue Renntage
+  brauchen wie bisher `neu=True`.
 
 ## Training: Lern-Ziel „sieg“ und gepaarter Vergleich
 

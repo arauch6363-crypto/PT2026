@@ -863,6 +863,8 @@ def power_modell_pruefen() -> None:
            and Xa["f1_cgd_neu"].notna().any() and Xa["erst_kurs"].isin([0.0, 1.0]).any(),
            f"Abstammungs-Passung je Skala wie im Profil; im Modell aus Monatsständen (Läufe vor dem Monatsersten, "
            f"{len(sp_)} Spalten), ein anderes Ergebnis im selben Monat ändert nichts; CGD je letztem Lauf")
+    # ab hier ein Lauf je Modell und eine Sieg-Variante (Zeit); Ensemble und Varianten prüft tests/test_power_neu.py
+    pm.ENSEMBLE_SEEDS, pm.SIEG_VARIANTEN = 1, [("sieg", 63)]
     with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()):
         erg = pm.trainieren(hist=h, X=X, out=Path(tmp) / pm.MODELL_ORDNER, runden=60, log=print)
         mod = pm.laden(Path(tmp))
