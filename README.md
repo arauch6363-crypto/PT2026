@@ -187,6 +187,7 @@ PT_tracking/
   modelle/                                       Power-, Value-, Einlauf-Modell, Merkmal-Zwischenspeicher
   standardzeiten/                                Standardzeiten, Going Allowances
   auswertung/                                    Protokolle und Berichte (value_protokoll.csv, tipps_protokoll …)
+  auswertung/wett_chance/wett_chance_JJJJMMTT.csv  Schattenversion der Wett-Chance je Starter
   logs/                                          Tagesprotokolle, Stand je Tag
   pdfs/  track_codes.csv  fortschritt.json       Tracking-PDFs, gelernte Bahncodes, erledigte Tage
 ```
@@ -202,7 +203,7 @@ PT_tracking/
 | Kennzahlen | `rtr_arr.py`, `tempo_delta.py`, `timeform_ratings.py`, `speedfig.py`, `kommentare.py`, `bahn_orte.py`, `bahn_profil.py` |
 | Modelle | `power_modell.py` (Power, Value, faire Quote), `einlauf.py` (Platz/Einlauf), `kombi.py` (Kombiwetten) |
 | Rennkarte | `racecard.py`, `racecard_template.html`, `karte.py` (Kartenspeicher), `uebersetzen.py`, `vollblut.py`, `claude_export.py` |
-| Wetten | `wettregel.py` + `wettregel.json`, `durchgang.py`, `agent_wettstar/` (Wett-Agent), `.claude/skills/rennkarten-durchgang-neu/` |
+| Wetten | `wettregel.py` + `wettregel.json`, `durchgang.py`, `agent_wettstar/` (Wett-Agent), `wett_chance.py` (Schattenversion), `.claude/skills/rennkarten-durchgang-neu/` |
 | Toto | `toto.py` (Erfassung), `toto_schatten.py` (Schattenzeilen), `toto_modell.py` (Training), `toto_dashboard.py` |
 | Dashboard | `value_bets.py`, `value_dashboard_template.html` |
 | Auswertung | `tagesergebnis.py`, `ergebnis_analyse.py`, `testsatz.py`, `tipp_auswertung.py`, `regel_backtest.py`, `hypothesen_backtest.py`, `morgenquote_abgleich.py` |
@@ -505,6 +506,15 @@ Vorwärts-Test: jede Karte (mit Value-Modell) schreibt Value-Faktor, goldenen Ra
 Starter nach `BASE/auswertung/value_protokoll.csv` (Spalte `festkurs` zum Nachtragen des eigenen Kurses).
 `pm.value_auswertung(BASE)` verbindet das Protokoll mit den Ergebnissen und zeigt die Rendite gedachter 1-€-Siegwetten
 (alle, goldener Rahmen, gold mit Prognose bzw. Endquote 3–10) zur Endquote, Morgenquote und zum Festkurs.
+
+**Wett-Chance (Schattenversion, ab 22.12.2026, `wett_chance.py`):** Die faire Quote bleibt ohne Markt. Nebenher rechnet
+jede Karte Value und Einsatz auch mit einer Mischung aus Modell-Siegchance (Gewicht 0,70) und Festkurs ohne Marge (0,30).
+Karte, Tipps und Einsätze ändern sich dadurch nicht. Nach jedem Holen der Festkurse schreibt `racecard` je Starter beide
+Chancen, beide Values und die Modell-Tipps der Wettregel mit beiden Chancen (der Modell-Rang bleibt der der Karte) nach
+`auswertung/wett_chance/`; nur Rennen vor dem Start und mit Festkurs für alle Starter. Die Gewichte sind vorab festgelegt
+(`GEWICHTE`, Version v1) und bleiben während des Tests gleich. Auswerten: `import wett_chance; wett_chance.auswerten(BASE)`
+oder `python3 wett_chance.py --base BASE`: Log-Loss je Rennen, versprochene gegen tatsächliche Rendite und gegen den
+Endmarkt (Festkurs × Chance laut Endquote, schwankt viel weniger), Tipps mit Gewinn.
 Keine heutige Prognose oder Quote. Fehlende Werte bleiben leer (LightGBM verteilt sie selbst). Gelernt auf den ersten
 75 % der Tage, geprüft auf dem Rest (Rangkorrelation je Rennen, Sieger getroffen, Sieger unter den Top 3 – gegen
 Endquote und Rating), dann auf allen Tagen neu gelernt. `racecard.run` lädt `BASE/modelle/power_modell.txt` und zeigt
@@ -881,7 +891,8 @@ Ein zweiter Start am selben Tag bearbeitet nur Rennen, die noch in keinem Durchg
 - **Wett-Agent:** nach jedem Durchgang startet die VM bzw. Colab (`wett_ausloesen.py`, Key `WETT_AGENT_API_KEY`)
   `agent_wettstar/ausloesen.py` mit dessen Datei (siehe
   [agent_wettstar/README.md](agent_wettstar/README.md)): NAP/BET des Durchgangs plus MODELL-Tipps nach `wettregel.json` (ab 16.12.2026 Regel A/B mit Kennzeichen A/B,
-  Value-Anteil, Begründung und gestaffeltem Einsatz; bis 15.12.2026 Modell-Rang ≤ 3 / Value-Faktor ≥ 1,05 und jeder Modell-Rang 1 mit Value > 0),
+  Value-Anteil, Begründung und gestaffeltem Einsatz; bis 15.12.2026 Modell-Rang ≤ 3 / Value-Faktor ≥ 1,05 und jeder Modell-Rang 1 mit Value > 0; ab 21.12.2026 ohne NAP/BET, dazu
+  das Gold-Pferd; ab 23.12.2026 dazu je Rennen der höchste Value-Faktor ≥ 1,10 mit Value > 0, falls noch kein Tipp),
   als Festkurs-Siegwetten bei Wettstar, nur zum Festkurs beim Durchgang oder besser; Doppelschutz über die Sessions des
   Agenten.
 - **Format** einer Durchgang-Datei: `{"datum", "stand", "skill", "rennen": [{"race_id", "status" (bearbeitet,

@@ -3181,6 +3181,7 @@ def run(base: Path, tag=None, out: Path | None = None, *, nur_flach: bool = True
             wettstar.stand_merken(daten, datetime.now(pmu.PARIS).strftime("%H:%M"))
     merkzettel_anwenden(daten, merkzettel_laden(tag=tag))
     tipps_setzen(daten)
+    wett_chance_protokollieren(daten, base)
     if pmod and pmod.get("wert"):                         # Vorwärts-Test: Value-Faktoren der Karte protokollieren
         try:
             print(f"Value-Protokoll: {power_modell.protokollieren(daten, base)}")
@@ -3218,6 +3219,15 @@ def tipps_setzen(daten: dict) -> None:
         print(f"Modell-Tipps (Wettregel): {wettregel.markieren(daten)}")
     except Exception as e:
         print(f"Modell-Tipps nicht markiert: {e}")
+
+
+def wett_chance_protokollieren(daten: dict, base: Path) -> None:
+    """Schattenversion der Wett-Chance (wett_chance.py) ins eigene Protokoll; Karte und Tipps bleiben unverändert."""
+    try:
+        import wett_chance
+        print(f"Wett-Chance (Schatten): {wett_chance.protokollieren(daten, base)} Rennen")
+    except Exception as e:                                 # die Schattenversion darf die Karte nie verhindern
+        print(f"Wett-Chance (Schatten) nicht geschrieben: {e}")
 
 
 def festkurse_uebernehmen(daten: dict, pfad: Path) -> set:
@@ -3434,6 +3444,7 @@ def festkurse_aktualisieren(base: Path, tag=None, out: Path | None = None, *, fe
                 wettstar.stand_merken(daten, jetzt)          # gleich und muss nicht neu geschrieben werden
     merkzettel_anwenden(daten, merkzettel_laden(tag=tag))   # Merkzettel immer aktuell, auch nachträglich ergänzt
     tipps_setzen(daten)
+    wett_chance_protokollieren(daten, base)
     if any((x.get("power") or {}).get("wert") is not None for r in daten["races"].values() for x in r["runners"]):
         try:
             import power_modell

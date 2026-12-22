@@ -2168,6 +2168,26 @@ def _lgb_params(art, params, rennen=None):
     return {**LGB_PARAMS, **(params or {})}
 
 
+def _parquet_schreiben(df: pd.DataFrame, pfad: Path) -> None:
+    """Parquet erst daneben schreiben und zurücklesen, dann an die Stelle der alten Datei setzen: Ein abgebrochener oder
+    unvollständiger Schreibvorgang (Google Drive) lässt die alte Datei heil."""
+    neu = pfad.with_name(pfad.name + ".neu")
+    df.to_parquet(neu)
+    if len(pd.read_parquet(neu, columns=[df.columns[0]])) != len(df):
+        raise OSError(f"{neu} unvollständig geschrieben – {pfad.name} bleibt unverändert")
+    neu.replace(pfad)
+
+
+def _merkmale_lesen(pfad: Path) -> pd.DataFrame:
+    try:
+        return pd.read_parquet(pfad)
+    except (OSError, ValueError) as e:                   # pyarrow.ArrowInvalid ist ein ValueError
+        raise RuntimeError(
+            f"Merkmals-Speicher nicht lesbar ({pfad}, {pfad.stat().st_size / 1e6:.0f} MB). Google Drive liefert eine "
+            "gerade geschriebene Datei manchmal erst verspätet: noch einmal versuchen. Bleibt es dabei, in Drive eine "
+            "ältere Version der Datei wiederherstellen oder mit neu=True neu bauen (gut 1 h).") from e
+
+
 def _merkmale_holen(base, hist, out, X, neu, log):
     """Historie laden (falls nötig) und Merkmale aus dem Zwischenspeicher BASE/modelle/merkmale.parquet holen –
     neu gebaut, wenn er fehlt, veraltet ist (MERKMAL_VERSION) oder nicht zur Historie passt. Rückgabe: hist, X, ordner."""
@@ -2180,7 +2200,7 @@ def _merkmale_holen(base, hist, out, X, neu, log):
     version = zwischen.with_suffix(".json") if zwischen is not None else None
     if X is None and zwischen is not None and zwischen.exists() and not neu:
         v = json.loads(version.read_text()).get("version") if version.exists() else None
-        X = pd.read_parquet(zwischen)
+        X = _merkmale_lesen(zwischen)
         sf = zwischen.with_name(SCHLUESSEL_DATEI)
         if v not in (MERKMAL_VERSION, ZUSATZ_VERSION):
             log(f"Zwischengespeicherte Merkmale sind von einer älteren Version ({v}) – baue neu.")
@@ -2207,14 +2227,14 @@ def _merkmale_holen(base, hist, out, X, neu, log):
             log(f"Merkmale der Version {v}: neue Spalten (Karriere, Halbwertszeiten, Markt-Rating) nachrüsten …")
             maske = pd.Series(hist.index.isin(X.index), index=hist.index)
             X = pd.concat([X, zusatz_merkmale(hist, maske, log=log).reindex(X.index)], axis=1)
-            X.to_parquet(zwischen)
+            _parquet_schreiben(X, zwischen)
             version.write_text(json.dumps({"version": MERKMAL_VERSION}))
     if X is None:
         log("Merkmale bauen (einmalig, dauert) …")
         X = merkmale(hist, log=log)
         if zwischen is not None:
             zwischen.parent.mkdir(parents=True, exist_ok=True)
-            X.to_parquet(zwischen)
+            _parquet_schreiben(X, zwischen)
             hist.loc[X.index, ["race_id", "horse_id"]].astype(str).reset_index(drop=True).to_parquet(
                 zwischen.with_name(SCHLUESSEL_DATEI))
             version.write_text(json.dumps({"version": MERKMAL_VERSION}))
