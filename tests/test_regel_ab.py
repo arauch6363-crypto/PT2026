@@ -382,7 +382,33 @@ def test_top_vf_schon_tipp_oder_nicht_passend():
     assert wr.top_vf_tipp({"runners": [_gl(1, 0.4, 3.0, 1.09), _gl(2, 0.2, 5.0, 1.3)]}) is None   # VF < 1,1 / Value = 0
     assert wr.top_vf_tipp({"runners": [_gl(1, 0.4, 3.0, 1.10)]})["no"] == 1                       # genau 1,10 zählt
     gleich = {"runners": [_gl(1, 0.1, 20.0, 1.4), _gl(2, 0.2, 9.0, 1.4)]}
-    assert wr.top_vf_tipp(gleich)["no"] == 2                    # Gleichstand: besserer Modell-Rang
+    assert wr.top_vf_tipp(gleich)["no"] == 2                    # Gleichstand: höherer Kelly-Anteil (0,10 gegen 0,05) …
+    gleich["runners"][0]["fk"]["sieg"] = 10.0
+    gleich["runners"][0]["power"]["sieg"] = 0.19                # … auch gegen den besseren Modell-Rang
+    gleich["runners"][1]["fk"]["sieg"] = 5.5
+    assert wr.top_vf_tipp(gleich)["no"] == 1
+
+
+def test_top_vf_wie_dashboard_eins_je_rennen_nach_value_faktor():
+    """Dieselbe Auswahl wie die Dashboard-Einstellung: 1 je Rennen nach Value-Faktor, Value-Faktor ab 1,1, Rest offen."""
+    import random
+    z = random.Random(7)
+    f = vb.FilterConfig(minw=0.0, mode="none", eins_je_rennen=True, je_rennen_nach="vf", min_faktor=1.1)
+    rennen, gleichstand = [], 0
+    for i in range(1500):
+        g = [z.gammavariate(1.2, 1) + 0.02 for _ in range(z.randint(2, 16))]
+        rs = [_gl(n + 1, x / sum(g), None if z.random() < 0.05 else round(max(1.1, z.uniform(0.6, 1.5) * sum(g) / x), 1),
+                  None if z.random() < 0.05 else round(z.uniform(0.85, 1.25), 2)) for n, x in enumerate(g)]
+        rennen.append({"race_id": f"20261223R1C{i}", "reunion": 1, "race_no": i, "runners": rs})
+    pool = pd.DataFrame([p for r in rennen for p in vb._pferde_rennen(r, "20261223")])
+    dash = {r.race_id: r.no for r in vb.auswahl(pool[pool["fk_sieg"].notna()], f).itertuples()}
+    regel = {}
+    for r in rennen:
+        t = wr.top_vf_tipp(r)
+        if t:
+            regel[r["race_id"]] = t["no"]
+            gleichstand += sum(s["vf"] == t["vf"] and (s["wert"] or 0) > 0 for s in wr._starter(r)) > 1
+    assert regel == dash and len(regel) > 500 and gleichstand > 20
 
 
 def test_top_vf_in_payload_karte_und_grenze():
