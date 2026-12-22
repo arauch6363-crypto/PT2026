@@ -331,6 +331,15 @@ erg = pm.trainieren(BASE)   # ~1 h: Merkmale über die ganze Historie, Prüfung,
 erg = pm.trainieren(BASE, ab="2024-01-01")   # schnell: Merkmale aus BASE/modelle/merkmale.parquet, nur ab Datum lernen
 ```
 
+Neue Merkmale der Version 24 (Karriere, Halbwertszeiten 30/365, Markt-Rating) zuerst vergleichen, dann trainieren:
+
+```python
+tab = pm.neuerungen_testen(BASE)                       # speichert kein Modell; z ≤ −2: Gruppe hilft klar
+erg = pm.trainieren(BASE, art="regression")            # mit Ensemble (5 Läufe) und Varianten des Sieg-Modells
+# Gruppe weglassen, die schadet: pm.trainieren(BASE, art="regression", ohne=pm.NEUE_MERKMALE["Markt-Rating"])
+wert = pm.trainieren_wert(BASE)                        # danach wie immer das Value-Modell
+```
+
 Abhängige Variable: Pos = (Starter − Platz) / (Starter − 1), nicht im Ziel = 0 (dieselbe Größe wie in Pos+, dort als Index: 100 = Ø der Vergleichsläufe). Merkmale nur aus Läufen vor dem
 Renntag (`pm.merkmale`, dieselbe Funktion für Training und Karte): Rennen (Typ in vier Gruppen – alles mit
 „Handicap“ = Handicap, Claimer, Gruppe 1–3 und Listed = Blacktype, alles andere = Conditions, innerhalb trennt das
@@ -409,6 +418,10 @@ Zählung neu, 0 = keine solche Pause in der bekannten Historie, leer bei Debüta
   Test auf der Validierung die Mischung Power × Power-sieg, ist sie Power auf der Karte, Siegchance ohne Markt und
   Grundlage der fairen Quote (`modelle/power_sieg.txt`, Treiber in Power-Punkten). Abschalten mit
   `zweitmodell=False`.
+- **Ensemble:** Power- und Sieg-Modell werden je 5-mal mit verschiedenen Seeds gelernt, die Vorhersage ist das Mittel
+  (`seeds=5`; `seeds=1` wie früher). **Varianten des Sieg-Modells:** 63/31/15 Blätter und das Lern-Ziel „top3“ (lernt
+  auch aus Platz 2 und 3) treten auf der Validierung gegeneinander an (`sieg_varianten`). Beides in
+  [MERKMALE.md](MERKMALE.md), Abschnitt „Ensemble und Varianten“.
 - **CatBoost in der Power-Mischung:** `pm.trainieren` lernt zusätzlich CatBoost (Platzanteil) und nimmt es als
   weitere Quelle in die Mischung, wenn der Likelihood-Quotienten-Test es bestätigt (`modelle/power_cat.cbm`). In Colab
   einmal `!pip install catboost`; ohne läuft alles wie bisher. Abschalten mit `catboost=False`.
