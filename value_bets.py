@@ -668,6 +668,9 @@ class FilterConfig:
     claude_v1: bool = False     # mit claude: dazu je Rennen das Pferd vorn im Rennvergleich, wenn kein NAP/BET (½ Einheit)
     regel_ab: bool = False      # Regel A/B (wettregel.ab_rennen): nur Tipps A/B, Spalten klasse und anteil; übrige Filter
                                 # schränken zusätzlich ein
+    gold: bool = False          # Gold-Pferd (wettregel.gold_tipp, gold_spalten): je Rennen das mit dem besten Modell-Rang
+                                # unter Value > 0, Value-Faktor ≥ vf_min, Modell-Rang relativ ≤ rang_rel_max; klasse "G"
+                                # (Einsatz wie B), mit regel_ab zusätzlich zu A/B (schon A/B: kein zweiter Tipp)
 
     def __post_init__(self) -> None:
         if self.chance not in CHANCEN:
@@ -713,9 +716,15 @@ def auswahl(pool: pd.DataFrame, f: FilterConfig) -> pd.DataFrame:
         return pool[m | _v1_extra(pool)].copy() if f.claude_v1 else pool[m].copy()
     if f.regel_ab:
         pool = regel_ab_spalten(pool)
+    if f.gold:
+        pool = gold_spalten(pool)
+        if "klasse" not in pool:
+            pool["klasse"], pool["anteil"] = pd.Series(None, index=pool.index, dtype=object), np.nan
+        pool["klasse"] = [k if isinstance(k, str) else (GOLD_KLASSE if g else None)
+                          for k, g in zip(pool["klasse"], pool["gold"])]
     w = pool["wert"].astype(float)
     ok = (w > TOL) & (w >= f.minw - TOL)
-    if f.regel_ab:
+    if f.regel_ab or f.gold:
         ok &= pool["klasse"].notna()
     x = f.mode_value
     if f.mode == "max":
@@ -801,13 +810,50 @@ def regel_ab_spalten(pool: pd.DataFrame, r: "wettregel.RegelAB | None" = None) -
     return p
 
 
+GOLD_KLASSE = "G"               # Klasse des Gold-Pferds in Pool und Wetten (Einsatz wie B)
+
+
+def gold_spalten(pool: pd.DataFrame, g: dict | None = None) -> pd.DataFrame:
+    """Pool mit der Spalte gold (bool) nach der Regel des Gold-Pferds (wie wettregel.gold_tipp): je Rennen unter den
+    Zeilen mit Value > 0, Value-Faktor ≥ vf_min und Modell-Rang relativ (Rang − 1) ÷ (n − 1) ≤ rang_rel_max die mit
+    dem besten Modell-Rang (mrang, sonst Rang der fairen Quote); Gleichstand: höherer Value-Faktor, dann kleinere
+    Nummer. g: Parameter (Vorgabe wettregel.gold())."""
+    g = g or wettregel.gold()
+    p = pool.copy()
+    p["gold"] = False
+    if p.empty:
+        return p
+    rg = _modell_rang(p).to_numpy(dtype=float)
+    w = pd.to_numeric(p["wert"], errors="coerce").to_numpy(dtype=float)
+    vf = (pd.to_numeric(p["vf"], errors="coerce") if "vf" in p else pd.Series(np.nan, index=p.index)).to_numpy(dtype=float)
+    ns, nos = pd.to_numeric(p["n"], errors="coerce").to_numpy(dtype=float), p["no"].to_numpy()
+    rel = np.where(ns > 1, (rg - 1) / np.maximum(ns - 1, 1), 0.0)
+    pass_ = (w > wettregel.WTOL) & (vf >= g["vf_min"] - wettregel.WTOL) & (rel <= g["rang_rel_max"] + wettregel.WTOL)
+    gold = np.zeros(len(p), dtype=bool)
+    for idx in p.groupby("race_id", sort=False).indices.values():
+        kand = [i for i in idx if pass_[i]]
+        if kand:
+            gold[min(kand, key=lambda i: (rg[i], -vf[i], int(nos[i])))] = True
+    p["gold"] = gold
+    return p
+
+
 AB_GRUPPEN = (("A gesamt", ("A", "B")), ("B", ("B",)), ("A ohne B", ("A",)))
+GOLD_GRUPPE = ("Gold", (GOLD_KLASSE,))
+AB_GOLD_GRUPPE = ("A/B + Gold", ("A", "B", GOLD_KLASSE))
+
+
+def auswertung_gruppen(regel_ab: bool = True, gold: bool = False) -> tuple:
+    """Gruppen der Auswertung (Name, Klassen): Regel A/B wie AB_GRUPPEN, Gold allein, beide zusammen dazu A/B + Gold
+    (wie auswertungGruppen im Dashboard)."""
+    return ((AB_GRUPPEN if regel_ab else ()) + ((GOLD_GRUPPE,) if gold else ())
+            + ((AB_GOLD_GRUPPE,) if regel_ab and gold else ()))
 
 
 def ab_auswertung(bets: pd.DataFrame, start_bank: float = START_BANK, von: str | None = None,
-                  bis: str | None = None) -> list[dict]:
-    """Wetten der Regel A/B getrennt nach A gesamt, B und A ohne B (Spalte klasse), Zeitraum von/bis (JJJJMMTT,
-    einschließlich). Je Gruppe: n, siege, trefferquote, platzquote, gewinn, einsatz, roi, roi_ohne_top3 (ohne die 3
+                  bis: str | None = None, gruppen: tuple = AB_GRUPPEN) -> list[dict]:
+    """Wetten der Regel A/B getrennt nach A gesamt, B und A ohne B (Spalte klasse; gruppen: andere Gruppen, siehe
+    auswertung_gruppen), Zeitraum von/bis (JJJJMMTT, einschließlich). Je Gruppe: n, siege, trefferquote, platzquote, gewinn, einsatz, roi, roi_ohne_top3 (ohne die 3
     Wetten mit dem größten Gewinn), wochen_plus/wochen (ISO-Wochen mit Gewinn > 0 / mit Wetten), rueckgang (größter
     Rückgang der Bank start_bank + kumulierter Gewinn der Gruppe, € und Anteil am Höchststand), fk_mittel, toto_mittel
     (Ø Toto-Endquote, wo vorhanden). Wie abAuswertung im Dashboard."""
@@ -816,7 +862,7 @@ def ab_auswertung(bets: pd.DataFrame, start_bank: float = START_BANK, von: str |
     if not b.empty:
         b = b[(b["date"] >= (von or "")) & (b["date"] <= (bis or "99999999"))]
         b = b.sort_values(["date", "race_id", "no"], kind="stable")
-    for name, klassen in AB_GRUPPEN:
+    for name, klassen in gruppen:
         g = b[b["klasse"].isin(klassen)] if not b.empty else b
         n = int(len(g))
         z = {"gruppe": name, "n": n}
@@ -968,10 +1014,11 @@ def einsatz(bank_start: float, p: float, fk: float, s: StakingConfig, faktor: fl
             klasse: str | None = None) -> float:
     """Einsatz je Bein in ganzen Euro (kaufmännisch gerundet); faktor: Anteil der vollen Wette (BET = 0,5), vor dem
     Runden angewendet. Variante "agent": Formel des Wett-Agenten aus wettregel.einsatz (nap statt faktor); "ab":
-    gestaffelt nach Regel A/B (wettregel.einsatz_ab mit klasse; ohne Klasse wie A)."""
+    gestaffelt nach Regel A/B (wettregel.einsatz_ab mit klasse; ohne Klasse wie A; Gold-Pferd "G" wie B)."""
     if s.variant == "ab":
+        kl = None if klasse is None or pd.isna(klasse) else str(klasse)
         return float(wettregel.einsatz_ab(None if pd.isna(p) else float(p), float(fk), bank_start,
-                                          None if klasse is None or pd.isna(klasse) else str(klasse)))
+                                          "B" if kl == GOLD_KLASSE else kl))
     if s.variant == "agent":
         return float(wettregel.einsatz(None if pd.isna(p) else float(p), float(fk), bank_start, nap=nap))
     if s.variant == "level1":
@@ -1342,6 +1389,7 @@ def dashboard_daten(pool: pd.DataFrame, toto: dict | None = None) -> dict:
     return {"spalten": _HTML_SPALTEN, "zeilen": zeilen, "aenderungen": aenderungen(pool),
             "vorgabe": wettregel.dashboard_vorgabe(),
             "regel_ab": {**vars(wettregel.regel_ab()), "seit": wettregel.regel_ab_seit()},
+            "gold": {**wettregel.gold(), "seit": wettregel.gold_seit()},
             "einsatz": {"kelly": regel.kelly, "bank_teil": regel.bank_teil, "mindest": regel.mindest,
                         "nap_faktor": regel.nap_faktor},
             "erstellt": pd.Timestamp.now(tz="Europe/Paris").strftime("%d.%m.%Y %H:%M"), "toto": toto}

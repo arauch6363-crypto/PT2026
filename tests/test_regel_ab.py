@@ -181,7 +181,10 @@ def test_regel_ab_spalten_im_pool():
 def _ab_faelle():
     return [(_f(), "ab", "sieg"), (_f(), "level1", "sieg"), (_f(), "agent", "sieg"), (_f(), "kelly8", "ew"),
             (_f(min_kelly=0.03), "ab", "sieg"), (_f(fk_min=3, fk_max=20), "ab", "ew"),
-            (vb.FilterConfig(minw=0.0, mode="none"), "ab", "sieg")]          # ohne Regel: Einsatz wie A
+            (vb.FilterConfig(minw=0.0, mode="none"), "ab", "sieg"),          # ohne Regel: Einsatz wie A
+            (_f(gold=True), "ab", "sieg"), (_f(gold=True), "kelly8", "ew"),  # A/B + Gold
+            (vb.FilterConfig(minw=0.0, mode="none", gold=True), "ab", "sieg"),   # Gold allein
+            (vb.FilterConfig(minw=0.0, mode="none", gold=True, fk_max=15), "agent", "sieg")]
 
 
 def test_simulation_und_auswertung_python_gleich_js(tmp_path):
@@ -190,8 +193,10 @@ def test_simulation_und_auswertung_python_gleich_js(tmp_path):
     daten = json.dumps(vb.dashboard_daten(pool))
     js = _node(_sim_js() + f"\nconst pool = zeilen({daten});\nconst faelle = {json.dumps([[vars(f), v, w] for f, v, w in faelle])};\n"
                "console.log(JSON.stringify(faelle.map(([f, v, w]) => { const r = simulieren(pool, f, v, 1000, w);"
+               " const g = auswertungGruppen(!!f.regel_ab, !!f.gold);"
                " return {bets: r.bets.map(b => [b.race_id, b.no, b.klasse || null, b.stake_win, b.profit]),"
-               " bank: r.kpi.bank, ab: abAuswertung(r.bets, 1000), vor: abAuswertung(r.bets, 1000, '20250912', null)}; })));")
+               " bank: r.kpi.bank, ab: abAuswertung(r.bets, 1000, null, null, g),"
+               " vor: abAuswertung(r.bets, 1000, '20250912', null, g)}; })));")
     gesehen = set()
     for (f, v, w), j in zip(faelle, js):
         py = vb.simulate(pool, f, vb.StakingConfig(v, wettart=w))
@@ -199,13 +204,16 @@ def test_simulation_und_auswertung_python_gleich_js(tmp_path):
         assert j["bets"] == [[r, int(n), k, s, p] for r, n, k, s, p in
                              zip(b["race_id"], b["no"], b["klasse"], b["stake_win"], b["profit"])], (f, v)
         assert j["bank"] == py.kpi_dict["bank"]
-        for x, y in zip(j["ab"] + j["vor"], vb.ab_auswertung(b, 1000) + vb.ab_auswertung(b, 1000, "20250912")):
+        gr = vb.auswertung_gruppen(f.regel_ab, f.gold)
+        py_ab = vb.ab_auswertung(b, 1000, gruppen=gr) + vb.ab_auswertung(b, 1000, "20250912", gruppen=gr)
+        assert len(j["ab"] + j["vor"]) == len(py_ab)
+        for x, y in zip(j["ab"] + j["vor"], py_ab):
             assert set(x) == set(y), (f, v)
             for k in x:
                 assert x[k] == pytest.approx(y[k], abs=1e-9) if isinstance(y[k], float) else x[k] == y[k], (f, v, k)
-        if f.regel_ab:
+        if f.regel_ab or f.gold:
             gesehen |= set(b["klasse"])
-    assert gesehen == {"A", "B"}, "Zufallspool deckt beide Klassen ab"
+    assert gesehen == {"A", "B", "G"}, "Zufallspool deckt alle Klassen ab"
 
 
 def test_ab_auswertung_kennzahlen():
@@ -348,3 +356,48 @@ def test_ausloesen_ab_21_12_ohne_claude_mit_gold():
     assert e[1]["einsatz"] == wr.einsatz_ab(ts[1]["p"], 9.0, 1000.0, "B")
     dg["datum"] = "2026-12-20"                                             # Tag davor: Claude-Tipps wie bisher
     assert {t["kennzeichen"] for t in au.tipps(karte, dg, "13:00")[0]} == {"NAP", "BET"}
+
+
+# ------------------------------------------------------------------ Gold im Dashboard (value_bets ↔ wettregel ↔ JS)
+
+def test_gold_spalten_wie_wettregel_gold_tipp():
+    # dasselbe Rennen als Karte (wettregel.gold_tipp) und als Pool-Zeilen (value_bets.gold_spalten)
+    st = [(1, 0.30, 3.0, 1.2), (2, 0.25, 6.0, 1.05), (3, 0.15, 9.0, 1.3), (4, 0.10, 12.0, 1.5), (6, 0.05, 30.0, 1.0),
+          (7, 0.15, 8.0, 1.4)]
+    rn = {"runners": [_gl(no, p, fk, vf) for no, p, fk, vf in st]}
+    ps = [p for _, p, _, _ in st]
+    pool = pd.DataFrame({"race_id": "R1", "no": [no for no, *_ in st], "n": len(st),
+                         "wert": [fk * p - 1 for _, p, fk, _ in st], "vf": [vf for *_, vf in st],
+                         "fk_sieg": [fk for _, _, fk, _ in st], "mrang": [1 + sum(q > p for q in ps) for p in ps],
+                         "rank_fq": 0})
+    g = vb.gold_spalten(pool).set_index("no")["gold"]
+    erw = wr.gold_tipp(rn, 1.1, 0.5)["no"]                      # Rang 3 gleichauf: Nr. 3 (VF 1,3) und 7 (VF 1,4)
+    assert erw == 7 and list(g[g].index) == [erw]
+
+
+def test_gold_auswahl_klasse_und_einsatz_wie_b():
+    pool = pd.DataFrame({"date": "20261221", "race": "R1C1", "race_id": "R1", "no": [1, 2, 3, 4, 5, 6],
+                         "n": 6, "wert": [0.2, 0.3, 0.35, 0.1, -0.1, 0.5], "vf": [1.05, 1.0, 1.15, 1.2, 1.3, 1.5],
+                         "fk_sieg": [4.0, 6.0, 9.0, 12.0, 15.0, 30.0], "mrang": [1, 2, 3, 4, 5, 6], "rank_fq": 0})
+    # A/B: Nr. 1 (Rang 1). Gold: Nr. 3 (Rang 3, relativ 0,4); Nr. 4 relativ 0,6, Nr. 5 ohne Value, Nr. 6 relativ 1
+    ab = vb.auswahl(pool, _f(gold=True)).set_index("no")["klasse"]
+    assert ab.to_dict() == {1: "A", 3: "G"}                       # Anteil 2 ÷ 3 > 0,2 → A
+    assert vb.auswahl(pool, vb.FilterConfig(minw=0.0, mode="none", gold=True)).set_index("no")["klasse"].to_dict() == {3: "G"}
+    s = vb.StakingConfig("ab", wettart="sieg")
+    assert vb.einsatz(1000.0, 0.15, 9.0, s, klasse="G") == vb.einsatz(1000.0, 0.15, 9.0, s, klasse="B") == 15
+    pool.loc[pool["no"] == 1, "vf"] = 1.12                       # Nr. 1 ist A/B und zugleich Gold: nur einmal
+    assert vb.auswahl(pool, _f(gold=True)).set_index("no")["klasse"].to_dict().keys() == {1}
+
+
+def test_auswertung_gruppen_und_dashboard_gold():
+    assert [g[0] for g in vb.auswertung_gruppen(True, True)] == ["A gesamt", "B", "A ohne B", "Gold", "A/B + Gold"]
+    assert [g[0] for g in vb.auswertung_gruppen(False, True)] == ["Gold"]
+    assert vb.auswertung_gruppen() == vb.AB_GRUPPEN
+    out = _node(_sim_js() + "\nconsole.log(JSON.stringify([auswertungGruppen(true, true), auswertungGruppen(false, true),"
+                " auswertungGruppen(true, false)]));")
+    assert out == [[[n, list(k)] for n, k in vb.auswertung_gruppen(a, g)] for a, g in ((True, True), (False, True), (True, False))]
+    d = vb.dashboard_daten(pd.DataFrame())
+    assert d["gold"] == {"vf_min": 1.1, "rang_rel_max": 0.5, "seit": "2026-12-21"}
+    assert d["vorgabe"].get("gd") is None                         # Vorgabe unverändert: Gold nur per Schalter
+    html = vb.TEMPLATE.read_text(encoding="utf-8")
+    assert 'id="gd"' in html and "gd: false" in html and 'id="ab_titel"' in html

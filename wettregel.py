@@ -124,6 +124,28 @@ def regel_ab(datum: str | None = None, datei: Path = DATEI) -> RegelAB:
     return out
 
 
+GOLD_VORGABE = {"vf_min": 1.10, "rang_rel_max": 0.5}
+
+
+def gold(datum: str | None = None, datei: Path = DATEI) -> dict:
+    """Parameter des Gold-Pferds (``gold`` in wettregel.json: vf_min, rang_rel_max): aus dem Eintrag an ``datum``
+    (sonst dem jüngsten), der sie nennt; sonst GOLD_VORGABE. Für das Value-Dashboard, das die Regel auch rückwirkend
+    rechnet."""
+    d = None if datum is None else str(datum).replace("-", "")[:8]
+    out = dict(GOLD_VORGABE)
+    for e in _eintraege(datei):
+        if d is not None and e["ab"].replace("-", "") > d:
+            break
+        if e.get("gold"):
+            out = {**GOLD_VORGABE, **{k: float(v) for k, v in e["gold"].items()}}
+    return out
+
+
+def gold_seit(datei: Path = DATEI) -> str | None:
+    """``ab`` des ersten Eintrags mit Gold-Pferd (Beginn des Vorwärtstests); None ohne."""
+    return next((e["ab"] for e in _eintraege(datei) if e.get("gold")), None)
+
+
 def regel_ab_seit(datei: Path = DATEI) -> str | None:
     """``ab`` des ersten Eintrags mit Regel A/B (Beginn des Vorwärtstests); None ohne."""
     return next((e["ab"] for e in _eintraege(datei) if e.get("regel_ab") is not None), None)
