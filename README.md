@@ -891,7 +891,8 @@ Ein zweiter Start am selben Tag bearbeitet nur Rennen, die noch in keinem Durchg
 - **Wett-Agent:** nach jedem Durchgang startet die VM bzw. Colab (`wett_ausloesen.py`, Key `WETT_AGENT_API_KEY`)
   `agent_wettstar/ausloesen.py` mit dessen Datei (siehe
   [agent_wettstar/README.md](agent_wettstar/README.md)): NAP/BET des Durchgangs plus MODELL-Tipps nach `wettregel.json` (ab 16.12.2026 Regel A/B mit Kennzeichen A/B,
-  Value-Anteil, Begründung und gestaffeltem Einsatz; bis 15.12.2026 Modell-Rang ≤ 3 / Value-Faktor ≥ 1,05 und jeder Modell-Rang 1 mit Value > 0),
+  Value-Anteil, Begründung und gestaffeltem Einsatz; bis 15.12.2026 Modell-Rang ≤ 3 / Value-Faktor ≥ 1,05 und jeder Modell-Rang 1 mit Value > 0; ab 21.12.2026 ohne NAP/BET, dazu
+  das Gold-Pferd; ab 23.12.2026 dazu je Rennen der höchste Value-Faktor ≥ 1,10 mit Value > 0, falls noch kein Tipp),
   als Festkurs-Siegwetten bei Wettstar, nur zum Festkurs beim Durchgang oder besser; Doppelschutz über die Sessions des
   Agenten.
 - **Format** einer Durchgang-Datei: `{"datum", "stand", "skill", "rennen": [{"race_id", "status" (bearbeitet,

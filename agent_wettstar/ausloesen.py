@@ -15,6 +15,9 @@ Aufruf am Ende der Aufgabe „Racecard-Durchgang“ (Schritt 8 in claude_projekt
   Durchgangs werden nicht gespielt, nur MODELL-Tipps (auch auf Pferde, die Claude als „wette“/„klein“ urteilt). Dazu
   je Rennen das Gold-Pferd (wettregel.gold_tipp: bester Modell-Rang unter Value > 0, Value-Faktor ≥ 1,10 und Modell-Rang relativ ≤ 0,5), wenn es nicht schon
   A/B ist, als MODELL mit "klasse" "B" (Einsatz wie B), "gold": true und "grund" „Gold: …“.
+- Ab 23.12.2026 (wettregel.json top_vf) dazu je Rennen das Pferd mit dem höchsten Value-Faktor unter Value > 0 und
+  Value-Faktor ≥ 1,10 (wettregel.top_vf_tipp, jeder Modell-Rang), wenn es nicht schon A/B oder Gold ist, als MODELL mit
+  "klasse" "B", "top_vf": true und "grund" „Höchster Value-Faktor: …“. Über den Grenzen je Auslösung fallen diese zuerst weg.
 - Keine Rennen für Araber/Anglo-Araber/AQPS (vollblut.karte_nicht_vollblut, derselbe Filter wie im Value-Dashboard).
 - Rennen, die in weniger als VORLAUF_MIN Minuten starten (Paris), werden weggelassen.
 - Keine Tipps: keine Session, Ausgabe {"gestartet": false, ...}.
@@ -58,11 +61,12 @@ MAX_TIPPS, MAX_MINDEST = 20, 150.0                # Grenzen je Auslösung (Syste
 
 def in_grenzen(ts: list[dict]) -> tuple[list[dict], list[str]]:
     """Hält die Grenzen je Auslösung ein: NAP/BET bleiben immer; MODELL-Tipps nur, solange Zahl und Summe der
-    Mindesteinsätze passen (in Startzeit-Reihenfolge, die frühesten zuerst). Rückgabe: (tipps, weggelassen)."""
+    Mindesteinsätze passen (in Startzeit-Reihenfolge, die frühesten zuerst; Tipps nur wegen des höchsten Value-Faktors,
+    top_vf, nach allen anderen). Rückgabe: (tipps, weggelassen)."""
     fest = [t for t in ts if t["kennzeichen"] != "MODELL"]
     n, summe = len(fest), sum(MINDEST.get(t["kennzeichen"], 0.0) for t in fest)
     behalten, weg = set(), []
-    for t in (t for t in ts if t["kennzeichen"] == "MODELL"):
+    for t in sorted((t for t in ts if t["kennzeichen"] == "MODELL"), key=lambda t: bool(t.get("top_vf"))):
         if n + 1 <= MAX_TIPPS and summe + MINDEST["MODELL"] <= MAX_MINDEST:
             n, summe = n + 1, summe + MINDEST["MODELL"]
             behalten.add(id(t))
@@ -101,7 +105,7 @@ def tipps(karte: dict, dg: dict, jetzt: str) -> tuple[list[dict], list[str]]:
         kand = [k for k in kand if k["kz"]] if regel.claude_tipps else []
         claude = {int(k["no"]) for k in kand}
         kand += [{"no": m["no"], "horse": m["horse"], "fk": m["fk"], "mq": m["fk"], "kz": "MODELL", "p_modell": m["p"],
-                  **{k: m[k] for k in ("klasse", "anteil", "grund", "gold") if k in m}}
+                  **{k: m[k] for k in ("klasse", "anteil", "grund", "gold", "top_vf") if k in m}}
                  for m in wettregel.modell_tipps(kr, regel) if m["no"] not in claude]
         laeufer = {int(x["no"]): x for x in (rennen.get(str(r["race_id"])) or {}).get("runners") or []
                    if x.get("no") is not None}
@@ -120,7 +124,7 @@ def tipps(karte: dict, dg: dict, jetzt: str) -> tuple[list[dict], list[str]]:
                         "p": round(float(pm), 4) if pm else None,
                         **({"klasse": k["klasse"], "grund": k["grund"]} if k.get("klasse") else {}),
                         **({"anteil": round(float(k["anteil"]), 4)} if k.get("anteil") is not None else {}),
-                        **({"gold": True} if k.get("gold") else {})})
+                        **{f: True for f in ("gold", "top_vf") if k.get(f)}})
     out.sort(key=lambda t: (t["zeit"], t["race_id"], t["nr"]))
     return out, weg
 

@@ -348,3 +348,58 @@ def test_ausloesen_ab_21_12_ohne_claude_mit_gold():
     assert e[1]["einsatz"] == wr.einsatz_ab(ts[1]["p"], 9.0, 1000.0, "B")
     dg["datum"] = "2026-12-20"                                             # Tag davor: Claude-Tipps wie bisher
     assert {t["kennzeichen"] for t in au.tipps(karte, dg, "13:00")[0]} == {"NAP", "BET"}
+
+
+# ------------------------------------------------------------------ ab 23.12.2026: höchster Value-Faktor
+
+def _feld_vf(rid="20261223R1C1"):
+    # Nr. 2 = A (Rang 1 ohne Value), Nr. 3 = Gold, Nr. 4 (Rang 4) höchster VF mit Value; Nr. 5 höherer VF, aber Value < 0;
+    # Nr. 6 höchster VF, aber Nichtstarter
+    return {"race_id": rid, "reunion": 1, "race_no": 1, "time": "15:00", "course": "DEAUVILLE",
+            "runners": [_gl(1, 0.30, 3.0, 1.2), _gl(2, 0.25, 6.0, 1.05), _gl(3, 0.15, 9.0, 1.3), _gl(4, 0.10, 12.0, 1.5),
+                        _gl(5, 0.05, 15.0, 1.8), _gl(6, 0.05, 40.0, 2.0, nr=True)]}
+
+
+def test_top_vf_hoechster_faktor_mit_value_zusaetzlich():
+    r = wr.regel("2026-12-23")
+    assert r.top_vf == 1.1 and r.gold_vf == 1.1 and r.claude_tipps is False and wr.regel("2026-12-22").top_vf is None
+    assert wr.frist_ab() <= "2026-12-16"
+    ts = wr.modell_tipps(_feld_vf(), r)
+    assert [(t["no"], t["klasse"], bool(t.get("gold")), bool(t.get("top_vf"))) for t in ts] == [
+        (2, "A", False, False), (3, "B", True, False), (4, "B", False, True)]
+    assert ts[2]["grund"].startswith("Höchster Value-Faktor: 1,50") and "4/5" in ts[2]["grund"]
+    assert [t["no"] for t in wr.modell_tipps(_feld_vf(), wr.regel("2026-12-22"))] == [2, 3]
+
+
+def test_top_vf_schon_tipp_oder_nicht_passend():
+    r = wr.regel("2026-12-23")
+    rn = _feld_vf()
+    rn["runners"][2]["power"]["wert"] = 1.6                     # Gold-Pferd hat selbst den höchsten VF: kein zweites Pferd
+    assert [t["no"] for t in wr.modell_tipps(rn, r)] == [2, 3]
+    rn = _feld_vf()
+    rn["runners"][1]["power"]["wert"] = 1.7                     # ebenso das A-Pferd (zugleich Gold)
+    assert [t["no"] for t in wr.modell_tipps(rn, r)] == [2]
+    assert wr.top_vf_tipp({"runners": [_gl(1, 0.4, 3.0, 1.09), _gl(2, 0.2, 5.0, 1.3)]}) is None   # VF < 1,1 / Value = 0
+    assert wr.top_vf_tipp({"runners": [_gl(1, 0.4, 3.0, 1.10)]})["no"] == 1                       # genau 1,10 zählt
+    gleich = {"runners": [_gl(1, 0.1, 20.0, 1.4), _gl(2, 0.2, 9.0, 1.4)]}
+    assert wr.top_vf_tipp(gleich)["no"] == 2                    # Gleichstand: besserer Modell-Rang
+
+
+def test_top_vf_in_payload_karte_und_grenze():
+    spec = importlib.util.spec_from_file_location("ausloesen", ROOT / "agent_wettstar" / "ausloesen.py")
+    au = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(au)
+    rn = _feld_vf()
+    karte = {"date": "2026-12-23", "races": {rn["race_id"]: rn}}
+    dg = {"datum": "2026-12-23", "rennen": [{"race_id": rn["race_id"], "status": "bearbeitet", "kandidaten": []}]}
+    ts, _ = au.tipps(karte, dg, "13:00")
+    assert [(t["nr"], t["klasse"], t.get("top_vf", False)) for t in ts] == [(2, "A", False), (3, "B", False), (4, "B", True)]
+    assert ts[2]["kennzeichen"] == "MODELL" and ts[2]["mq"] == 12.0 and "anteil" not in ts[2]
+    assert au.einsaetze(ts, 1000.0, "2026-12-23")[2]["einsatz"] == wr.einsatz_ab(0.10, 12.0, 1000.0, "B")
+    viele = [{**ts[2], "nr": 100 + i} for i in range(5)] + [{**ts[0], "nr": i} for i in range(1, 19)]   # 5 VF + 18 andere
+    behalten, weg = au.in_grenzen(viele)
+    assert len(behalten) == 20 and len(weg) == 3 and sum(not t.get("top_vf") for t in behalten) == 18
+    assert [t["nr"] for t in behalten[:3]] == [100, 101, 1]     # Reihenfolge bleibt
+    assert wr.markieren(karte) == 3 and karte["wettregel"]["top_vf"] == 1.1
+    mt = {x["no"]: x["power"].get("modell_tipp") for x in rn["runners"]}
+    assert mt[4]["top_vf"] is True and "gold" not in mt[4] and mt[3]["gold"] is True and mt[5] is None

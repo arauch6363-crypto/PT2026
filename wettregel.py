@@ -21,6 +21,10 @@ Dashboard-Vorgabe, ``einsatz``, ``schwellen``). Dieses Modul liest sie und entsc
   Modell-Rang relativ (Rang − 1) ÷ (Starter − 1) ≤ gold.rang_rel_max = 0,5 (beste Hälfte) das mit dem besten Modell-Rang (Gleichstand: höherer Value-Faktor, dann kleinere Nummer); kein zweiter Tipp, wenn es schon A/B ist. Es trägt
   ``klasse`` "B" (Einsatz wie B) und ``gold`` True. Ab demselben Eintrag ``claude_tipps`` false: der Wett-Agent bekommt
   keine NAP/BET mehr (``Regel.claude_tipps``, ausloesen.py liest es).
+- ab 23.12.2026 (Eintrag mit ``top_vf``) dazu das Pferd mit dem **höchsten Value-Faktor** (``top_vf_tipp``) unter denen mit
+  Value > 0 und Value-Faktor ≥ top_vf.vf_min = 1,10, gleich welcher Modell-Rang (Gleichstand: besserer Modell-Rang, dann
+  kleinere Nummer). Ist es schon A/B oder Gold, kommt keiner dazu (auch nicht der nächstbeste Value-Faktor). Es trägt
+  ``klasse`` "B" (Einsatz wie B) und ``top_vf`` True.
 - den **Einsatz** (``einsatz``): BET/MODELL max(Kelly-Teil × Kelly × Bank, Bank-Teil × Bank, Mindesteinsatz),
   NAP mit doppeltem Bank-Teil und Mindesteinsatz (Kelly-Teil nicht doppelt), auf volle Euro (halbe aufwärts).
   bet_multi.py im Wett-Agenten rechnet dieselbe Formel als eigene Kopie (läuft ohne Repo); ein Test hält beide gleich.
@@ -72,6 +76,7 @@ class Regel:
     claude_tipps: bool = True         # NAP/BET an den Wett-Agenten (ab 21.12.2026 aus)
     gold_vf: float | None = None      # Gold-Pferd: Value-Faktor mindestens (ab 21.12.2026 1,10); None = aus
     gold_rang_rel: float = 1.0        # Gold-Pferd: Modell-Rang relativ höchstens (ab 21.12.2026 0,5)
+    top_vf: float | None = None       # Pferd mit dem höchsten Value-Faktor: mindestens (ab 23.12.2026 1,10); None = aus
 
 
 def _eintraege(datei: Path = DATEI) -> list[dict]:
@@ -105,7 +110,8 @@ def regel(datum: str | None = None, datei: Path = DATEI) -> Regel:
                  rang1_wert=None if e.get("rang1_wert") is None else float(e["rang1_wert"]),
                  ab=_regel_ab(e), claude_tipps=bool(e.get("claude_tipps", True)),
                  gold_vf=None if not e.get("gold") else float(e["gold"]["vf_min"]),
-                 gold_rang_rel=float((e.get("gold") or {}).get("rang_rel_max", 1.0)))
+                 gold_rang_rel=float((e.get("gold") or {}).get("rang_rel_max", 1.0)),
+                 top_vf=None if not e.get("top_vf") else float(e["top_vf"]["vf_min"]))
 
 
 def _regel_ab(e: dict) -> RegelAB | None:
@@ -177,10 +183,11 @@ def modell_tipps(rennen: dict, r: Regel | None = None, wett: dict[int, float] | 
     r = r or regel()
     if r.ab is not None:
         out = modell_tipps_ab(rennen, r.ab, wett)
-        g = gold_tipp(rennen, r.gold_vf, r.gold_rang_rel, wett) if r.gold_vf is not None else None
-        if g is not None and g["no"] not in {t["no"] for t in out}:
-            out = sorted(out + [g], key=lambda t: t["no"])
-        return out
+        for z in (gold_tipp(rennen, r.gold_vf, r.gold_rang_rel, wett) if r.gold_vf is not None else None,
+                  top_vf_tipp(rennen, r.top_vf, wett) if r.top_vf is not None else None):
+            if z is not None and z["no"] not in {t["no"] for t in out}:
+                out.append(z)
+        return sorted(out, key=lambda t: t["no"])
     if wett is not None:
         raise ValueError("wett: nur mit Regel A/B")
     st = [x for x in rennen.get("runners") or [] if not x.get("nr") and x.get("no") is not None]
@@ -277,6 +284,21 @@ def gold_tipp(rennen: dict, vf_min: float = 1.10, rang_rel_max: float = 1.0,
                      f"Value-Faktor {_zahl_fmt(g['vf'])} ≥ {_zahl_fmt(vf_min)} → Einsatz wie B"}
 
 
+def top_vf_tipp(rennen: dict, vf_min: float = 1.10, wett: dict[int, float] | None = None) -> dict | None:
+    """Pferd mit dem höchsten Value-Faktor eines Rennens (ab 23.12.2026) unter den Pferden mit Value > 0 (Festkurs ×
+    Siegchance − 1) und Value-Faktor ≥ vf_min, ohne Grenze beim Modell-Rang; Gleichstand: besserer Modell-Rang, dann
+    kleinere Nummer. Einsatz wie Klasse B: {…, klasse "B", top_vf True, grund}. None, wenn kein Pferd passt."""
+    st = _starter(rennen, wett)
+    passend = [s for s in st if s["wert"] is not None and s["wert"] > WTOL
+               and s["vf"] is not None and s["vf"] >= vf_min - WTOL]
+    if not passend:
+        return None
+    t = min(passend, key=lambda s: (-s["vf"], s["mrang"], s["no"]))
+    return {**t, "klasse": "B", "top_vf": True,
+            "grund": f"Höchster Value-Faktor: {_zahl_fmt(t['vf'])} ≥ {_zahl_fmt(vf_min)} mit Value > 0 "
+                     f"(Modell-Rang {t['mrang']}/{len(st)}) → Einsatz wie B"}
+
+
 def einsatz_ab(p: float | None, fk: float, bank: float, klasse: str | None, r: RegelAB | None = None) -> int:
     """Einsatz nach Regel A/B in vollen Euro (halbe aufwärts): A (auch ohne Klasse) max(Kelly-Teil × Kelly × Bank,
     bank_teil_a × Bank, Mindesteinsatz); B min(max(Kelly-Teil × Kelly × Bank, bank_teil_b × Bank, Mindesteinsatz),
@@ -319,11 +341,11 @@ def markieren(daten: dict, r: Regel | None = None) -> int:
                                                    **({"klasse": t["klasse"], "grund": t["grund"]}
                                                       if "klasse" in t else {}),
                                                    **({"anteil": round(t["anteil"], 4)} if "anteil" in t else {}),
-                                                   **({"gold": True} if t.get("gold") else {})}
+                                                   **{k: True for k in ("gold", "top_vf") if t.get(k)}}
             n += 1
     daten["wettregel"] = {"rang_max": r.rang_max, "rang_immer": r.rang_immer, "vf_min": r.vf_min,
                           "einsatz": {"kelly": r.kelly, "bank_teil": r.bank_teil, "mindest": r.mindest,
                                       "nap_faktor": r.nap_faktor},
                           **({"ab": vars(r.ab)} if r.ab is not None else {}),
-                          "claude_tipps": r.claude_tipps, "gold_vf": r.gold_vf}
+                          "claude_tipps": r.claude_tipps, "gold_vf": r.gold_vf, "top_vf": r.top_vf}
     return n

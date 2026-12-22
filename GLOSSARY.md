@@ -205,7 +205,7 @@ Der mechanische Vorschlag der Karte nach ihrer Kelly-Regel, ohne Analyse.
 _Avoid_: Wette, Claude-Tipp
 
 **Modell-Tipp**:
-Ein Starter, den die Wettregel ohne Analyse spielt. Ab 16.12.2026 nach **Regel A/B**: Modell-Rang 1 mit Value > 0 und Value-Faktor ≥ 1,00, oder Modell-Rang 2 ebenso, wenn Rang 1 im Rennen keinen Value hat; höchstens einer je Rennen (außer bei Gleichstand im Modell-Rang), Kennzeichen A oder B (siehe Regel A/B). Bis 15.12.2026: Modell-Rang höchstens 3 (Rang 3 nur mit dem höchsten Kelly-Anteil), Value-Faktor ≥ 1,05, Value ≥ 0, mit Festkurs; dazu (ab 14.12.2026) jeder Modell-Rang 1 mit Value > 0, auch ohne Value-Faktor ≥ 1,05; Pferde mit NAP/BET bekommen keinen dazu. Karte und Wett-Agent (Kennzeichen MODELL) zeigen bzw. spielen dieselben.
+Ein Starter, den die Wettregel ohne Analyse spielt. Ab 16.12.2026 nach **Regel A/B**: Modell-Rang 1 mit Value > 0 und Value-Faktor ≥ 1,00, oder Modell-Rang 2 ebenso, wenn Rang 1 im Rennen keinen Value hat; höchstens einer je Rennen (außer bei Gleichstand im Modell-Rang), Kennzeichen A oder B (siehe Regel A/B). Dazu je Rennen, falls nicht schon Tipp und mit Einsatz wie B: ab 21.12.2026 das Gold-Pferd (bester Modell-Rang der besseren Feldhälfte mit Value > 0 und Value-Faktor ≥ 1,10), ab 23.12.2026 das Pferd mit dem höchsten Value-Faktor ≥ 1,10 mit Value > 0 (Kennzeichen VF). Bis 15.12.2026: Modell-Rang höchstens 3 (Rang 3 nur mit dem höchsten Kelly-Anteil), Value-Faktor ≥ 1,05, Value ≥ 0, mit Festkurs; dazu (ab 14.12.2026) jeder Modell-Rang 1 mit Value > 0, auch ohne Value-Faktor ≥ 1,05; Pferde mit NAP/BET bekommen keinen dazu. Karte und Wett-Agent (Kennzeichen MODELL) zeigen bzw. spielen dieselben.
 _Avoid_: Modell-Wette, Tipp ohne Zusatz
 
 **Durchgang**:
