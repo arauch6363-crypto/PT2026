@@ -5,8 +5,8 @@ weiteres** (`wettregel.json` `claude_tipps: false`, `gold`): keine Claude-Tipps 
 Regel A/B und dazu je Rennen das **Gold-Pferd**: unter den Pferden mit Value > 0, Value-Faktor ≥ 1,10 (goldener
 Rahmen der Karte) und Modell-Rang relativ (Rang − 1) ÷ (Starter − 1) ≤ 0,5 (beste Hälfte des Feldes) das mit dem besten Modell-Rang (Gleichstand: höherer Value-Faktor). Ist es schon ein A/B-Tipp, wird
 es nicht doppelt gewettet. Im Payload als MODELL mit `klasse` "B" (Einsatz wie B), `gold: true` und `grund` „Gold: …“;
-am Agenten selbst ändert sich nichts. **Ab 23.12.2026** nur noch
-**Regel A/B**: kein Gold-Pferd mehr, und **Modell C** (`top_vf`, je Rennen der höchste Value-Faktor ≥ 1,10 mit Value > 0) wird
+am Agenten selbst ändert sich nichts. **Ab 23.12.2026** unverändert
+Regel A/B und Gold-Pferd; **Modell C** (`top_vf`, je Rennen der höchste Value-Faktor ≥ 1,10 mit Value > 0) wird
 nur beobachtet (`wetten: false`: Karte und Dashboard, nicht im Payload). Mit `wetten: true` käme es als MODELL mit `klasse`
 "B", `top_vf: true` und fiele über der Grenze von 20 Tipps je Auslösung zuerst weg. **Ab 16.12.2026 Regel A/B**
 (`wettregel.json` `regel_ab`): A = Modell-Rang 1 mit Value > 0 und Value-Faktor ≥ 1,00, oder Modell-Rang 2 ebenso, wenn

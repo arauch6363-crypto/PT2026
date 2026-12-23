@@ -198,7 +198,7 @@
     },
     {
       "ab": "2026-12-23",
-      "grund": "Vom Nutzer am 23.12.2026 entschieden: der Wett-Agent spielt nur noch Regel A/B (Modell A und B). Modell C (höchster Value-Faktor ≥ top_vf.vf_min = 1,10 unter den Pferden mit Value > 0, am 22.12.2026 zum Wetten vorgesehen) wird nur beobachtet (top_vf.wetten false): Karte und Vorwärtstest im Dashboard ab hier, keine Wette. Das Gold-Pferd (ab 21.12.2026) entfällt. Weiter keine Claude-Tipps. Auswahl des Dashboards und Schwellen unverändert (Frist läuft weiter).",
+      "grund": "Vom Nutzer am 23.12.2026 entschieden: der Wett-Agent spielt weiter Regel A/B und das Gold-Pferd wie ab 21.12.2026. Modell C (höchster Value-Faktor ≥ top_vf.vf_min = 1,10 unter den Pferden mit Value > 0, am 22.12.2026 zum Wetten vorgesehen) wird nur beobachtet (top_vf.wetten false): Karte und Vorwärtstest im Dashboard ab hier, keine Wette. Weiter keine Claude-Tipps. Auswahl des Dashboards und Schwellen unverändert (Frist läuft weiter).",
       "filter": {
         "st": "ab",
         "wa": "sieg",
@@ -241,6 +241,10 @@
         "toto_kandidat": 0.1
       },
       "claude_tipps": false,
+      "gold": {
+        "vf_min": 1.1,
+        "rang_rel_max": 0.5
+      },
       "top_vf": {
         "vf_min": 1.1, "wetten": false
       }

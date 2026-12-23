@@ -465,13 +465,13 @@ def test_modell_c_kennzeichen_der_karte():
     assert "modell: tippKlasse(t)" in t and "{{ tw.modell }}" in t and "tippKlasse(T)" in t   # Tipp-Liste und Starter
 
 
-def test_ab_23_12_nur_a_und_b_modell_c_nur_beobachtet():
-    """Gültige Regel: der Wett-Agent bekommt nur A/B, kein Gold, kein Modell C; die Karte zeigt C ohne Einsatz."""
+def test_ab_23_12_modell_c_nur_beobachtet():
+    """Gültige Regel: der Wett-Agent bekommt A/B und Gold wie am 22.12., kein Modell C; die Karte zeigt C ohne Einsatz."""
     spec = importlib.util.spec_from_file_location("ausloesen", ROOT / "agent_wettstar" / "ausloesen.py")
     au = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(au)
     r = wr.regel("2026-12-23")
-    assert (r.gold_vf, r.top_vf, r.top_vf_wetten, r.claude_tipps) == (None, 1.1, False, False) and r == wr.regel()
+    assert (r.gold_vf, r.gold_rang_rel, r.top_vf, r.top_vf_wetten, r.claude_tipps) == (1.1, 0.5, 1.1, False, False) and r == wr.regel()
     assert wr.frist_ab() <= "2026-12-16"
     a, c = _feld_vf("20261223R1C1"), _feld_vf("20261223R1C2")
     c["runners"][1]["power"]["wert"] = 1.7                      # A-Pferd ist zugleich C
@@ -480,12 +480,12 @@ def test_ab_23_12_nur_a_und_b_modell_c_nur_beobachtet():
     dg = {"datum": "2026-12-23", "rennen": [{"race_id": x, "status": "bearbeitet", "kandidaten": []} for x in karte["races"]]}
     for _ in range(2):                                          # vor und nach dem Markieren der Karte gleich
         ts, _x = au.tipps(karte, dg, "13:00")
-        assert [(t["race_id"][-4:], t["nr"], t["klasse"]) for t in ts] == [("R1C1", 2, "A"), ("R1C2", 2, "A")]
-        assert not any(t.get("top_vf") or t.get("gold") for t in ts)
-        assert wr.markieren(karte) == 2
-    assert karte["wettregel"]["top_vf_wetten"] is False and karte["wettregel"]["gold_vf"] is None
+        assert [(t["race_id"][-4:], t["nr"], t["klasse"]) for t in ts] == [("R1C1", 2, "A"), ("R1C1", 3, "B"), ("R1C2", 2, "A")]
+        assert [bool(t.get("gold")) for t in ts] == [False, True, False] and not any(t.get("top_vf") for t in ts)
+        assert wr.markieren(karte) == 3
+    assert karte["wettregel"]["top_vf_wetten"] is False and karte["wettregel"]["gold_vf"] == 1.1
     mt = {x["no"]: x["power"].get("modell_tipp") for x in a["runners"]}
-    assert mt[4]["beobachten"] is True and "keine Wette" in mt[4]["grund"] and mt[3] is None and "beobachten" not in mt[2]
+    assert mt[4]["beobachten"] is True and "keine Wette" in mt[4]["grund"] and mt[3]["gold"] is True and "beobachten" not in mt[2] and "beobachten" not in mt[3]
     assert {x["no"]: x["power"]["modell_tipp"].get("auch_c") for x in c["runners"] if x["power"].get("modell_tipp")} == {2: True}
     t = (ROOT / "racecard_template.html").read_text(encoding="utf-8")
     assert "t.beobachten ? 'nur Test'" in t and "T.beobachten ? 'keine Wette'" in t and "filter(t => !t.beobachten)" in t

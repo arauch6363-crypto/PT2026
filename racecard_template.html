@@ -973,7 +973,7 @@ const SORTS = ["fair", "value", "kelly", "prono", "no"];
 // power.modell_tipp je Starter, daten.wettregel = Regel und Einsatz-Formel. Pferde mit NAP/BET nicht doppelt, solange
 // Claude-Tipps gespielt werden (ab 21.12.2026 WR.claude_tipps false). Gold-Pferd (gold): Einsatz wie B, angezeigt als „Gold“;
 // Pferd mit dem höchsten Value-Faktor (top_vf, ab 23.12.2026) = Modell C: Einsatz wie B, angezeigt als „C“;
-// ist das Pferd schon A/B oder Gold (auch_c): „B+C“, „Gold+C“. Ab 23.12.2026 ohne Gold, Modell C nur beobachtet
+// ist das Pferd schon A/B oder Gold (auch_c): „B+C“, „Gold+C“. Ab 23.12.2026 Modell C nur beobachtet
 // (WR.top_vf_wetten false, Tipp mit beobachten): in der Liste ohne Einsatz.
 let WR = { rang_max: 3, vf_min: 1.05, einsatz: { kelly: 0.125, bank_teil: 0.01, mindest: 5, nap_faktor: 2 } };
 function modellTipps(r){

@@ -21,7 +21,7 @@ Dashboard-Vorgabe, ``einsatz``, ``schwellen``). Dieses Modul liest sie und entsc
   Modell-Rang relativ (Rang − 1) ÷ (Starter − 1) ≤ gold.rang_rel_max = 0,5 (beste Hälfte) das mit dem besten Modell-Rang (Gleichstand: höherer Value-Faktor, dann kleinere Nummer); kein zweiter Tipp, wenn es schon A/B ist. Es trägt
   ``klasse`` "B" (Einsatz wie B) und ``gold`` True. Ab demselben Eintrag ``claude_tipps`` false: der Wett-Agent bekommt
   keine NAP/BET mehr (``Regel.claude_tipps``, ausloesen.py liest es).
-- ab 23.12.2026 nur noch Regel A/B: das Gold-Pferd entfällt, **Modell C** (Eintrag mit ``top_vf``, ``wetten`` false) wird nur
+- ab 23.12.2026 weiter Regel A/B und Gold-Pferd; **Modell C** (Eintrag mit ``top_vf``, ``wetten`` false) wird nur
   beobachtet: kein Modell-Tipp, der Wett-Agent bekommt es nicht; ``markieren`` schreibt es mit ``beobachten`` True für die
   Karte, das Dashboard führt den Vorwärtstest. Mit ``wetten`` true (Vorgabe) wäre es ein Tipp. Modell C ist, das Pferd mit dem höchsten Value-Faktor (``top_vf_tipp``) unter denen mit
   Value > 0 und Value-Faktor ≥ top_vf.vf_min = 1,10, gleich welcher Modell-Rang (Gleichstand: höherer Kelly-Anteil, dann
