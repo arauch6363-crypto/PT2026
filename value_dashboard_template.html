@@ -511,7 +511,7 @@ function regelAB(pool) {
 }
 // Modell C (wie wettregel.top_vf_waehlen): je Rennen der höchste Value-Faktor ≥ vf_min unter den Pferden mit Value > 0;
 // Gleichstand: höherer Kelly-Anteil, dann kleinere Nummer. Parameter aus wettregel.json (DATA.modell_c)
-const MC = Object.assign({vf_min: 1.1, seit: null, wetten: false}, (typeof DATA !== 'undefined' && DATA && DATA.modell_c) || {});
+const MC = Object.assign({vf_min: 1.1, seit: null, wetten: false, rang_rel_max: 1}, (typeof DATA !== 'undefined' && DATA && DATA.modell_c) || {});
 function modellC(pool) {                                          // Map race_id → Nummer
   const best = new Map(), kelly = r => r.wert / (r.fk_sieg - 1);
   for (const r of pool) {
@@ -521,10 +521,12 @@ function modellC(pool) {                                          // Map race_id
   }
   return new Map([...best].map(([rid, r]) => [rid, r.no]));
 }
-// Zeilen mit klasse der gewählten Modelle: A/B (mit ab), sonst C (mit c); auch_ab: Tipp nach Regel A/B (wie value_bets.modelle_spalten)
+// Zeilen mit klasse der gewählten Modelle: A/B (mit ab), sonst C (mit c); auch_ab: Tipp nach Regel A/B;
+// c_art der Modell-C-Pferde: ab (zugleich A/B), wette (bis Modell-Rang relativ rang_rel_max), test (wie value_bets.modelle_spalten)
 function modelle(pool, ab, c) {
   const nos = modellC(pool);
   return regelAB(pool).map(r => ({...r, auch_ab: !!r.klasse,
+    c_art: nos.get(r.race_id) !== r.no ? null : r.klasse ? 'ab' : Number.isFinite(r.mrang_rk) && r.mrang_rk <= MC.rang_rel_max + WTOL ? 'wette' : 'test',
     klasse: ab && r.klasse ? r.klasse : c && nos.get(r.race_id) === r.no ? 'C' : null}));
 }
 function auswahl(pool, f) {
@@ -873,7 +875,8 @@ function simulieren(pool, f, variant, start = 1000, wettart = 'ew') {
 // Regel A/B getrennt nach A gesamt, B, A ohne B (wie value_bets.ab_auswertung); von/bis JJJJMMTT einschließlich
 const AB_GRUPPEN = [['A gesamt', ['A', 'B']], ['B', ['B']], ['A ohne B', ['A']]];
 // Modell C für sich (simulieren mit modell_c ohne regel_ab), getrennt danach, ob das Pferd auch A/B-Tipp ist
-const C_GRUPPEN = [['C gesamt', [true, false]], ['C ohne A/B', [false]], ['C, zugleich A/B', [true]]];
+const C_GRUPPEN = [['C gesamt', ['ab', 'wette', 'test']], ['C, zugleich A/B', ['ab']], ['C ohne A/B', ['wette', 'test']],
+  ['davon gewettet', ['wette']], ['davon nur Test', ['test']]];
 function abAuswertung(bets, start = 1000, von = null, bis = null, gruppen = AB_GRUPPEN, spalte = 'klasse') {
   const cmp = (a, b) => a < b ? -1 : a > b ? 1 : 0;
   const b = bets.filter(x => x.klasse && x.date >= (von || '') && x.date <= (bis || '99999999'))
@@ -1452,13 +1455,13 @@ if (typeof module !== 'undefined') module.exports = {fktKlasse, simulieren, toto
     $('ab_rueck').innerHTML = tab(abAuswertung(res.bets, start, null, seit ? vorher : null));
     if (seit) $('ab_vor').innerHTML = tab(abAuswertung(res.bets, start, seit, null));
     $('mc_info').textContent = `Je Rennen das Pferd mit dem höchsten Value-Faktor ≥ ${nf(MC.vf_min, 2)} unter den Pferden mit Value > 0. Für sich gerechnet `
-      + `(eigene Bank ${nf(start, 0)} €, Einsatz und übrige Filter wie oben gewählt). „C ohne A/B“ sind die Wetten, die Modell C zusätzlich zu Regel A/B ${MC.wetten ? 'bringt' : 'bringen würde'}; das Gold-Pferd der Karte ist dabei nicht abgezogen.`
-      + (cSeit ? (MC.wetten ? ` Gewettet wird Modell C ab ${fd(cSeit)}` : ` Der Wett-Agent wettet Modell C nicht, es wird ab ${fd(cSeit)} nur im Vorwärtstest beobachtet`) + ': alles davor ist nur Rückblick.' : '');
+      + `(eigene Bank ${nf(start, 0)} €, Einsatz und übrige Filter wie oben gewählt). „C ohne A/B“ sind die Wetten, die Modell C zusätzlich zu Regel A/B ${MC.wetten ? 'bringt' : 'bringen würde'}.`
+      + (cSeit ? (MC.wetten ? ` Der Wett-Agent spielt davon ab ${fd(cSeit)} die Pferde bis Modell-Rang relativ ${nf(MC.rang_rel_max, 2)} („davon gewettet“, statt des Gold-Pferds), die übrigen sind nur Test` : ` Der Wett-Agent wettet Modell C nicht, es wird ab ${fd(cSeit)} nur im Vorwärtstest beobachtet`) + ': alles davor ist nur Rückblick.' : '');
     $('mc_rueck_titel').textContent = cSeit ? `Rückblick (bis ${fd(cVorher)})` : 'Alle Daten';
     $('mc_vor_titel').textContent = cSeit ? `Vorwärtstest (ab ${fd(cSeit)})` : '';
     $('mc_vor_titel').hidden = $('mc_vor').hidden = !cSeit;
-    $('mc_rueck').innerHTML = tab(abAuswertung(resC.bets, start, null, cVorher, C_GRUPPEN, 'auch_ab'));
-    if (cSeit) $('mc_vor').innerHTML = tab(abAuswertung(resC.bets, start, cSeit, null, C_GRUPPEN, 'auch_ab'));
+    $('mc_rueck').innerHTML = tab(abAuswertung(resC.bets, start, null, cVorher, C_GRUPPEN, 'c_art'));
+    if (cSeit) $('mc_vor').innerHTML = tab(abAuswertung(resC.bets, start, cSeit, null, C_GRUPPEN, 'c_art'));
   }
   function claudeTabelle() {
     const roi = x => ok(x) ? sg(100 * x, 0) + ' %' : '–';

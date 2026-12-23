@@ -193,11 +193,12 @@ def test_simulation_und_auswertung_python_gleich_js(tmp_path):
     pool = _zufallspool(tmp_path)
     faelle = _ab_faelle()
     daten = json.dumps(vb.dashboard_daten(pool))
-    js = _node(_sim_js() + f"\nconst pool = zeilen({daten});\nconst faelle = {json.dumps([[vars(f), v, w] for f, v, w in faelle])};\n"
+    regel = json.dumps({k: json.loads(daten)[k] for k in ("regel_ab", "modell_c")})      # wie auf der Seite: Parameter aus DATA
+    js = _node(f"const DATA = {regel};\n" + _sim_js() + f"\nconst pool = zeilen({daten});\nconst faelle = {json.dumps([[vars(f), v, w] for f, v, w in faelle])};\n"
                "console.log(JSON.stringify(faelle.map(([f, v, w]) => { const r = simulieren(pool, f, v, 1000, w);"
                " return {bets: r.bets.map(b => [b.race_id, b.no, b.klasse || null, b.stake_win, b.profit]),"
                " bank: r.kpi.bank, ab: abAuswertung(r.bets, 1000), vor: abAuswertung(r.bets, 1000, '20250912', null),"
-               " c: abAuswertung(r.bets, 1000, null, null, C_GRUPPEN, 'auch_ab')}; })));")
+               " c: abAuswertung(r.bets, 1000, null, null, C_GRUPPEN, 'c_art')}; })));")
     gesehen = set()
     for (f, v, w), j in zip(faelle, js):
         py = vb.simulate(pool, f, vb.StakingConfig(v, wettart=w))
@@ -205,9 +206,9 @@ def test_simulation_und_auswertung_python_gleich_js(tmp_path):
         assert j["bets"] == [[r, int(n), k, s, p] for r, n, k, s, p in
                              zip(b["race_id"], b["no"], b["klasse"], b["stake_win"], b["profit"])], (f, v)
         assert j["bank"] == py.kpi_dict["bank"]
-        c = vb.ab_auswertung(b, 1000, gruppen=vb.C_GRUPPEN, spalte="auch_ab") if f.modell_c and not f.regel_ab else []
+        c = vb.ab_auswertung(b, 1000, gruppen=vb.C_GRUPPEN, spalte="c_art") if f.modell_c and not f.regel_ab else []
         if c:
-            assert set(b["klasse"]) == {"C"} and c[0]["n"] == c[1]["n"] + c[2]["n"] == len(b) and c[1]["n"] and c[2]["n"]
+            assert set(b["klasse"]) == {"C"} and c[0]["n"] == c[1]["n"] + c[2]["n"] == len(b) and c[2]["n"] == c[3]["n"] + c[4]["n"] and all(g["n"] for g in c)
         for x, y in zip(j["ab"] + j["vor"] + (j["c"] if c else []),
                         vb.ab_auswertung(b, 1000) + vb.ab_auswertung(b, 1000, "20250912") + c):
             assert set(x) == set(y), (f, v)
@@ -244,7 +245,7 @@ def test_dashboard_bietet_regel_ab_an():
     assert 'id="alte_regel"' in html and 'id="ab_vor"' in html and 'id="ab_rueck"' in html
     d = vb.dashboard_daten(pd.DataFrame())
     assert d["vorgabe"]["ab"] is True and d["regel_ab"]["seit"] == "2026-12-16"
-    assert 'id="mc"' in html and d["modell_c"] == {"vf_min": 1.1, "seit": "2026-12-23", "wetten": False} and "mc" not in d["vorgabe"]
+    assert 'id="mc"' in html and d["modell_c"] == {"vf_min": 1.1, "seit": "2026-12-23", "wetten": True, "rang_rel_max": 0.5} and "mc" not in d["vorgabe"]
     assert "seit" in d["regel_ab"] and d["regel_ab"]["anteil_max"] == 0.2
 
 
@@ -465,27 +466,41 @@ def test_modell_c_kennzeichen_der_karte():
     assert "modell: tippKlasse(t)" in t and "{{ tw.modell }}" in t and "tippKlasse(T)" in t   # Tipp-Liste und Starter
 
 
-def test_ab_23_12_modell_c_nur_beobachtet():
-    """Gültige Regel: der Wett-Agent bekommt A/B und Gold wie am 22.12., kein Modell C; die Karte zeigt C ohne Einsatz."""
+def _ausloesen():
     spec = importlib.util.spec_from_file_location("ausloesen", ROOT / "agent_wettstar" / "ausloesen.py")
     au = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(au)
-    r = wr.regel("2026-12-23")
-    assert (r.gold_vf, r.gold_rang_rel, r.top_vf, r.top_vf_wetten, r.claude_tipps) == (1.1, 0.5, 1.1, False, False) and r == wr.regel()
-    assert wr.frist_ab() <= "2026-12-16"
-    a, c = _feld_vf("20261223R1C1"), _feld_vf("20261223R1C2")
-    c["runners"][1]["power"]["wert"] = 1.7                      # A-Pferd ist zugleich C
-    c["race_no"] = 2
-    karte = {"date": "2026-12-23", "races": {x["race_id"]: x for x in (a, c)}}
+    return au
+
+
+def test_ab_23_12_modell_c_bis_halbes_feld_statt_gold():
+    """Gültige Regel: A/B wie bisher, kein Gold; Modell C nur in der besseren Hälfte des Feldes, sonst „nur Test“ ohne Ersatz."""
+    au, r = _ausloesen(), wr.regel("2026-12-23")
+    assert (r.gold_vf, r.top_vf, r.top_vf_wetten, r.top_vf_rang_rel, r.claude_tipps) == (None, 1.1, True, 0.5, False) and r == wr.regel()
+    assert r.ab == wr.regel("2026-12-22").ab and wr.frist_ab() <= "2026-12-16"
+    a, b, c = (_feld_vf(f"20261223R1C{i}") for i in (1, 2, 3))   # a: C-Pferd Nr. 4 auf Rang 4/5 (0,75) → nur Test, Nr. 3 rückt nicht nach
+    b["runners"][2]["power"]["wert"] = 1.6                      # b: C-Pferd Nr. 3 auf Rang 3/5 (genau 0,5) → Wette
+    c["runners"][1]["power"]["wert"] = 1.7                      # c: C-Pferd ist der A-Tipp
+    b["race_no"], c["race_no"] = 2, 3
+    karte = {"date": "2026-12-23", "races": {x["race_id"]: x for x in (a, b, c)}}
     dg = {"datum": "2026-12-23", "rennen": [{"race_id": x, "status": "bearbeitet", "kandidaten": []} for x in karte["races"]]}
     for _ in range(2):                                          # vor und nach dem Markieren der Karte gleich
         ts, _x = au.tipps(karte, dg, "13:00")
-        assert [(t["race_id"][-4:], t["nr"], t["klasse"]) for t in ts] == [("R1C1", 2, "A"), ("R1C1", 3, "B"), ("R1C2", 2, "A")]
-        assert [bool(t.get("gold")) for t in ts] == [False, True, False] and not any(t.get("top_vf") for t in ts)
-        assert wr.markieren(karte) == 3
-    assert karte["wettregel"]["top_vf_wetten"] is False and karte["wettregel"]["gold_vf"] == 1.1
-    mt = {x["no"]: x["power"].get("modell_tipp") for x in a["runners"]}
-    assert mt[4]["beobachten"] is True and "keine Wette" in mt[4]["grund"] and mt[3]["gold"] is True and "beobachten" not in mt[2] and "beobachten" not in mt[3]
-    assert {x["no"]: x["power"]["modell_tipp"].get("auch_c") for x in c["runners"] if x["power"].get("modell_tipp")} == {2: True}
+        assert [(t["race_id"][-4:], t["nr"], t["klasse"], bool(t.get("top_vf"))) for t in ts] == [
+            ("R1C1", 2, "A", False), ("R1C2", 2, "A", False), ("R1C2", 3, "B", True), ("R1C3", 2, "A", False)]
+        assert not any(t.get("gold") or t.get("beobachten") for t in ts) and ts[2]["grund"].startswith("Modell C") and "relativ 0,50" in ts[2]["grund"]
+        assert wr.markieren(karte) == 4
+    assert au.einsaetze(ts, 1000.0, "2026-12-23")[2]["einsatz"] == wr.einsatz_ab(0.15, 9.0, 1000.0, "B")
+    assert (karte["wettregel"]["top_vf_wetten"], karte["wettregel"]["top_vf_rang_rel"], karte["wettregel"]["gold_vf"]) == (True, 0.5, None)
+    mt = lambda rn: {x["no"]: x["power"]["modell_tipp"] for x in rn["runners"] if x["power"].get("modell_tipp")}
+    assert set(mt(a)) == {2, 4} and mt(a)[4]["beobachten"] is True and "keine Wette" in mt(a)[4]["grund"]
+    assert set(mt(b)) == {2, 3} and "beobachten" not in mt(b)[3] and set(mt(c)) == {2} and mt(c)[2]["auch_c"] is True
+
+
+def test_modell_c_nur_beobachten():
+    """top_vf.wetten false: Modell C nie im Payload, auf der Karte ohne Einsatz."""
+    r, rn = replace(wr.regel("2026-12-22"), top_vf=1.1, top_vf_wetten=False), _feld_vf()
+    assert [t["no"] for t in wr.modell_tipps(rn, r)] == [2, 3] and wr.beobachtet(rn, r)["no"] == 4
+    assert wr.markieren({"date": "2026-12-23", "races": {"a": rn}}, r) == 2 and rn["runners"][3]["power"]["modell_tipp"]["beobachten"] is True
     t = (ROOT / "racecard_template.html").read_text(encoding="utf-8")
     assert "t.beobachten ? 'nur Test'" in t and "T.beobachten ? 'keine Wette'" in t and "filter(t => !t.beobachten)" in t

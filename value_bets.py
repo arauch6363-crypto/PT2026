@@ -810,22 +810,28 @@ def regel_ab_spalten(pool: pd.DataFrame, r: "wettregel.RegelAB | None" = None) -
 
 def modelle_spalten(pool: pd.DataFrame, ab: bool = True, c: bool = False) -> pd.DataFrame:
     """regel_ab_spalten für die gewählten Modelle: klasse "A"/"B" (mit ab), sonst "C" (mit c, Modell C), sonst None;
-    auch_ab: das Pferd ist Tipp nach Regel A/B, auch wenn nur Modell C gewählt ist. Wie modelle im Dashboard."""
+    auch_ab: das Pferd ist Tipp nach Regel A/B, auch wenn nur Modell C gewählt ist; c_art (nur Modell-C-Pferde): "ab" zugleich
+    A/B, "wette" bis Modell-Rang relativ wettregel top_vf.rang_rel_max, "test" darüber (nur beobachtet). Wie modelle im Dashboard."""
     p = regel_ab_spalten(pool)
     p["auch_ab"] = p["klasse"].notna()
+    rel = pd.to_numeric(p["mrang_rk"], errors="coerce") if "mrang_rk" in p else pd.Series(np.nan, index=p.index)
+    grenze = wettregel.modell_c()["rang_rel_max"] + wettregel.WTOL
+    p["c_art"] = pd.Series([None if not i else "ab" if a else "wette" if m <= grenze else "test"
+                            for i, a, m in zip(p["ist_c"], p["auch_ab"], rel)], index=p.index, dtype=object)
     p["klasse"] = pd.Series([k if ab and isinstance(k, str) else "C" if c and i else None
                              for k, i in zip(p["klasse"], p["ist_c"])], index=p.index, dtype=object)
     return p
 
 
 AB_GRUPPEN = (("A gesamt", ("A", "B")), ("B", ("B",)), ("A ohne B", ("A",)))
-C_GRUPPEN = (("C gesamt", (True, False)), ("C ohne A/B", (False,)), ("C, zugleich A/B", (True,)))
+C_GRUPPEN = (("C gesamt", ("ab", "wette", "test")), ("C, zugleich A/B", ("ab",)), ("C ohne A/B", ("wette", "test")),
+             ("davon gewettet", ("wette",)), ("davon nur Test", ("test",)))
 
 
 def ab_auswertung(bets: pd.DataFrame, start_bank: float = START_BANK, von: str | None = None,
                   bis: str | None = None, gruppen=AB_GRUPPEN, spalte: str = "klasse") -> list[dict]:
     """Wetten der Regel A/B getrennt nach A gesamt, B und A ohne B (Spalte klasse; für Modell C allein: gruppen=C_GRUPPEN,
-    spalte="auch_ab"), Zeitraum von/bis (JJJJMMTT,
+    spalte="c_art"), Zeitraum von/bis (JJJJMMTT,
     einschließlich). Je Gruppe: n, siege, trefferquote, platzquote, gewinn, einsatz, roi, roi_ohne_top3 (ohne die 3
     Wetten mit dem größten Gewinn), wochen_plus/wochen (ISO-Wochen mit Gewinn > 0 / mit Wetten), rueckgang (größter
     Rückgang der Bank start_bank + kumulierter Gewinn der Gruppe, € und Anteil am Höchststand), fk_mittel, toto_mittel
@@ -1080,7 +1086,7 @@ def simulate(pool: pd.DataFrame, filters: FilterConfig = None,
                 "bank_start": bank_start,
                 "klasse": r.get("klasse") if isinstance(r.get("klasse"), str) else None,
                 "anteil": None if pd.isna(r.get("anteil", np.nan)) else float(r["anteil"]),
-                "auch_ab": bool(r.get("auch_ab", False)),
+                "auch_ab": bool(r.get("auch_ab", False)), "c_art": r.get("c_art"),
             })
         bank = round_half_up(bank_start + gw_s + gw_p, 2)
         tage.append({"date": tag, "bank_start": bank_start, "bets": n_tag,
