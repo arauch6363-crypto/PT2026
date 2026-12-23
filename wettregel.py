@@ -15,7 +15,7 @@ Dashboard-Vorgabe, ``einsatz``, ``schwellen``). Dieses Modul liest sie und entsc
   Value hat (fehlt er: kein Value); Rang 3+ nie, höchstens 1 je Rennen (bei Gleichstand im Modell-Rang alle gleichrangigen). B = A und Value-Anteil ≤ anteil_max, Value-Anteil
   = Pferde mit Modell-Rang ≥ 4 und Value > 0 ÷ max(Starter − 3, 1). Einsatz (``einsatz_ab``): A wie bisher
   max(⅛ Kelly, 1 %, 5 €), B min(max(⅛ Kelly, 1,5 %, 5 €), 3 %) der Bank. value_bets und das Dashboard rechnen dieselbe
-  Regel (``value_bets.regel_ab_spalten`` bzw. ``regelAB`` im Template); ein Test hält sie gleich.
+  Regel (``value_bets.regel_spalten`` bzw. ``regelZeilen`` im Template); ein Test hält sie gleich.
 - ab 21.12.2026 (Eintrag mit ``gold``) zusätzlich das **Gold-Pferd** (``gold_tipp``): unter den Pferden mit goldenem
   Rahmen der Karte (Value-Faktor power.wert ≥ gold.vf_min = 1,10) mit Value > 0 (Festkurs × power.sieg − 1) und
   Modell-Rang relativ (Rang − 1) ÷ (Starter − 1) ≤ gold.rang_rel_max = 0,5 (beste Hälfte) das mit dem besten Modell-Rang (Gleichstand: höherer Value-Faktor, dann kleinere Nummer); kein zweiter Tipp, wenn es schon A/B ist. Es trägt
@@ -23,7 +23,7 @@ Dashboard-Vorgabe, ``einsatz``, ``schwellen``). Dieses Modul liest sie und entsc
   keine NAP/BET mehr (``Regel.claude_tipps``, ausloesen.py liest es).
 - ab 23.12.2026 ohne Gold-Pferd, dafür **Modell C** (Eintrag mit ``top_vf``, ``top_vf_tipp``): das Pferd mit dem höchsten
   Value-Faktor unter denen mit Value > 0 und Value-Faktor ≥ top_vf.vf_min = 1,10 (Gleichstand: höherer Kelly-Anteil, dann
-  kleinere Nummer; dieselbe Auswahl wie im Dashboard „höchstens 1 je Rennen nach Value-Faktor“, Value-Faktor ab 1,1).
+  kleinere Nummer; dieselbe Auswahl wie die Dashboard-Filter „höchstens 1 je Rennen nach Value-Faktor“, Value-Faktor ab 1,1).
   Gewettet nur, wenn sein Modell-Rang relativ ≤ top_vf.rang_rel_max = 0,5 ist (bessere Hälfte); sonst kein Tipp und kein
   Ersatz, ``markieren`` schreibt es mit ``beobachten`` True nur für die Karte (ebenso alle bei ``wetten`` false). Ist es
   schon A/B oder Gold, kommt keiner dazu (auch nicht der nächstbeste Value-Faktor); der Tipp trägt dann ``auch_c`` True.
@@ -34,7 +34,8 @@ Dashboard-Vorgabe, ``einsatz``, ``schwellen``). Dieses Modul liest sie und entsc
 
 Wer es nutzt: der Wett-Agent (``agent_wettstar/ausloesen.py``), die Karte (``markieren`` schreibt je Starter
 ``power.modell_tipp`` und ``daten.wettregel`` in die Kartendaten, die HTML zeigt nur an) und das Value-Dashboard
-(``value_bets`` setzt die Vorgabe aus ``dashboard_vorgabe``).
+(``value_bets`` setzt die Vorgabe aus ``dashboard_vorgabe``; ``regeln`` liefert die Tabelle aller Regeln mit Status und
+Definition, die aktiven sind der Default, ``regel_parameter`` die Parameter für die Rückrechnung).
 
 Nur Standardbibliothek.
 """
@@ -42,6 +43,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
+from datetime import date, timedelta
 from functools import lru_cache
 from pathlib import Path
 
@@ -62,6 +64,7 @@ class RegelAB:
 
 
 AB_VORGABE = RegelAB()
+EINSATZ_WIE_B = ("B", "C", "C-Test", "Gold")   # Klassen (value_bets.regel_spalten) mit dem Einsatz von B
 WTOL = 1e-6                      # „hat Value“: Value > WTOL (wie die Dashboard-Auswahl, value_bets.TOL)
 
 
@@ -142,20 +145,114 @@ def regel_ab_seit(datei: Path = DATEI) -> str | None:
     return next((e["ab"] for e in _eintraege(datei) if e.get("regel_ab") is not None), None)
 
 
-def modell_c(datei: Path = DATEI) -> dict:
-    """Modell C (höchster Value-Faktor) für das Dashboard: {"vf_min": aus dem jüngsten Eintrag mit ``top_vf``, "seit":
-    ``ab`` des ersten (Beginn des Vorwärtstests), "wetten": ob es der Wett-Agent spielt,
-    "rang_rel_max": nur bis zu diesem Modell-Rang relativ}; ohne Eintrag 1,10, None, False, 1,0."""
-    r = regel(datei=datei)
-    es = [e for e in _eintraege(datei) if e.get("top_vf")]
-    return {"vf_min": float(es[-1]["top_vf"]["vf_min"]), "seit": es[0]["ab"],
-            "wetten": r.top_vf is not None and r.top_vf_wetten, "rang_rel_max": r.top_vf_rang_rel} if es \
-        else {"vf_min": 1.1, "seit": None, "wetten": False, "rang_rel_max": 1.0}
+def _laufzeit(wert, datei: Path = DATEI) -> tuple[str, str | None, Regel] | None:
+    """Letzte Laufzeit einer Regel: (seit, bis, Regel des letzten Eintrags). wert(Regel) = ihre Parameter oder None (aus);
+    geänderte Parameter beginnen eine neue Laufzeit. bis = Tag vor dem Eintrag ohne sie, None = läuft. Nie an: None."""
+    es = _eintraege(datei)
+    rs = [regel(e["ab"], datei) for e in es]
+    ws = [wert(r) for r in rs]
+    an = [i for i, w in enumerate(ws) if w is not None]
+    if not an:
+        return None
+    ende = start = an[-1]
+    while start > 0 and ws[start - 1] == ws[ende]:
+        start -= 1
+    bis = None if ende == len(es) - 1 else str(date.fromisoformat(es[ende + 1]["ab"]) - timedelta(days=1))
+    return es[start]["ab"], bis, rs[ende]
+
+
+_AB = lambda r: r.ab                                                                       # Parameter je Regel oder None
+_GOLD = lambda r: (r.gold_vf, r.gold_rang_rel) if r.ab is not None and r.gold_vf is not None else None
+_C = lambda r: (r.top_vf, r.top_vf_rang_rel) if r.ab is not None and r.top_vf is not None else None
+_C_WETTE = lambda r: _C(r) if r.top_vf_wetten else None
+_ALT = lambda r: (r.rang_max, r.rang_immer, r.vf_min) if r.ab is None else None
+_RANG1 = lambda r: r.rang1_wert if r.ab is None else None
+
+
+def regel_parameter(datei: Path = DATEI) -> dict:
+    """Parameter aller Regeln für die Rückrechnung (value_bets, Dashboard), je aus dem jüngsten Eintrag, der sie nennt:
+    {"ab": RegelAB als dict, "gold"/"c": {vf_min, rang_rel_max}, "alt": {rang_max, rang_immer, vf_min, rang1_wert}};
+    None, wenn es die Regel nie gab."""
+    gold, c, alt, r1 = (_laufzeit(w, datei) for w in (_GOLD, _C, _ALT, _RANG1))
+    return {"ab": dict(vars(regel_ab(datei=datei))),
+            "gold": gold and {"vf_min": gold[2].gold_vf, "rang_rel_max": gold[2].gold_rang_rel},
+            "c": c and {"vf_min": c[2].top_vf, "rang_rel_max": c[2].top_vf_rang_rel},
+            "alt": alt and {"rang_max": alt[2].rang_max, "rang_immer": alt[2].rang_immer, "vf_min": alt[2].vf_min,
+                            "rang1_wert": r1 and r1[2].rang1_wert}}
+
+
+def regeln(datei: Path = DATEI) -> list[dict]:
+    """Alle Modell-Regeln, die der Wett-Agent spielt oder gespielt hat, für die Tabelle „Regeln“ des Dashboards:
+    [{key, name, teile, status, seit, bis, unter, info}]. teile: Klassen aus value_bets.regel_spalten; status: "aktiv" (gilt im
+    jüngsten Eintrag), "test" (nur beobachtet) oder "beendet"; unter: Teil der Regel darüber; info: Definition und Einsatz.
+    Die erste Zeile „Alle aktiven Regeln“ ist die Vorgabe des Dashboards (dieselben Tipps wie der Wett-Agent), seit =
+    Beginn der jüngsten aktiven Regel. Reihenfolge: aktiv, test, beendet (zuletzt beendete zuerst)."""
+    z = _zahl_fmt
+    pz = lambda x: f"{100 * x:g}".replace(".", ",") + " %"
+    a, e = regel_ab(datei=datei), regel(datei=datei)
+    bruch = lambda k: "⅛ Kelly" if k == 0.125 else f"{z(k)} × Kelly"
+    ein_a = f"Einsatz: der höchste Wert aus {bruch(a.kelly)}, {pz(a.bank_teil_a)} der Bank und {a.mindest:g} €."
+    ein_b = (f"Einsatz: der höchste Wert aus {bruch(a.kelly)}, {pz(a.bank_teil_b)} der Bank und {a.mindest:g} €, "
+             f"höchstens {pz(a.deckel_b)} der Bank.")
+    ein_alt = f"Einsatz: der höchste Wert aus {bruch(e.kelly)}, {pz(e.bank_teil)} der Bank und {e.mindest:g} €."
+    liste = []
+
+    def dazu(key, name, teile, lauf, info, status=None, unter=False):
+        if lauf:
+            liste.append({"key": key, "name": name, "teile": teile, "status": status or ("beendet" if lauf[1] else "aktiv"),
+                          "seit": lauf[0], "bis": lauf[1], "unter": unter, "info": info})
+
+    ab, gold, c, cw, alt, r1 = (_laufzeit(w, datei) for w in (_AB, _GOLD, _C, _C_WETTE, _ALT, _RANG1))
+    anteil = "Value-Anteil = Pferde mit Modell-Rang 4 oder schlechter und Value > 0, geteilt durch (Starter − 3)."
+    dazu("ab", "Regel A/B", ["A", "B"], ab,
+         f"Modell-Rang 1 mit Value > 0 und Value-Faktor ≥ {z(a.vf_min)}. Hat Rang 1 keinen Value, gilt dasselbe für "
+         "Modell-Rang 2. Höchstens 1 Wette je Rennen, bei Gleichstand im Modell-Rang alle gleichrangigen. Der Einsatz "
+         "richtet sich nach der Klasse A oder B.")
+    dazu("a", "Klasse A", ["A"], ab, f"Wetten der Regel A/B mit Value-Anteil über {z(a.anteil_max)}. {anteil} {ein_a}", unter=True)
+    dazu("b", "Klasse B", ["B"], ab, f"Wetten der Regel A/B mit Value-Anteil bis {z(a.anteil_max)}. {anteil} {ein_b}", unter=True)
+    if c:
+        vf, rel = z(c[2].top_vf), c[2].top_vf_rang_rel
+        gleich = " Kein anderes Pferd rückt nach. Gezählt sind nur Pferde, die nicht schon Tipp nach Regel A/B sind."
+        # nie gewettet oder nicht mehr gewettet, aber noch beobachtet: „nur Test“
+        test = "test" if c[1] is None and (cw is None or cw[1]) else None
+        dazu("c", "Modell C", ["C"], c if test else cw or c,
+             f"Je Rennen das Pferd mit dem höchsten Value-Faktor ab {vf} unter den Pferden mit Value > 0"
+             + (f", nur wenn sein Modell-Rang in der besseren Hälfte des Feldes liegt (relativ ≤ {z(rel)})." if rel == 0.5
+                else f", nur bis Modell-Rang relativ {z(rel)}." if rel < 1 else ".") + gleich + " " + ein_b, test)
+        if rel < 1:
+            dazu("c_test", "Modell C, hinterer Rang", ["C-Test"], c,
+                 f"Dieselbe Auswahl wie Modell C, aber Modell-Rang relativ über {z(rel)}. Der Wett-Agent wettet diese Pferde "
+                 f"nicht, sie werden nur beobachtet. {ein_b}", None if c[1] else "test")
+    if gold:
+        dazu("gold", "Gold-Pferd", ["Gold"], gold,
+             f"Je Rennen das Pferd mit dem besten Modell-Rang unter denen mit Value > 0, Value-Faktor ≥ {z(gold[2].gold_vf)} und "
+             f"Modell-Rang relativ ≤ {z(gold[2].gold_rang_rel)}, soweit nicht schon Tipp nach Regel A/B. {ein_b}")
+    if r1:
+        dazu("rang1", "Rang 1 mit Value", ["Rang 1"], r1,
+             "Zusatz zur alten Modell-Regel: jedes Pferd mit Modell-Rang 1 und Value > 0, das wegen seines Value-Faktors nicht "
+             f"schon Tipp der alten Regel war. {ein_alt}")
+    if alt:
+        dazu("alt", "Alte Modell-Regel", ["Alt"], alt,
+             f"Modell-Rang bis {alt[2].rang_max} und Value-Faktor ≥ {z(alt[2].vf_min)}"
+             + (f"; Rang {alt[2].rang_max} nur mit dem höchsten Kelly-Anteil der passenden Pferde im Rennen" if alt[2].rang_immer < alt[2].rang_max else "")
+             + f". {ein_alt}")
+    folge = {"aktiv": 0, "test": 1, "beendet": 2}
+    liste.sort(key=lambda x: (folge[x["status"]], -int((x["bis"] or "0").replace("-", ""))))
+    aktiv = [x for x in liste if x["status"] == "aktiv" and not x["unter"]]
+    if aktiv:
+        namen = " und ".join(x["name"] for x in aktiv)
+        liste.insert(0, {"key": "aktiv", "name": "Alle aktiven Regeln", "teile": [k for x in aktiv for k in x["teile"]],
+                         "status": "aktiv", "seit": max(x["seit"] for x in aktiv), "bis": None, "unter": False,
+                         "info": f"Was der Wett-Agent zurzeit spielt: {namen}, jedes Pferd nur einmal, mit dem Einsatz der "
+                                 "jeweiligen Regel. Das ist der Default der Seite. Der Vorwärtstest beginnt mit der "
+                                 "jüngsten aktiven Regel."})
+    return liste
 
 
 def dashboard_vorgabe(datum: str | None = None, datei: Path = DATEI) -> dict:
-    """Filter-Vorgabe des Value-Dashboards (dieselben Felder wie VORGABE im Template)."""
-    return dict(eintrag(datum, datei).get("filter") or {})
+    """Filter-Vorgabe des Value-Dashboards (dieselben Felder wie VORGABE im Template). Ohne „ab“: welche Regeln gelten,
+    sagt ``regeln``."""
+    return {k: v for k, v in (eintrag(datum, datei).get("filter") or {}).items() if k != "ab"}
 
 
 SCHWELLEN_VORGABE = {"toto_value_b": 0.0, "toto_kandidat": 0.10}   # Toto-Schwellen (Q28, Q12), bis die Datei welche nennt
@@ -215,23 +312,32 @@ def modell_tipps(rennen: dict, r: Regel | None = None, wett: dict[int, float] | 
         raise ValueError("wett: nur mit Regel A/B")
     st = [x for x in rennen.get("runners") or [] if not x.get("nr") and x.get("no") is not None]
     ps = [_zahl((x.get("power") or {}).get("sieg")) for x in st]
-    passend, rang1 = [], []
+    starter = []
     for x, p in zip(st, ps):
         fk, vf = _zahl((x.get("fk") or {}).get("sieg")), _zahl((x.get("power") or {}).get("wert"))
         if p is None or not (fk and fk > 1) or fk * p - 1 < -1e-9:
             continue
-        mrang = 1 + sum(1 for q in ps if q is not None and q > p)
-        t = {"no": int(x["no"]), "horse": x.get("horse"), "fk": fk, "p": p, "mrang": mrang,
-             "vf": vf, "wert": fk * p - 1, "kelly": (fk * p - 1) / (fk - 1)}
-        if vf is not None and mrang <= r.rang_max and vf >= r.vf_min - 1e-9:
-            passend.append(t)
-        elif r.rang1_wert is not None and mrang == 1 and t["wert"] > r.rang1_wert + 1e-9:
-            rang1.append(t)
-    out = []
+        starter.append({"no": int(x["no"]), "horse": x.get("horse"), "fk": fk, "p": p,
+                        "mrang": 1 + sum(1 for q in ps if q is not None and q > p),
+                        "vf": vf, "wert": fk * p - 1, "kelly": (fk * p - 1) / (fk - 1)})
+    gew = alt_rennen(starter, r)
+    return sorted((t for t in starter if t["no"] in gew), key=lambda t: t["no"])
+
+
+def alt_rennen(starter: list[dict], r: Regel) -> dict[int, str]:
+    """Modell-Regel bis 15.12.2026 aus den Pferden eines Rennens mit Value ≥ 0 [{no, mrang, wert, vf, kelly}]: {no: "Alt"}
+    für Modell-Rang ≤ rang_max mit Value-Faktor ≥ vf_min (über rang_immer nur mit dem höchsten Kelly-Anteil der passenden)
+    und {no: "Rang 1"} für Modell-Rang 1 mit Value > rang1_wert, soweit nicht schon "Alt"."""
+    passend = [t for t in starter if t["vf"] is not None and t["mrang"] <= r.rang_max and t["vf"] >= r.vf_min - 1e-9]
+    out = {}
     if passend:
         bester = min(passend, key=lambda t: (-t["kelly"], t["no"]))
-        out = [t for t in passend if t["mrang"] <= r.rang_immer or t is bester]
-    return sorted(out + rang1, key=lambda t: t["no"])
+        out = {t["no"]: "Alt" for t in passend if t["mrang"] <= r.rang_immer or t is bester}
+    if r.rang1_wert is not None:
+        for t in starter:
+            if t["mrang"] == 1 and t["wert"] > r.rang1_wert + 1e-9 and t not in passend:
+                out[t["no"]] = "Rang 1"
+    return out
 
 
 def _zahl_fmt(x: float) -> str:
@@ -297,18 +403,27 @@ def gold_tipp(rennen: dict, vf_min: float = 1.10, rang_rel_max: float = 1.0,
     Pferd passt."""
     st = _starter(rennen, wett)
     rel = lambda s: (s["mrang"] - 1) / (len(st) - 1) if len(st) > 1 else 0.0
-    gold = [s for s in st if s["wert"] is not None and s["wert"] > WTOL
-            and s["vf"] is not None and s["vf"] >= vf_min - WTOL and rel(s) <= rang_rel_max + WTOL]
-    if not gold:
+    g = gold_waehlen([{**s, "rel": rel(s)} for s in st], vf_min, rang_rel_max)
+    if g is None:
         return None
-    g = min(gold, key=lambda s: (s["mrang"], -s["vf"], s["no"]))
+    g.pop("rel")
     return {**g, "klasse": "B", "gold": True,
             "grund": f"Gold: bester Modell-Rang ({g['mrang']}/{len(st)}, relativ {_zahl_fmt(rel(g))}) mit Value > 0 und "
                      f"Value-Faktor {_zahl_fmt(g['vf'])} ≥ {_zahl_fmt(vf_min)} → Einsatz wie B"}
 
 
+def gold_waehlen(starter: list[dict], vf_min: float, rang_rel_max: float) -> dict | None:
+    """Gold-Pferd eines Rennens aus [{no, mrang, rel, wert, vf, …}] (auch für value_bets.regel_spalten): bester Modell-Rang
+    unter Value > 0, Value-Faktor ≥ vf_min und Modell-Rang relativ (rel) ≤ rang_rel_max; Gleichstand: höherer
+    Value-Faktor, dann kleinere Nummer."""
+    passend = [s for s in starter if s.get("wert") is not None and s["wert"] > WTOL
+               and s.get("vf") is not None and s["vf"] >= vf_min - WTOL
+               and s.get("rel") is not None and s["rel"] <= rang_rel_max + WTOL]
+    return min(passend, key=lambda s: (s["mrang"], -s["vf"], s["no"])) if passend else None
+
+
 def top_vf_waehlen(starter: list[dict], vf_min: float = 1.10) -> dict | None:
-    """Modell C eines Rennens aus [{no, wert, vf, kelly, …}] (auch für value_bets.regel_ab_spalten): höchster Value-Faktor
+    """Modell C eines Rennens aus [{no, wert, vf, kelly, …}] (auch für value_bets.regel_spalten): höchster Value-Faktor
     ≥ vf_min unter den Pferden mit Value > 0; Gleichstand: höherer Kelly-Anteil, dann kleinere Nummer."""
     passend = [s for s in starter if s.get("wert") is not None and s["wert"] > WTOL
                and s.get("vf") is not None and s["vf"] >= vf_min - WTOL]
@@ -342,10 +457,10 @@ def beobachtet(rennen: dict, r: Regel) -> dict | None:
 
 def einsatz_ab(p: float | None, fk: float, bank: float, klasse: str | None, r: RegelAB | None = None) -> int:
     """Einsatz nach Regel A/B in vollen Euro (halbe aufwärts): A (auch ohne Klasse) max(Kelly-Teil × Kelly × Bank,
-    bank_teil_a × Bank, Mindesteinsatz); B und Modell C min(max(Kelly-Teil × Kelly × Bank, bank_teil_b × Bank, Mindesteinsatz),
+    bank_teil_a × Bank, Mindesteinsatz); B, Modell C und Gold-Pferd min(max(Kelly-Teil × Kelly × Bank, bank_teil_b × Bank, Mindesteinsatz),
     deckel_b × Bank). Ohne p (oder Festkurs ≤ 1) entfällt der Kelly-Teil."""
     r = r or regel_ab()
-    b = klasse in ("B", "C")
+    b = klasse in EINSATZ_WIE_B
     teile = [r.mindest, bank * (r.bank_teil_b if b else r.bank_teil_a)]
     if p and fk and fk > 1:
         teile.append(bank * (float(p) * fk - 1) / (fk - 1) * r.kelly)

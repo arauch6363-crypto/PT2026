@@ -42,7 +42,7 @@ def test_dashboard_bekommt_juengsten_eintrag_als_vorgabe():
     import pandas as pd
     import value_bets as vb
     d = vb.dashboard_daten(pd.DataFrame())
-    assert d["vorgabe"] == _eintraege()[-1]["filter"]
+    assert d["vorgabe"] == {k: v for k, v in _eintraege()[-1]["filter"].items() if k != "ab"}   # Regel A/B: wettregel.regeln
     assert set(d["vorgabe"]) <= set(_vorgabe_dashboard()), "jedes Feld der Wettregel kennt das Dashboard"
     html = (ROOT / "value_dashboard_template.html").read_text(encoding="utf-8")
     assert f'<option value="{d["vorgabe"]["st"]}"' in html, "Einsatz-Variante der Wettregel im Dashboard wählbar"
