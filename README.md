@@ -948,25 +948,28 @@ vergleicht beide Rechnungen über Node.
   FK-Abfrage (`fk.toto` der Karte) als z = (ln(FK/Toto) − μ) / σ, Klassen < −2σ, −2σ … −1σ, ±1σ, +1σ … +2σ, > +2σ;
   μ = −0,047, σ = 0,377 aus 10 Karten 23.11.–02.12.2026 (1 377 Starter; Anteile 1,9 / 13,0 / 71,0 / 11,5 / 2,6 %,
   Grenzen FK/Toto 0,45 · 0,65 · 1,39 · 2,03; `vb.FKT_MITTEL`, `vb.FKT_SD`). Ohne Toto-Stand fällt das Pferd heraus,
-  sobald nicht alle Klassen gewählt sind. Der Toto-Abzug ist fest 18 %. Vorgabe ist die Tipp-Strategie: ⅛ Kelly, nur Sieg,
-  Wert ≥ 0,2, Kelly-Anteil ≥ 5 %, höchstens 7 je Veranstaltung und 1 je Rennen; „Auf Vorgabe zurück“ stellt sie
-  wieder her. Modus (`max`/`rank`/`rel`) und Top-Wert gibt es nur noch in Python (`vb.FilterConfig`).
-- **Modell C** (`wettregel.json` `top_vf`; der Wett-Agent spielt es ab 23.12.2026 statt des Gold-Pferds, aber nur bis Modell-Rang relativ
-  `rang_rel_max` 0,5, darüber nur Test): Haken „Modell C“ (`modell_c`; allein oder zusammen mit
-  Regel A/B, jedes Pferd nur einmal), Einsatz wie B. Die eigene Tabelle unter Regel A/B rechnet Modell C für sich mit eigener
-  Bank: C gesamt, zugleich A/B, ohne A/B, davon gewettet (bis zur Rang-Grenze) und davon nur Test; Rückblick bis 22.12.2026, Vorwärtstest ab
-  23.12.2026. Nicht Teil der Vorgabe, damit die Frist der ehrlichen Bewertung weiterläuft. Die Karte zeigt C ohne
-  Einsatz („nur Test“) und A+C oder B+C, wenn der Tipp zugleich Modell C ist.
-- **Regel A/B** (ab 16.12.2026 die Vorgabe aus `wettregel.json`): Haken „Regel A/B“ (`regel_ab`, `regelAB` im Template,
-  dieselbe Rechnung wie `wettregel.ab_rennen`), Einsatz „gestaffelt A/B“ (`ab`: A max(⅛ Kelly, 1 %, 5 €), B
-  min(max(⅛ Kelly, 1,5 %, 5 €), 3 %)) und „1 € fest“ (`level1`). Der Bereich „Regel A/B“ zeigt A gesamt, B und A ohne B
-  (`vb.ab_auswertung` / `abAuswertung`: Wetten, Siege, Treffer- und Platzquote, Gewinn, ROI, ROI ohne die 3 größten
-  Gewinne, Wochen im Plus, größter Rückgang, Ø Festkurs, Ø Toto-Endquote) getrennt als **Rückblick** (bis 15.12.2026,
-  auf diesen Daten ist die Regel gebaut) und **Vorwärtstest** (ab 16.12.2026). „Alte Modell-Regel“ stellt die bisherige
-  Vorgabe ein (Rang ≤ 3, Rang 3 nur mit höchstem Kelly, Value-Faktor ≥ 1,05, Einsatz wie Wett-Agent).
-  Bei Gleichstand im Modell-Rang werden alle gleichrangigen passenden Pferde gewettet.
-  Rückrechnung 18.10.–15.12.2026 (1 € Sieg, 5 % Steuer, ohne Zinseszins): A 411 Wetten, 115 Siege, +254,35 €
-  (ROI +62 %), B 304 / 91 / +228,70 € (+75 %); `tests/test_regel_ab.py` mit `REGEL_AB_DASHBOARD=…/value_dashboard.html`.
+  sobald nicht alle Klassen gewählt sind. Der Toto-Abzug ist fest 18 %. Der Knopf „Default“ stellt die Vorgabe
+  wieder her (siehe Regeln). Modus (`max`/`rank`/`rel`) und Top-Wert gibt es nur noch in Python (`vb.FilterConfig`).
+- **Regeln** (Block unter der Strategie, `wettregel.regeln`): eine Tabelle mit allen Modell-Regeln, die der Wett-Agent spielt oder
+  gespielt hat, mit Status (aktiv / nur Test / beendet) und Laufzeit: alle aktiven zusammen, Regel A/B (dazu Klasse A und
+  B einzeln), Modell C, Modell C hinterer Rang (nur Test), Gold-Pferd, Rang 1 mit Value, alte Modell-Regel, zum Vergleich
+  „Ohne Regel“. Status, Laufzeit und Definition kommen aus den Einträgen in `wettregel.json`; ein neuer Eintrag ändert
+  Tabelle und Default von selbst. Der Infoknopf je Zeile zeigt Definition und Einsatz.
+  - **Zeile antippen** wählt die Regel; Signale, Wochen, Bank, Verlauf, Picks und Toto-Teil zeigen dann nur ihre Wetten.
+    Die Filter im Strategie-Kasten schränken zusätzlich ein.
+  - **Default** (Knopf im Strategie-Kasten, Start der Seite) = alle aktiven Regeln mit dem Einsatz des Wett-Agenten
+    (Einsatz „wie Wett-Agent“, `ab`: Klasse A max(⅛ Kelly, 1 %, 5 €), B, Modell C und Gold min(max(⅛ Kelly, 1,5 %, 5 €), 3 %), alte
+    Regeln max(⅛ Kelly, 1 %, 5 €)).
+  - Jede Regel ist für sich gerechnet (eigene Bank ab 1.000 €; `vb.regel_auswertung` / `regelAuswertung`: Wetten, ROI,
+    Gewinn, Siege, Treffer- und Platzquote, ROI ohne die 3 größten Gewinne, Wochen im Plus, größter Rückgang, Ø Festkurs,
+    Ø Toto-Endquote). Oben alle Renntage (Rückblick), darunter der **Vorwärtstest** nur der aktiven Regeln ab ihrem
+    Start, Bank dort neu ab 1.000 €.
+  - Auswahl: `vb.FilterConfig(regeln=("A", "B"))` / `regelZeilen` im Template, Klassen `vb.REGEL_TEILE`. Modell C und Gold
+    zählen nur Pferde, die nicht schon A/B-Tipp sind, wie beim Wett-Agenten; ein Test hält beide gleich.
+  - Die Frist der ehrlichen Bewertung im Toto-Teil gilt weiter für Regel A/B (ab 16.12.2026). Ist eine Regel gewählt, die
+    später begann (auch der Default mit Modell C), trennt der Toto-Teil ab ihrem Start.
+  - Rückrechnung 18.10.–15.12.2026 (1 € Sieg, 5 % Steuer, ohne Zinseszins): Regel A/B 411 Wetten, 115 Siege, +254,35 €
+    (ROI +62 %), Klasse B 304 / 91 / +228,70 € (+75 %); `tests/test_regel_ab.py` mit `REGEL_AB_DASHBOARD=…/value_dashboard.html`.
 - **Zum Toto ausgezahlt** (Kachel in „Bank & Ergebnis“): dieselben Picks und Einsätze, aber das Sieg-Bein zur
   Toto-Endquote statt zum Festkurs und ohne die 5 % Wettsteuer (beim Toto fällt keine an) (`totoErgebnis`); Gewinn, ROI und Unterschied zum FK. Ohne Toto-Endquote
   zählt der Festkurs, das Platz-Bein (Each-Way) bleibt beim Festkurs (keine Toto-Platzquoten im Pool).

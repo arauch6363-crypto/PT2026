@@ -147,7 +147,7 @@ Die Modell-Regel ab 16.12.2026 (`wettregel.json` `regel_ab`). **A**: Modell-Rang
 _Avoid_: Strategie A/B des Toto-Schattenmodus (das sind andere Strategien)
 
 **Modell C**:
-Je Rennen das Pferd mit dem höchsten Value-Faktor unter den Pferden mit Value > 0 und Value-Faktor ≥ 1,10, gleich welcher Modell-Rang (Gleichstand: höherer Kelly-Anteil); Einsatz wie B. Ab 23.12.2026 gewettet (statt des Gold-Pferds), aber nur bis Modell-Rang relativ 0,5 (bessere Feldhälfte, `wettregel.json` `top_vf.rang_rel_max`); liegt das Pferd darüber, zeigt die Karte „C · nur Test“ und kein anderes rückt nach. Bei einem A/B-Tipp steht „+C“ hinter dem Kennzeichen. Ein Pferd mit höherem Value-Faktor, aber Value ≤ 0 zählt nicht. Im Dashboard als eigene Tabelle und Haken „Modell C“.
+Je Rennen das Pferd mit dem höchsten Value-Faktor unter den Pferden mit Value > 0 und Value-Faktor ≥ 1,10, gleich welcher Modell-Rang (Gleichstand: höherer Kelly-Anteil); Einsatz wie B. Ab 23.12.2026 gewettet (statt des Gold-Pferds), aber nur bis Modell-Rang relativ 0,5 (bessere Feldhälfte, `wettregel.json` `top_vf.rang_rel_max`); liegt das Pferd darüber, zeigt die Karte „C · nur Test“ und kein anderes rückt nach. Bei einem A/B-Tipp steht „+C“ hinter dem Kennzeichen. Ein Pferd mit höherem Value-Faktor, aber Value ≤ 0 zählt nicht. Im Dashboard eine Zeile der Tabelle „Regeln“ (ohne die Pferde, die schon A/B-Tipp sind), die nur beobachteten als „Modell C, hinterer Rang“.
 _Avoid_: Strategie C des Toto-Schattenmodus (Toto-Kandidat), VF-Regel
 
 **Wettregel**:

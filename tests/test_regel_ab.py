@@ -167,14 +167,14 @@ def test_einsatz_dashboard_und_karte_gleich_python():
 # ------------------------------------------------------------------ Dashboard-Rechnung (value_bets ↔ JS)
 
 def _f(**kw):
-    return vb.FilterConfig(minw=0.0, mode="none", regel_ab=True, **kw)
+    return vb.FilterConfig(minw=0.0, mode="none", **{"regeln": ("A", "B"), **kw})
 
 
-def test_regel_ab_spalten_im_pool():
+def test_regel_spalten_im_pool():
     pool = pd.DataFrame({"date": "20261216", "race": "R1C1", "race_id": "R1", "no": [1, 2, 5, 6],
                          "n": 8, "wert": [-0.05, 0.4, 0.3, 0.2], "vf": [1.2, 1.0, 1.1, 1.1], "fk_sieg": [2.5, 6.0, 20.0, 30.0],
                          "mrang": [1, 2, 4, 6], "rank_fq": [1, 2, 4, 6]})
-    p = vb.regel_ab_spalten(pool).set_index("no")
+    p = vb.regel_spalten(pool).set_index("no")
     assert p.loc[2, "klasse"] == "A" and p["klasse"].notna().sum() == 1       # Anteil 2 ÷ 5 = 0,4
     assert abs(p.loc[1, "anteil"] - 0.4) < 1e-12
     assert list(vb.auswahl(pool, _f())["no"]) == [2]
@@ -185,20 +185,21 @@ def _ab_faelle():
     return [(_f(), "ab", "sieg"), (_f(), "level1", "sieg"), (_f(), "agent", "sieg"), (_f(), "kelly8", "ew"),
             (_f(min_kelly=0.03), "ab", "sieg"), (_f(fk_min=3, fk_max=20), "ab", "ew"),
             (vb.FilterConfig(minw=0.0, mode="none"), "ab", "sieg"),           # ohne Regel: Einsatz wie A
-            (vb.FilterConfig(minw=0.0, mode="none", modell_c=True), "ab", "sieg"),                  # Modell C für sich
-            (_f(modell_c=True), "ab", "sieg"), (_f(modell_c=True, fk_max=20), "level1", "ew")]       # A/B und C zusammen
+            *[(_f(regeln=(k,)), "ab", "sieg") for k in vb.REGEL_TEILE],                          # jede Klasse für sich
+            (_f(regeln=("A", "B", "C")), "ab", "sieg"), (_f(regeln=vb.REGEL_TEILE), "ab", "ew"),
+            (_f(regeln=("A", "B", "C"), fk_max=20), "level1", "ew"),
+            (_f(regeln=("C", "C-Test"), top_wert_rennen=True), "ab", "sieg")]    # „höchster je Rennen“ gegen alle Starter
 
 
 def test_simulation_und_auswertung_python_gleich_js(tmp_path):
-    pool = _zufallspool(tmp_path)
+    pool = _zufallspool(tmp_path, tage=8)
     faelle = _ab_faelle()
     daten = json.dumps(vb.dashboard_daten(pool))
-    regel = json.dumps({k: json.loads(daten)[k] for k in ("regel_ab", "modell_c")})      # wie auf der Seite: Parameter aus DATA
+    regel = json.dumps({"regel_parameter": json.loads(daten)["regel_parameter"]})      # wie auf der Seite: Parameter aus DATA
     js = _node(f"const DATA = {regel};\n" + _sim_js() + f"\nconst pool = zeilen({daten});\nconst faelle = {json.dumps([[vars(f), v, w] for f, v, w in faelle])};\n"
                "console.log(JSON.stringify(faelle.map(([f, v, w]) => { const r = simulieren(pool, f, v, 1000, w);"
                " return {bets: r.bets.map(b => [b.race_id, b.no, b.klasse || null, b.stake_win, b.profit]),"
-               " bank: r.kpi.bank, ab: abAuswertung(r.bets, 1000), vor: abAuswertung(r.bets, 1000, '20250912', null),"
-               " c: abAuswertung(r.bets, 1000, null, null, C_GRUPPEN, 'c_art')}; })));")
+               " bank: r.kpi.bank, werte: regelAuswertung(r.bets, 1000)}; })));")
     gesehen = set()
     for (f, v, w), j in zip(faelle, js):
         py = vb.simulate(pool, f, vb.StakingConfig(v, wettart=w))
@@ -206,28 +207,73 @@ def test_simulation_und_auswertung_python_gleich_js(tmp_path):
         assert j["bets"] == [[r, int(n), k, s, p] for r, n, k, s, p in
                              zip(b["race_id"], b["no"], b["klasse"], b["stake_win"], b["profit"])], (f, v)
         assert j["bank"] == py.kpi_dict["bank"]
-        c = vb.ab_auswertung(b, 1000, gruppen=vb.C_GRUPPEN, spalte="c_art") if f.modell_c and not f.regel_ab else []
-        if c:
-            assert set(b["klasse"]) == {"C"} and c[0]["n"] == c[1]["n"] + c[2]["n"] == len(b) and c[2]["n"] == c[3]["n"] + c[4]["n"] and all(g["n"] for g in c)
-        for x, y in zip(j["ab"] + j["vor"] + (j["c"] if c else []),
-                        vb.ab_auswertung(b, 1000) + vb.ab_auswertung(b, 1000, "20250912") + c):
-            assert set(x) == set(y), (f, v)
-            for k in x:
-                assert x[k] == pytest.approx(y[k], abs=1e-9) if isinstance(y[k], float) else x[k] == y[k], (f, v, k)
-        if f.regel_ab:
+        y = vb.regel_auswertung(b, 1000)
+        assert set(j["werte"]) == set(y)
+        for k, x in j["werte"].items():
+            assert x == pytest.approx(y[k], abs=1e-9) if isinstance(y[k], float) else x == y[k], (f.regeln, v, k, x, y[k], y)
+        if f.regeln:
+            assert set(b["klasse"]) <= set(f.regeln)
             gesehen |= set(b["klasse"])
-    assert gesehen == {"A", "B", "C"}, "Zufallspool deckt alle Klassen ab"
+    assert gesehen == set(vb.REGEL_TEILE), "Zufallspool deckt alle Klassen ab"
 
 
-def test_ab_auswertung_kennzahlen():
+def test_klassen_wie_der_wett_agent():
+    """Jede Regel des Dashboards wählt dieselben Pferde wie wettregel.modell_tipps an den Tagen, an denen sie galt."""
+    import random
+    z = random.Random(11)
+    rennen = []
+    for i in range(800):
+        g = [z.gammavariate(1.2, 1) + 0.02 for _ in range(z.randint(3, 16))]
+        rennen.append({"race_id": f"20261223R1C{i}", "reunion": 1, "race_no": i, "runners": [
+            _gl(n + 1, x / sum(g), None if z.random() < 0.05 else round(max(1.1, z.uniform(0.6, 1.5) * sum(g) / x), 1),
+                None if z.random() < 0.05 else round(z.uniform(0.85, 1.25), 2)) for n, x in enumerate(g)]})
+    pool = vb.mit_wert(pd.DataFrame([p for r in rennen for p in vb._pferde_rennen(r, "20261223")]))
+    for tag, teile in (("2026-12-15", ("Alt", "Rang 1")), ("2026-12-16", ("A", "B")), ("2026-12-21", ("A", "B", "Gold")),
+                       ("2026-12-23", ("A", "B", "C"))):
+        r = wr.regel(tag)
+        b = vb.auswahl(pool, _f(regeln=teile))
+        assert set(b["klasse"]) == set(teile)
+        soll = {(rn["race_id"], t["no"]): "C" if t.get("top_vf") else "Gold" if t.get("gold") else t.get("klasse")
+                for rn in rennen for t in wr.modell_tipps(rn, r)}
+        ist = {(a, int(n)): k for a, n, k in zip(b["race_id"], b["no"], b["klasse"])}
+        assert set(ist) == set(soll), tag
+        assert tag == "2026-12-15" or ist == soll, tag
+    nur = [wr.beobachtet(rn, wr.regel("2026-12-23")) for rn in rennen]
+    test = vb.auswahl(pool, _f(regeln=("C-Test",)))
+    assert set(zip(test["race_id"], test["no"])) == {(rn["race_id"], n["no"]) for rn, n in zip(rennen, nur) if n}
+
+
+def test_regeln_liste_status_und_laufzeit(tmp_path):
+    L = {r["key"]: r for r in wr.regeln()}
+    kurz = {k: (r["status"], r["seit"], r["bis"], r["teile"]) for k, r in L.items()}
+    # Stand ab 23.12.2026; bei einem neuen Eintrag in wettregel.json hier nachziehen
+    assert kurz == {
+        "aktiv": ("aktiv", "2026-12-23", None, ["A", "B", "C"]), "ab": ("aktiv", "2026-12-16", None, ["A", "B"]),
+        "a": ("aktiv", "2026-12-16", None, ["A"]), "b": ("aktiv", "2026-12-16", None, ["B"]),
+        "c": ("aktiv", "2026-12-23", None, ["C"]), "c_test": ("test", "2026-12-23", None, ["C-Test"]),
+        "gold": ("beendet", "2026-12-21", "2026-12-22", ["Gold"]), "rang1": ("beendet", "2026-12-14", "2026-12-15", ["Rang 1"]),
+        "alt": ("beendet", "2026-12-07", "2026-12-15", ["Alt"])}
+    assert next(iter(L)) == "aktiv" and all(r["info"] and set(r["teile"]) <= set(vb.REGEL_TEILE) for r in L.values())
+    # eine Änderung in wettregel.json schlägt von selbst durch: C nur beobachtet, Gold wieder an
+    d = json.loads((ROOT / "wettregel.json").read_text(encoding="utf-8"))
+    neu = {**d["eintraege"][-1], "ab": "2027-01-10", "top_vf": {"vf_min": 1.1, "rang_rel_max": 0.5, "wetten": False},
+           "gold": {"vf_min": 1.2, "rang_rel_max": 0.5}}
+    (tmp_path / "w.json").write_text(json.dumps({"eintraege": d["eintraege"] + [neu]}), encoding="utf-8")
+    L = {r["key"]: r for r in wr.regeln(tmp_path / "w.json")}
+    assert L["aktiv"]["teile"] == ["A", "B", "Gold"] and L["aktiv"]["seit"] == L["gold"]["seit"] == "2027-01-10"
+    assert L["c"]["status"] == "test" and L["ab"]["seit"] == "2026-12-16"
+    assert wr.regel_parameter(tmp_path / "w.json")["gold"]["vf_min"] == 1.2
+
+
+def test_regel_auswertung_kennzahlen():
     bets = pd.DataFrame({
         "date": ["20261216", "20261216", "20261217", "20261223", "20261223"], "race_id": ["a", "b", "c", "d", "e"],
         "no": 1, "klasse": ["B", "A", "B", "B", "A"], "won": [True, False, False, True, False],
         "placed": [True, True, False, True, False], "stake": [10.0, 10.0, 10.0, 10.0, 10.0],
         "profit": [39.5, -10.5, -10.5, 9.5, -10.5], "fk_sieg": [5.0, 3.0, 8.0, 2.0, 4.0],
         "toto_end": [6.0, None, 9.0, 2.5, None]})
-    a, b, ob = vb.ab_auswertung(bets, 100)
-    assert (a["gruppe"], a["n"], a["siege"], b["n"], ob["n"]) == ("A gesamt", 5, 2, 3, 2)
+    a, b, ob = (vb.regel_auswertung(bets[bets["klasse"].isin(k)], 100) for k in (("A", "B"), ("B",), ("A",)))
+    assert (a["n"], a["siege"], b["n"], ob["n"]) == (5, 2, 3, 2)
     assert a["gewinn"] == 17.5 and a["roi"] == pytest.approx(17.5 / 50)
     assert a["roi_ohne_top3"] == pytest.approx(-21.0 / 20)                    # ohne 39,5 / 9,5 / −10,5 (erste)
     assert (a["wochen_plus"], a["wochen"]) == (1, 2)                          # KW 51: +8,0 · KW 52: −1,0
@@ -235,18 +281,18 @@ def test_ab_auswertung_kennzahlen():
     assert a["platzquote"] == 0.6 and a["trefferquote"] == 0.4
     assert a["fk_mittel"] == pytest.approx(4.4) and a["toto_mittel"] == pytest.approx(17.5 / 3)
     assert b["gewinn"] == 38.5 and ob["gewinn"] == -21.0
-    leer = vb.ab_auswertung(bets, 100, von="20270101")
-    assert [g["n"] for g in leer] == [0, 0, 0] and leer[0]["roi"] is None
+    leer = vb.regel_auswertung(bets.iloc[:0], 100)
+    assert leer["n"] == 0 and leer["roi"] is None and set(leer) == set(a)
 
 
-def test_dashboard_bietet_regel_ab_an():
+def test_dashboard_zeigt_regeln_statt_schalter():
     html = vb.TEMPLATE.read_text(encoding="utf-8")
-    assert '<option value="ab">' in html and '<option value="level1">' in html and 'id="ab"' in html
-    assert 'id="alte_regel"' in html and 'id="ab_vor"' in html and 'id="ab_rueck"' in html
+    assert '<option value="ab">' in html and '<option value="level1">' in html
+    assert 'id="regel_alle"' in html and 'id="regel_vor"' in html
+    assert not any(f'id="{x}"' in html for x in ("ab", "mc", "alte_regel"))          # keine Regel-Schalter im Filterblatt
     d = vb.dashboard_daten(pd.DataFrame())
-    assert d["vorgabe"]["ab"] is True and d["regel_ab"]["seit"] == "2026-12-16"
-    assert 'id="mc"' in html and d["modell_c"] == {"vf_min": 1.1, "seit": "2026-12-23", "wetten": True, "rang_rel_max": 0.5} and "mc" not in d["vorgabe"]
-    assert "seit" in d["regel_ab"] and d["regel_ab"]["anteil_max"] == 0.2
+    assert d["regeln"] == wr.regeln() and d["regel_parameter"] == wr.regel_parameter()
+    assert d["vorgabe"]["st"] == "ab" and "ab" not in d["vorgabe"]
 
 
 # ------------------------------------------------------------------ Wett-Agent
@@ -281,13 +327,13 @@ def test_kontrolle_rueckrechnung_18_10_bis_15_12():
     # Pferde, z. B. 20261021R2C4 zweimal Rang 2, 20261119R1C2 zweimal Rang 1)
     pool, d = _echter_pool()
     res = vb.simulate(pool, _f(), vb.StakingConfig("level1", wettart="sieg"))
-    a, b, _ = vb.ab_auswertung(res.bets_df, 1000)
+    a, b = (vb.regel_auswertung(res.bets_df[res.bets_df["klasse"].isin(k)], 1000) for k in (("A", "B"), ("B",)))
     assert (a["n"], a["siege"], a["gewinn"], round(100 * a["roi"])) == (411, 115, 254.35, 62)
     assert (b["n"], b["siege"], b["gewinn"], round(100 * b["roi"])) == (304, 91, 228.7, 75)
     assert res.bets_df.groupby("race_id").size().max() == 2
     js = _node(_sim_js() + f"\nconst pool = zeilen({json.dumps(d)}).filter(r => r.date >= '20261018' && r.date <= '20261215');\n"
                f"const r = simulieren(pool, {json.dumps(vars(_f()))}, 'level1', 1000, 'sieg');\n"
-               "console.log(JSON.stringify(abAuswertung(r.bets, 1000)));")
+               "console.log(JSON.stringify(['AB', 'B', 'A'].map(k => regelAuswertung(r.bets.filter(b => k.includes(b.klasse)), 1000))));")
     assert [(g["n"], g["siege"], g["gewinn"]) for g in js] == [(411, 115, 254.35), (304, 91, 228.7), (107, 24, 25.65)]
 
 
