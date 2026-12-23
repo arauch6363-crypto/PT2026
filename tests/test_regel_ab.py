@@ -5,6 +5,7 @@ Die Kontrolle auf echten Daten (18.10.–15.12.2026) läuft nur mit REGEL_AB_DAS
 value_dashboard.html (aus Drive, racecards/), sonst wird sie übersprungen.
 """
 import importlib.util
+from dataclasses import replace
 import itertools
 import json
 import os
@@ -243,7 +244,7 @@ def test_dashboard_bietet_regel_ab_an():
     assert 'id="alte_regel"' in html and 'id="ab_vor"' in html and 'id="ab_rueck"' in html
     d = vb.dashboard_daten(pd.DataFrame())
     assert d["vorgabe"]["ab"] is True and d["regel_ab"]["seit"] == "2026-12-16"
-    assert 'id="mc"' in html and d["modell_c"] == {"vf_min": 1.1, "seit": "2026-12-23"} and "mc" not in d["vorgabe"]
+    assert 'id="mc"' in html and d["modell_c"] == {"vf_min": 1.1, "seit": "2026-12-23", "wetten": False} and "mc" not in d["vorgabe"]
     assert "seit" in d["regel_ab"] and d["regel_ab"]["anteil_max"] == 0.2
 
 
@@ -362,6 +363,11 @@ def test_ausloesen_ab_21_12_ohne_claude_mit_gold():
 
 # ------------------------------------------------------------------ ab 23.12.2026: höchster Value-Faktor
 
+def _mit_c():
+    """Regel mit Gold und gewettetem Modell C (am 22.12.2026 gebaut, seit 23.12.2026 so nicht mehr gültig)."""
+    return replace(wr.regel("2026-12-22"), top_vf=1.1, top_vf_wetten=True)
+
+
 def _feld_vf(rid="20261223R1C1"):
     # Nr. 2 = A (Rang 1 ohne Value), Nr. 3 = Gold, Nr. 4 (Rang 4) höchster VF mit Value; Nr. 5 höherer VF, aber Value < 0;
     # Nr. 6 höchster VF, aber Nichtstarter
@@ -371,8 +377,8 @@ def _feld_vf(rid="20261223R1C1"):
 
 
 def test_top_vf_hoechster_faktor_mit_value_zusaetzlich():
-    r = wr.regel("2026-12-23")
-    assert r.top_vf == 1.1 and r.gold_vf == 1.1 and r.claude_tipps is False and wr.regel("2026-12-22").top_vf is None
+    r = _mit_c()
+    assert r.top_vf == 1.1 and r.gold_vf == 1.1 and wr.regel("2026-12-22").top_vf is None
     assert wr.frist_ab() <= "2026-12-16"
     ts = wr.modell_tipps(_feld_vf(), r)
     assert [(t["no"], t["klasse"], bool(t.get("gold")), bool(t.get("top_vf"))) for t in ts] == [
@@ -382,7 +388,7 @@ def test_top_vf_hoechster_faktor_mit_value_zusaetzlich():
 
 
 def test_top_vf_schon_tipp_oder_nicht_passend():
-    r = wr.regel("2026-12-23")
+    r = _mit_c()
     rn = _feld_vf()
     rn["runners"][2]["power"]["wert"] = 1.6                     # Gold-Pferd hat selbst den höchsten VF: kein zweites Pferd
     assert [t["no"] for t in wr.modell_tipps(rn, r)] == [2, 3]
@@ -421,7 +427,9 @@ def test_top_vf_wie_dashboard_eins_je_rennen_nach_value_faktor():
     assert regel == dash and len(regel) > 500 and gleichstand > 20
 
 
-def test_top_vf_in_payload_karte_und_grenze():
+def test_top_vf_in_payload_karte_und_grenze(monkeypatch):
+    c = _mit_c()
+    monkeypatch.setattr(wr, "regel", lambda *a, **k: c)
     spec = importlib.util.spec_from_file_location("ausloesen", ROOT / "agent_wettstar" / "ausloesen.py")
     au = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(au)
@@ -447,7 +455,7 @@ def test_modell_c_kennzeichen_der_karte():
     b["runners"][2]["power"]["wert"] = 1.6                      # Gold-Pferd ist zugleich C
     c["runners"][1]["power"]["wert"] = 1.7                      # A-Pferd ist zugleich C
     karte = {"date": "2026-12-23", "races": {"a": a, "b": b, "c": c}}
-    assert wr.markieren(karte) == 3 + 2 + 1
+    assert wr.markieren(karte, _mit_c()) == 3 + 2 + 1
     t = (ROOT / "racecard_template.html").read_text(encoding="utf-8")
     teil = t[t.index("let WR = "):t.index("function tippN(TR)")]
     out = _node(teil + f"\nconst D = {json.dumps(karte)};\nWR = D.wettregel;\n"
@@ -455,3 +463,29 @@ def test_modell_c_kennzeichen_der_karte():
     assert [[(no, k) for no, k, _ in r] for r in out] == [[(2, "A"), (3, "Gold"), (4, "C")], [(2, "A"), (3, "Gold+C")], [(2, "A+C")]]
     assert out[0][2][2] == wr.einsatz_ab(0.10, 12.0, 1000, "C")
     assert "modell: tippKlasse(t)" in t and "{{ tw.modell }}" in t and "tippKlasse(T)" in t   # Tipp-Liste und Starter
+
+
+def test_ab_23_12_modell_c_nur_beobachtet():
+    """Gültige Regel: der Wett-Agent bekommt A/B und Gold wie am 22.12., kein Modell C; die Karte zeigt C ohne Einsatz."""
+    spec = importlib.util.spec_from_file_location("ausloesen", ROOT / "agent_wettstar" / "ausloesen.py")
+    au = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(au)
+    r = wr.regel("2026-12-23")
+    assert (r.gold_vf, r.gold_rang_rel, r.top_vf, r.top_vf_wetten, r.claude_tipps) == (1.1, 0.5, 1.1, False, False) and r == wr.regel()
+    assert wr.frist_ab() <= "2026-12-16"
+    a, c = _feld_vf("20261223R1C1"), _feld_vf("20261223R1C2")
+    c["runners"][1]["power"]["wert"] = 1.7                      # A-Pferd ist zugleich C
+    c["race_no"] = 2
+    karte = {"date": "2026-12-23", "races": {x["race_id"]: x for x in (a, c)}}
+    dg = {"datum": "2026-12-23", "rennen": [{"race_id": x, "status": "bearbeitet", "kandidaten": []} for x in karte["races"]]}
+    for _ in range(2):                                          # vor und nach dem Markieren der Karte gleich
+        ts, _x = au.tipps(karte, dg, "13:00")
+        assert [(t["race_id"][-4:], t["nr"], t["klasse"]) for t in ts] == [("R1C1", 2, "A"), ("R1C1", 3, "B"), ("R1C2", 2, "A")]
+        assert [bool(t.get("gold")) for t in ts] == [False, True, False] and not any(t.get("top_vf") for t in ts)
+        assert wr.markieren(karte) == 3
+    assert karte["wettregel"]["top_vf_wetten"] is False and karte["wettregel"]["gold_vf"] == 1.1
+    mt = {x["no"]: x["power"].get("modell_tipp") for x in a["runners"]}
+    assert mt[4]["beobachten"] is True and "keine Wette" in mt[4]["grund"] and mt[3]["gold"] is True and "beobachten" not in mt[2] and "beobachten" not in mt[3]
+    assert {x["no"]: x["power"]["modell_tipp"].get("auch_c") for x in c["runners"] if x["power"].get("modell_tipp")} == {2: True}
+    t = (ROOT / "racecard_template.html").read_text(encoding="utf-8")
+    assert "t.beobachten ? 'nur Test'" in t and "T.beobachten ? 'keine Wette'" in t and "filter(t => !t.beobachten)" in t
