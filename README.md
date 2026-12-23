@@ -892,7 +892,7 @@ Ein zweiter Start am selben Tag bearbeitet nur Rennen, die noch in keinem Durchg
   `agent_wettstar/ausloesen.py` mit dessen Datei (siehe
   [agent_wettstar/README.md](agent_wettstar/README.md)): NAP/BET des Durchgangs plus MODELL-Tipps nach `wettregel.json` (ab 16.12.2026 Regel A/B mit Kennzeichen A/B,
   Value-Anteil, Begründung und gestaffeltem Einsatz; bis 15.12.2026 Modell-Rang ≤ 3 / Value-Faktor ≥ 1,05 und jeder Modell-Rang 1 mit Value > 0; ab 21.12.2026 ohne NAP/BET, dazu
-  das Gold-Pferd; ab 23.12.2026 dazu Modell C: je Rennen der höchste Value-Faktor ≥ 1,10 mit Value > 0, falls noch kein Tipp),
+  das Gold-Pferd; ab 23.12.2026 nur noch Regel A/B, ohne Gold-Pferd; Modell C wird nur beobachtet),
   als Festkurs-Siegwetten bei Wettstar, nur zum Festkurs beim Durchgang oder besser; Doppelschutz über die Sessions des
   Agenten.
 - **Format** einer Durchgang-Datei: `{"datum", "stand", "skill", "rennen": [{"race_id", "status" (bearbeitet,
@@ -951,10 +951,11 @@ vergleicht beide Rechnungen über Node.
   sobald nicht alle Klassen gewählt sind. Der Toto-Abzug ist fest 18 %. Vorgabe ist die Tipp-Strategie: ⅛ Kelly, nur Sieg,
   Wert ≥ 0,2, Kelly-Anteil ≥ 5 %, höchstens 7 je Veranstaltung und 1 je Rennen; „Auf Vorgabe zurück“ stellt sie
   wieder her. Modus (`max`/`rank`/`rel`) und Top-Wert gibt es nur noch in Python (`vb.FilterConfig`).
-- **Modell C** (`wettregel.json` `top_vf`, gewettet ab 23.12.2026): Haken „Modell C“ (`modell_c`; allein oder zusammen mit
+- **Modell C** (`wettregel.json` `top_vf`; `wetten: false`: ab 23.12.2026 nur beobachtet, der Wett-Agent spielt es nicht): Haken „Modell C“ (`modell_c`; allein oder zusammen mit
   Regel A/B, jedes Pferd nur einmal), Einsatz wie B. Die eigene Tabelle unter Regel A/B rechnet Modell C für sich mit eigener
   Bank: C gesamt, C ohne A/B (die zusätzlichen Wetten) und C, zugleich A/B; Rückblick bis 22.12.2026, Vorwärtstest ab
-  23.12.2026. Nicht Teil der Vorgabe, damit die Frist der ehrlichen Bewertung weiterläuft. Die Karte zeigt C, B+C, Gold+C.
+  23.12.2026. Nicht Teil der Vorgabe, damit die Frist der ehrlichen Bewertung weiterläuft. Die Karte zeigt C ohne
+  Einsatz („nur Test“) und A+C/B+C, wenn der Tipp zugleich Modell C ist.
 - **Regel A/B** (ab 16.12.2026 die Vorgabe aus `wettregel.json`): Haken „Regel A/B“ (`regel_ab`, `regelAB` im Template,
   dieselbe Rechnung wie `wettregel.ab_rennen`), Einsatz „gestaffelt A/B“ (`ab`: A max(⅛ Kelly, 1 %, 5 €), B
   min(max(⅛ Kelly, 1,5 %, 5 €), 3 %)) und „1 € fest“ (`level1`). Der Bereich „Regel A/B“ zeigt A gesamt, B und A ohne B

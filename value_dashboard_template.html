@@ -511,7 +511,7 @@ function regelAB(pool) {
 }
 // Modell C (wie wettregel.top_vf_waehlen): je Rennen der höchste Value-Faktor ≥ vf_min unter den Pferden mit Value > 0;
 // Gleichstand: höherer Kelly-Anteil, dann kleinere Nummer. Parameter aus wettregel.json (DATA.modell_c)
-const MC = Object.assign({vf_min: 1.1, seit: null}, (typeof DATA !== 'undefined' && DATA && DATA.modell_c) || {});
+const MC = Object.assign({vf_min: 1.1, seit: null, wetten: false}, (typeof DATA !== 'undefined' && DATA && DATA.modell_c) || {});
 function modellC(pool) {                                          // Map race_id → Nummer
   const best = new Map(), kelly = r => r.wert / (r.fk_sieg - 1);
   for (const r of pool) {
@@ -1452,9 +1452,8 @@ if (typeof module !== 'undefined') module.exports = {fktKlasse, simulieren, toto
     $('ab_rueck').innerHTML = tab(abAuswertung(res.bets, start, null, seit ? vorher : null));
     if (seit) $('ab_vor').innerHTML = tab(abAuswertung(res.bets, start, seit, null));
     $('mc_info').textContent = `Je Rennen das Pferd mit dem höchsten Value-Faktor ≥ ${nf(MC.vf_min, 2)} unter den Pferden mit Value > 0. Für sich gerechnet `
-      + `(eigene Bank ${nf(start, 0)} €, Einsatz und übrige Filter wie oben gewählt). „C ohne A/B“ sind die Wetten, die Modell C zusätzlich zu Regel A/B bringt; `
-      + 'das Gold-Pferd der Karte ist dabei nicht abgezogen.'
-      + (cSeit ? ` Gewettet wird Modell C ab ${fd(cSeit)}: alles davor ist nur Rückblick.` : '');
+      + `(eigene Bank ${nf(start, 0)} €, Einsatz und übrige Filter wie oben gewählt). „C ohne A/B“ sind die Wetten, die Modell C zusätzlich zu Regel A/B ${MC.wetten ? 'bringt' : 'bringen würde'}.`
+      + (cSeit ? (MC.wetten ? ` Gewettet wird Modell C ab ${fd(cSeit)}` : ` Der Wett-Agent wettet Modell C nicht, es wird ab ${fd(cSeit)} nur im Vorwärtstest beobachtet`) + ': alles davor ist nur Rückblick.' : '');
     $('mc_rueck_titel').textContent = cSeit ? `Rückblick (bis ${fd(cVorher)})` : 'Alle Daten';
     $('mc_vor_titel').textContent = cSeit ? `Vorwärtstest (ab ${fd(cSeit)})` : '';
     $('mc_vor_titel').hidden = $('mc_vor').hidden = !cSeit;

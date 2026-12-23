@@ -15,9 +15,9 @@ Aufruf am Ende der Aufgabe „Racecard-Durchgang“ (Schritt 8 in claude_projekt
   Durchgangs werden nicht gespielt, nur MODELL-Tipps (auch auf Pferde, die Claude als „wette“/„klein“ urteilt). Dazu
   je Rennen das Gold-Pferd (wettregel.gold_tipp: bester Modell-Rang unter Value > 0, Value-Faktor ≥ 1,10 und Modell-Rang relativ ≤ 0,5), wenn es nicht schon
   A/B ist, als MODELL mit "klasse" "B" (Einsatz wie B), "gold": true und "grund" „Gold: …“.
-- Ab 23.12.2026 (wettregel.json top_vf) dazu Modell C: je Rennen das Pferd mit dem höchsten Value-Faktor unter Value > 0 und
-  Value-Faktor ≥ 1,10 (wettregel.top_vf_tipp, jeder Modell-Rang), wenn es nicht schon A/B oder Gold ist, als MODELL mit
-  "klasse" "B", "top_vf": true und "grund" „Modell C: höchster Value-Faktor …“. Über den Grenzen je Auslösung fallen diese zuerst weg.
+- Ab 23.12.2026 nur noch Regel A/B: kein Gold-Pferd, Modell C (wettregel.json top_vf, höchster Value-Faktor je Rennen) wird mit
+  "wetten": false nur beobachtet und kommt nicht in den Payload. Mit "wetten": true käme es als MODELL mit "klasse" "B",
+  "top_vf": true und "grund" „Modell C: …“ und fiele über den Grenzen je Auslösung zuerst weg.
 - Keine Rennen für Araber/Anglo-Araber/AQPS (vollblut.karte_nicht_vollblut, derselbe Filter wie im Value-Dashboard).
 - Rennen, die in weniger als VORLAUF_MIN Minuten starten (Paris), werden weggelassen.
 - Keine Tipps: keine Session, Ausgabe {"gestartet": false, ...}.

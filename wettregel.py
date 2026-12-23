@@ -21,7 +21,9 @@ Dashboard-Vorgabe, ``einsatz``, ``schwellen``). Dieses Modul liest sie und entsc
   Modell-Rang relativ (Rang − 1) ÷ (Starter − 1) ≤ gold.rang_rel_max = 0,5 (beste Hälfte) das mit dem besten Modell-Rang (Gleichstand: höherer Value-Faktor, dann kleinere Nummer); kein zweiter Tipp, wenn es schon A/B ist. Es trägt
   ``klasse`` "B" (Einsatz wie B) und ``gold`` True. Ab demselben Eintrag ``claude_tipps`` false: der Wett-Agent bekommt
   keine NAP/BET mehr (``Regel.claude_tipps``, ausloesen.py liest es).
-- ab 23.12.2026 (Eintrag mit ``top_vf``) dazu **Modell C**, das Pferd mit dem höchsten Value-Faktor (``top_vf_tipp``) unter denen mit
+- ab 23.12.2026 nur noch Regel A/B: das Gold-Pferd entfällt, **Modell C** (Eintrag mit ``top_vf``, ``wetten`` false) wird nur
+  beobachtet: kein Modell-Tipp, der Wett-Agent bekommt es nicht; ``markieren`` schreibt es mit ``beobachten`` True für die
+  Karte, das Dashboard führt den Vorwärtstest. Mit ``wetten`` true (Vorgabe) wäre es ein Tipp. Modell C ist, das Pferd mit dem höchsten Value-Faktor (``top_vf_tipp``) unter denen mit
   Value > 0 und Value-Faktor ≥ top_vf.vf_min = 1,10, gleich welcher Modell-Rang (Gleichstand: höherer Kelly-Anteil, dann
   kleinere Nummer) – dieselbe Auswahl wie im Dashboard „höchstens 1 je Rennen nach Value-Faktor“, Value-Faktor ab 1,1. Ist es schon A/B oder Gold, kommt keiner dazu (auch nicht der nächstbeste Value-Faktor); der
   Tipp trägt dann ``auch_c`` True. Sonst ``klasse`` "B" (Einsatz wie B) und ``top_vf`` True. Karte und Dashboard zeigen „C“.
@@ -76,7 +78,8 @@ class Regel:
     claude_tipps: bool = True         # NAP/BET an den Wett-Agenten (ab 21.12.2026 aus)
     gold_vf: float | None = None      # Gold-Pferd: Value-Faktor mindestens (ab 21.12.2026 1,10); None = aus
     gold_rang_rel: float = 1.0        # Gold-Pferd: Modell-Rang relativ höchstens (ab 21.12.2026 0,5)
-    top_vf: float | None = None       # Pferd mit dem höchsten Value-Faktor: mindestens (ab 23.12.2026 1,10); None = aus
+    top_vf: float | None = None       # Modell C, höchster Value-Faktor: mindestens (ab 23.12.2026 1,10); None = aus
+    top_vf_wetten: bool = True        # Modell C wetten; False = nur beobachten (ab 23.12.2026)
 
 
 def _eintraege(datei: Path = DATEI) -> list[dict]:
@@ -111,7 +114,8 @@ def regel(datum: str | None = None, datei: Path = DATEI) -> Regel:
                  ab=_regel_ab(e), claude_tipps=bool(e.get("claude_tipps", True)),
                  gold_vf=None if not e.get("gold") else float(e["gold"]["vf_min"]),
                  gold_rang_rel=float((e.get("gold") or {}).get("rang_rel_max", 1.0)),
-                 top_vf=None if not e.get("top_vf") else float(e["top_vf"]["vf_min"]))
+                 top_vf=None if not e.get("top_vf") else float(e["top_vf"]["vf_min"]),
+                 top_vf_wetten=bool((e.get("top_vf") or {}).get("wetten", True)))
 
 
 def _regel_ab(e: dict) -> RegelAB | None:
@@ -137,9 +141,11 @@ def regel_ab_seit(datei: Path = DATEI) -> str | None:
 
 def modell_c(datei: Path = DATEI) -> dict:
     """Modell C (höchster Value-Faktor) für das Dashboard: {"vf_min": aus dem jüngsten Eintrag mit ``top_vf``, "seit":
-    ``ab`` des ersten (Beginn des Vorwärtstests)}; ohne Eintrag Vorgabe 1,10 und None."""
+    ``ab`` des ersten (Beginn des Vorwärtstests), "wetten": ob es der Wett-Agent spielt}; ohne Eintrag 1,10, None, False."""
     es = [e for e in _eintraege(datei) if e.get("top_vf")]
-    return {"vf_min": float(es[-1]["top_vf"]["vf_min"]), "seit": es[0]["ab"]} if es else {"vf_min": 1.1, "seit": None}
+    return {"vf_min": float(es[-1]["top_vf"]["vf_min"]), "seit": es[0]["ab"],
+            "wetten": regel(datei=datei).top_vf is not None and regel(datei=datei).top_vf_wetten} if es \
+        else {"vf_min": 1.1, "seit": None, "wetten": False}
 
 
 def dashboard_vorgabe(datum: str | None = None, datei: Path = DATEI) -> dict:
@@ -195,7 +201,8 @@ def modell_tipps(rennen: dict, r: Regel | None = None, wett: dict[int, float] | 
             if z is None:
                 continue
             if z["no"] not in {t["no"] for t in out}:
-                out.append(z)
+                if r.top_vf_wetten or not z.get("top_vf"):   # sonst nur beobachten (beobachtet)
+                    out.append(z)
             elif z.get("top_vf"):                        # schon A/B oder Gold: nur vermerken
                 out = [{**t, "auch_c": True} if t["no"] == z["no"] else t for t in out]
         return sorted(out, key=lambda t: t["no"])
@@ -316,6 +323,17 @@ def top_vf_tipp(rennen: dict, vf_min: float = 1.10, wett: dict[int, float] | Non
                      f"(Modell-Rang {t['mrang']}/{len(st)}) → Einsatz wie B"}
 
 
+def beobachtet(rennen: dict, r: Regel) -> dict | None:
+    """Modell C, wenn es nur beobachtet wird (top_vf_wetten False) und das Pferd kein Modell-Tipp ist: wie top_vf_tipp mit
+    beobachten True. Nur für die Anzeige der Karte, nie für den Wett-Agenten."""
+    if r.ab is None or r.top_vf is None or r.top_vf_wetten:
+        return None
+    t = top_vf_tipp(rennen, r.top_vf)
+    if t is None or t["no"] in {m["no"] for m in modell_tipps(rennen, r)}:
+        return None
+    return {**t, "beobachten": True, "grund": t["grund"].replace("→ Einsatz wie B", "→ nur beobachten, keine Wette")}
+
+
 def einsatz_ab(p: float | None, fk: float, bank: float, klasse: str | None, r: RegelAB | None = None) -> int:
     """Einsatz nach Regel A/B in vollen Euro (halbe aufwärts): A (auch ohne Klasse) max(Kelly-Teil × Kelly × Bank,
     bank_teil_a × Bank, Mindesteinsatz); B und Modell C min(max(Kelly-Teil × Kelly × Bank, bank_teil_b × Bank, Mindesteinsatz),
@@ -343,7 +361,8 @@ def einsatz(p: float | None, fk: float, bank: float, nap: bool = False, r: Regel
 
 def markieren(daten: dict, r: Regel | None = None) -> int:
     """Schreibt je Starter mit Modell-Tipp power.modell_tipp = {mrang, fk, wert, vf, kelly} (alte Markierungen
-    entfernt) und daten.wettregel = Regel und Einsatz-Formel für die Anzeige. Rückgabe: Zahl der Modell-Tipps."""
+    entfernt) und daten.wettregel = Regel und Einsatz-Formel für die Anzeige; ein nur beobachtetes Pferd (Modell C) ebenso mit
+    beobachten True. Rückgabe: Zahl der Modell-Tipps (ohne beobachtete)."""
     r = r or regel(str(daten.get("date") or "") or None)
     rennen = daten.get("races") or {}
     n = 0
@@ -352,17 +371,19 @@ def markieren(daten: dict, r: Regel | None = None) -> int:
             if isinstance(x.get("power"), dict):
                 x["power"].pop("modell_tipp", None)
         je = {int(x["no"]): x for x in rn.get("runners") or [] if x.get("no") is not None}
-        for t in modell_tipps(rn, r):
+        nur = beobachtet(rn, r)
+        for t in modell_tipps(rn, r) + ([nur] if nur else []):
             je[t["no"]]["power"]["modell_tipp"] = {"mrang": t["mrang"], "fk": t["fk"], "wert": round(t["wert"], 4),
                                                    "vf": t["vf"], "kelly": t["kelly"],
                                                    **({"klasse": t["klasse"], "grund": t["grund"]}
                                                       if "klasse" in t else {}),
                                                    **({"anteil": round(t["anteil"], 4)} if "anteil" in t else {}),
-                                                   **{k: True for k in ("gold", "top_vf", "auch_c") if t.get(k)}}
-            n += 1
+                                                   **{k: True for k in ("gold", "top_vf", "auch_c", "beobachten") if t.get(k)}}
+            n += not t.get("beobachten")
     daten["wettregel"] = {"rang_max": r.rang_max, "rang_immer": r.rang_immer, "vf_min": r.vf_min,
                           "einsatz": {"kelly": r.kelly, "bank_teil": r.bank_teil, "mindest": r.mindest,
                                       "nap_faktor": r.nap_faktor},
                           **({"ab": vars(r.ab)} if r.ab is not None else {}),
-                          "claude_tipps": r.claude_tipps, "gold_vf": r.gold_vf, "top_vf": r.top_vf}
+                          "claude_tipps": r.claude_tipps, "gold_vf": r.gold_vf, "top_vf": r.top_vf,
+                          "top_vf_wetten": r.top_vf_wetten}
     return n
