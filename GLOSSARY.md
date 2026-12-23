@@ -147,7 +147,7 @@ Die Modell-Regel ab 16.12.2026 (`wettregel.json` `regel_ab`). **A**: Modell-Rang
 _Avoid_: Strategie A/B des Toto-Schattenmodus (das sind andere Strategien)
 
 **Modell C**:
-Je Rennen das Pferd mit dem höchsten Value-Faktor unter den Pferden mit Value > 0 und Value-Faktor ≥ 1,10, gleich welcher Modell-Rang (Gleichstand: höherer Kelly-Anteil); Einsatz wie B. Ab 23.12.2026 nur im Vorwärtstest beobachtet, der Wett-Agent spielt es nicht (`wettregel.json` `top_vf.wetten` false); die Karte zeigt es als „C · nur Test“, bei einem A/B- oder Gold-Tipp als „+C“ hinter dem Kennzeichen. Ein Pferd mit höherem Value-Faktor, aber Value ≤ 0 zählt nicht. Im Dashboard als eigene Tabelle und Haken „Modell C“.
+Je Rennen das Pferd mit dem höchsten Value-Faktor unter den Pferden mit Value > 0 und Value-Faktor ≥ 1,10, gleich welcher Modell-Rang (Gleichstand: höherer Kelly-Anteil); Einsatz wie B. Ab 23.12.2026 gewettet (statt des Gold-Pferds), aber nur bis Modell-Rang relativ 0,5 (bessere Feldhälfte, `wettregel.json` `top_vf.rang_rel_max`); liegt das Pferd darüber, zeigt die Karte „C · nur Test“ und kein anderes rückt nach. Bei einem A/B-Tipp steht „+C“ hinter dem Kennzeichen. Ein Pferd mit höherem Value-Faktor, aber Value ≤ 0 zählt nicht. Im Dashboard als eigene Tabelle und Haken „Modell C“.
 _Avoid_: Strategie C des Toto-Schattenmodus (Toto-Kandidat), VF-Regel
 
 **Wettregel**:
@@ -209,7 +209,7 @@ Der mechanische Vorschlag der Karte nach ihrer Kelly-Regel, ohne Analyse.
 _Avoid_: Wette, Claude-Tipp
 
 **Modell-Tipp**:
-Ein Starter, den die Wettregel ohne Analyse spielt. Ab 16.12.2026 nach **Regel A/B**: Modell-Rang 1 mit Value > 0 und Value-Faktor ≥ 1,00, oder Modell-Rang 2 ebenso, wenn Rang 1 im Rennen keinen Value hat; höchstens einer je Rennen (außer bei Gleichstand im Modell-Rang), Kennzeichen A oder B (siehe Regel A/B). Dazu je Rennen, falls nicht schon Tipp und mit Einsatz wie B: ab 21.12.2026 das Gold-Pferd (bester Modell-Rang der besseren Feldhälfte mit Value > 0 und Value-Faktor ≥ 1,10). **Modell C** (ab 23.12.2026) wird nur beobachtet und ist kein Modell-Tipp. Bis 15.12.2026: Modell-Rang höchstens 3 (Rang 3 nur mit dem höchsten Kelly-Anteil), Value-Faktor ≥ 1,05, Value ≥ 0, mit Festkurs; dazu (ab 14.12.2026) jeder Modell-Rang 1 mit Value > 0, auch ohne Value-Faktor ≥ 1,05; Pferde mit NAP/BET bekommen keinen dazu. Karte und Wett-Agent (Kennzeichen MODELL) zeigen bzw. spielen dieselben.
+Ein Starter, den die Wettregel ohne Analyse spielt. Ab 16.12.2026 nach **Regel A/B**: Modell-Rang 1 mit Value > 0 und Value-Faktor ≥ 1,00, oder Modell-Rang 2 ebenso, wenn Rang 1 im Rennen keinen Value hat; höchstens einer je Rennen (außer bei Gleichstand im Modell-Rang), Kennzeichen A oder B (siehe Regel A/B). Dazu je Rennen, falls nicht schon Tipp und mit Einsatz wie B: am 21. und 22.12.2026 das Gold-Pferd (bester Modell-Rang der besseren Feldhälfte mit Value > 0 und Value-Faktor ≥ 1,10), ab 23.12.2026 stattdessen **Modell C** bis Modell-Rang relativ 0,5 (Kennzeichen C). Bis 15.12.2026: Modell-Rang höchstens 3 (Rang 3 nur mit dem höchsten Kelly-Anteil), Value-Faktor ≥ 1,05, Value ≥ 0, mit Festkurs; dazu (ab 14.12.2026) jeder Modell-Rang 1 mit Value > 0, auch ohne Value-Faktor ≥ 1,05; Pferde mit NAP/BET bekommen keinen dazu. Karte und Wett-Agent (Kennzeichen MODELL) zeigen bzw. spielen dieselben.
 _Avoid_: Modell-Wette, Tipp ohne Zusatz
 
 **Durchgang**:

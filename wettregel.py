@@ -21,12 +21,13 @@ Dashboard-Vorgabe, ``einsatz``, ``schwellen``). Dieses Modul liest sie und entsc
   Modell-Rang relativ (Rang − 1) ÷ (Starter − 1) ≤ gold.rang_rel_max = 0,5 (beste Hälfte) das mit dem besten Modell-Rang (Gleichstand: höherer Value-Faktor, dann kleinere Nummer); kein zweiter Tipp, wenn es schon A/B ist. Es trägt
   ``klasse`` "B" (Einsatz wie B) und ``gold`` True. Ab demselben Eintrag ``claude_tipps`` false: der Wett-Agent bekommt
   keine NAP/BET mehr (``Regel.claude_tipps``, ausloesen.py liest es).
-- ab 23.12.2026 weiter Regel A/B und Gold-Pferd; **Modell C** (Eintrag mit ``top_vf``, ``wetten`` false) wird nur
-  beobachtet: kein Modell-Tipp, der Wett-Agent bekommt es nicht; ``markieren`` schreibt es mit ``beobachten`` True für die
-  Karte, das Dashboard führt den Vorwärtstest. Mit ``wetten`` true (Vorgabe) wäre es ein Tipp. Modell C ist, das Pferd mit dem höchsten Value-Faktor (``top_vf_tipp``) unter denen mit
-  Value > 0 und Value-Faktor ≥ top_vf.vf_min = 1,10, gleich welcher Modell-Rang (Gleichstand: höherer Kelly-Anteil, dann
-  kleinere Nummer) – dieselbe Auswahl wie im Dashboard „höchstens 1 je Rennen nach Value-Faktor“, Value-Faktor ab 1,1. Ist es schon A/B oder Gold, kommt keiner dazu (auch nicht der nächstbeste Value-Faktor); der
-  Tipp trägt dann ``auch_c`` True. Sonst ``klasse`` "B" (Einsatz wie B) und ``top_vf`` True. Karte und Dashboard zeigen „C“.
+- ab 23.12.2026 ohne Gold-Pferd, dafür **Modell C** (Eintrag mit ``top_vf``, ``top_vf_tipp``): das Pferd mit dem höchsten
+  Value-Faktor unter denen mit Value > 0 und Value-Faktor ≥ top_vf.vf_min = 1,10 (Gleichstand: höherer Kelly-Anteil, dann
+  kleinere Nummer; dieselbe Auswahl wie im Dashboard „höchstens 1 je Rennen nach Value-Faktor“, Value-Faktor ab 1,1).
+  Gewettet nur, wenn sein Modell-Rang relativ ≤ top_vf.rang_rel_max = 0,5 ist (bessere Hälfte); sonst kein Tipp und kein
+  Ersatz, ``markieren`` schreibt es mit ``beobachten`` True nur für die Karte (ebenso alle bei ``wetten`` false). Ist es
+  schon A/B oder Gold, kommt keiner dazu (auch nicht der nächstbeste Value-Faktor); der Tipp trägt dann ``auch_c`` True.
+  Sonst ``klasse`` "B" (Einsatz wie B) und ``top_vf`` True. Karte und Dashboard zeigen „C“.
 - den **Einsatz** (``einsatz``): BET/MODELL max(Kelly-Teil × Kelly × Bank, Bank-Teil × Bank, Mindesteinsatz),
   NAP mit doppeltem Bank-Teil und Mindesteinsatz (Kelly-Teil nicht doppelt), auf volle Euro (halbe aufwärts).
   bet_multi.py im Wett-Agenten rechnet dieselbe Formel als eigene Kopie (läuft ohne Repo); ein Test hält beide gleich.
@@ -79,7 +80,8 @@ class Regel:
     gold_vf: float | None = None      # Gold-Pferd: Value-Faktor mindestens (ab 21.12.2026 1,10); None = aus
     gold_rang_rel: float = 1.0        # Gold-Pferd: Modell-Rang relativ höchstens (ab 21.12.2026 0,5)
     top_vf: float | None = None       # Modell C, höchster Value-Faktor: mindestens (ab 23.12.2026 1,10); None = aus
-    top_vf_wetten: bool = True        # Modell C wetten; False = nur beobachten (ab 23.12.2026)
+    top_vf_wetten: bool = True        # Modell C wetten; False = nur beobachten
+    top_vf_rang_rel: float = 1.0      # Modell C wetten: Modell-Rang relativ höchstens (ab 23.12.2026 0,5), sonst nur beobachten
 
 
 def _eintraege(datei: Path = DATEI) -> list[dict]:
@@ -115,7 +117,8 @@ def regel(datum: str | None = None, datei: Path = DATEI) -> Regel:
                  gold_vf=None if not e.get("gold") else float(e["gold"]["vf_min"]),
                  gold_rang_rel=float((e.get("gold") or {}).get("rang_rel_max", 1.0)),
                  top_vf=None if not e.get("top_vf") else float(e["top_vf"]["vf_min"]),
-                 top_vf_wetten=bool((e.get("top_vf") or {}).get("wetten", True)))
+                 top_vf_wetten=bool((e.get("top_vf") or {}).get("wetten", True)),
+                 top_vf_rang_rel=float((e.get("top_vf") or {}).get("rang_rel_max", 1.0)))
 
 
 def _regel_ab(e: dict) -> RegelAB | None:
@@ -141,11 +144,13 @@ def regel_ab_seit(datei: Path = DATEI) -> str | None:
 
 def modell_c(datei: Path = DATEI) -> dict:
     """Modell C (höchster Value-Faktor) für das Dashboard: {"vf_min": aus dem jüngsten Eintrag mit ``top_vf``, "seit":
-    ``ab`` des ersten (Beginn des Vorwärtstests), "wetten": ob es der Wett-Agent spielt}; ohne Eintrag 1,10, None, False."""
+    ``ab`` des ersten (Beginn des Vorwärtstests), "wetten": ob es der Wett-Agent spielt,
+    "rang_rel_max": nur bis zu diesem Modell-Rang relativ}; ohne Eintrag 1,10, None, False, 1,0."""
+    r = regel(datei=datei)
     es = [e for e in _eintraege(datei) if e.get("top_vf")]
     return {"vf_min": float(es[-1]["top_vf"]["vf_min"]), "seit": es[0]["ab"],
-            "wetten": regel(datei=datei).top_vf is not None and regel(datei=datei).top_vf_wetten} if es \
-        else {"vf_min": 1.1, "seit": None, "wetten": False}
+            "wetten": r.top_vf is not None and r.top_vf_wetten, "rang_rel_max": r.top_vf_rang_rel} if es \
+        else {"vf_min": 1.1, "seit": None, "wetten": False, "rang_rel_max": 1.0}
 
 
 def dashboard_vorgabe(datum: str | None = None, datei: Path = DATEI) -> dict:
@@ -201,7 +206,7 @@ def modell_tipps(rennen: dict, r: Regel | None = None, wett: dict[int, float] | 
             if z is None:
                 continue
             if z["no"] not in {t["no"] for t in out}:
-                if r.top_vf_wetten or not z.get("top_vf"):   # sonst nur beobachten (beobachtet)
+                if not z.get("top_vf") or r.top_vf_wetten and z["mrang_rel"] <= r.top_vf_rang_rel + WTOL:   # sonst beobachtet()
                     out.append(z)
             elif z.get("top_vf"):                        # schon A/B oder Gold: nur vermerken
                 out = [{**t, "auch_c": True} if t["no"] == z["no"] else t for t in out]
@@ -318,15 +323,16 @@ def top_vf_tipp(rennen: dict, vf_min: float = 1.10, wett: dict[int, float] | Non
     t = top_vf_waehlen(st, vf_min)
     if t is None:
         return None
-    return {**t, "klasse": "B", "top_vf": True,
+    rel = (t["mrang"] - 1) / (len(st) - 1) if len(st) > 1 else 0.0
+    return {**t, "klasse": "B", "top_vf": True, "mrang_rel": rel,
             "grund": f"Modell C: höchster Value-Faktor {_zahl_fmt(t['vf'])} ≥ {_zahl_fmt(vf_min)} mit Value > 0 "
-                     f"(Modell-Rang {t['mrang']}/{len(st)}) → Einsatz wie B"}
+                     f"(Modell-Rang {t['mrang']}/{len(st)}, relativ {_zahl_fmt(rel)}) → Einsatz wie B"}
 
 
 def beobachtet(rennen: dict, r: Regel) -> dict | None:
-    """Modell C, wenn es nur beobachtet wird (top_vf_wetten False) und das Pferd kein Modell-Tipp ist: wie top_vf_tipp mit
+    """Modell C, wenn es kein Modell-Tipp ist (top_vf_wetten False oder Modell-Rang relativ > top_vf_rang_rel): wie top_vf_tipp mit
     beobachten True. Nur für die Anzeige der Karte, nie für den Wett-Agenten."""
-    if r.ab is None or r.top_vf is None or r.top_vf_wetten:
+    if r.ab is None or r.top_vf is None:
         return None
     t = top_vf_tipp(rennen, r.top_vf)
     if t is None or t["no"] in {m["no"] for m in modell_tipps(rennen, r)}:
@@ -385,5 +391,5 @@ def markieren(daten: dict, r: Regel | None = None) -> int:
                                       "nap_faktor": r.nap_faktor},
                           **({"ab": vars(r.ab)} if r.ab is not None else {}),
                           "claude_tipps": r.claude_tipps, "gold_vf": r.gold_vf, "top_vf": r.top_vf,
-                          "top_vf_wetten": r.top_vf_wetten}
+                          "top_vf_wetten": r.top_vf_wetten, "top_vf_rang_rel": r.top_vf_rang_rel}
     return n

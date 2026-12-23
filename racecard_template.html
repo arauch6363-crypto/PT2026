@@ -973,8 +973,8 @@ const SORTS = ["fair", "value", "kelly", "prono", "no"];
 // power.modell_tipp je Starter, daten.wettregel = Regel und Einsatz-Formel. Pferde mit NAP/BET nicht doppelt, solange
 // Claude-Tipps gespielt werden (ab 21.12.2026 WR.claude_tipps false). Gold-Pferd (gold): Einsatz wie B, angezeigt als „Gold“;
 // Pferd mit dem höchsten Value-Faktor (top_vf, ab 23.12.2026) = Modell C: Einsatz wie B, angezeigt als „C“;
-// ist das Pferd schon A/B oder Gold (auch_c): „B+C“, „Gold+C“. Ab 23.12.2026 Modell C nur beobachtet
-// (WR.top_vf_wetten false, Tipp mit beobachten): in der Liste ohne Einsatz.
+// ist das Pferd schon A/B oder Gold (auch_c): „B+C“, „Gold+C“. Ab 23.12.2026 ohne Gold, C nur bis
+// Modell-Rang relativ WR.top_vf_rang_rel gewettet, sonst (oder WR.top_vf_wetten false) nur beobachtet: ohne Einsatz.
 let WR = { rang_max: 3, vf_min: 1.05, einsatz: { kelly: 0.125, bank_teil: 0.01, mindest: 5, nap_faktor: 2 } };
 function modellTipps(r){
   const claude = new Set(WR.claude_tipps === false ? [] : (r.runners || []).filter(x => x.claude && (x.claude.urteil === 'wette' || x.claude.urteil === 'klein')).map(x => x.no));
@@ -1342,7 +1342,7 @@ class Component extends DCLogic {
         + ', Modell-Rang 2 ebenso, wenn Rang 1 ohne Value; höchstens 1 je Rennen (bei Gleichstand im Modell-Rang alle gleichrangigen) · B = A und Value-Anteil (Rang ≥ 4 mit Value ÷ (Starter − 3)) ≤ '
         + fx(WR.ab.anteil_max, 2)
         + (WR.gold_vf != null ? ' · Gold = bester Modell-Rang der besseren Feldhälfte mit Value > 0 und Value-Faktor ≥ ' + fx(WR.gold_vf, 2) + ', Einsatz wie B' : '')
-        + (WR.top_vf != null ? ' · C = Modell C: höchster Value-Faktor (≥ ' + fx(WR.top_vf, 2) + ') unter den Pferden mit Value > 0' + (WR.top_vf_wetten === false ? ', nur im Vorwärtstest beobachtet, der Wett-Agent wettet es nicht; +C: der Tipp ist zugleich Modell C' : ', Einsatz wie B; ist es schon A/B oder Gold, steht +C dahinter (keine zweite Wette)') : '')
+        + (WR.top_vf != null ? ' · C = Modell C: höchster Value-Faktor (≥ ' + fx(WR.top_vf, 2) + ') unter den Pferden mit Value > 0' + (WR.top_vf_wetten === false ? ', nur im Vorwärtstest beobachtet, der Wett-Agent wettet es nicht; +C: der Tipp ist zugleich Modell C' : (WR.top_vf_rang_rel < 1 ? ', gewettet nur bis Modell-Rang relativ ' + fx(WR.top_vf_rang_rel, 2) + ' (bessere Feldhälfte), sonst nur Test' : '') + ', Einsatz wie B; +C: der Tipp ist zugleich Modell C (keine zweite Wette)') : '')
         + ' · nur Sieg zum Festkurs · ' + einsatzText() + ' · Pferde mit NAP/BET nicht doppelt'
         + (idx.festkurse_bahnen?.[mt.course] ? ' · FK Stand ' + idx.festkurse_bahnen[mt.course] : '')
         : 'Modell-Regel wie beim Wett-Agenten: Modell-Rang ≤ ' + WR.rang_max + ' (M' + WR.rang_max + ' nur mit dem höchsten Kelly-Anteil), Value-Faktor ≥ ' + fx(WR.vf_min, 2) + ', Value ≥ 0 · nur Sieg zum Festkurs · ' + einsatzText() + ' · Pferde mit NAP/BET nicht doppelt' + (idx.festkurse_bahnen?.[mt.course] ? ' · FK Stand ' + idx.festkurse_bahnen[mt.course] : ''),
