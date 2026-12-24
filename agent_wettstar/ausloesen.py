@@ -17,7 +17,7 @@ Aufruf am Ende der Aufgabe „Racecard-Durchgang“ (Schritt 8 in claude_projekt
   A/B ist, als MODELL mit "klasse" "B" (Einsatz wie B), "gold": true und "grund" „Gold: …“.
 - Ab 23.12.2026 Regel A/B und statt des Gold-Pferds Modell C (wettregel.json top_vf): je Rennen das Pferd mit dem höchsten
   Value-Faktor ≥ 1,10 mit Value > 0, nur bis Modell-Rang relativ rang_rel_max 0,5 (sonst keine Wette, kein Ersatz) und wenn
-  es nicht schon A/B ist, als MODELL mit "klasse" "B", "top_vf": true und "grund" „Modell C: …“. Über den Grenzen je
+  es nicht schon A/B ist, als MODELL mit "klasse" "C" (ab 24.12.2026 eigener, halbierter Einsatz), "top_vf": true und "grund" „Modell C: …“. Über den Grenzen je
   Auslösung fallen diese zuerst weg.
 - Keine Rennen für Araber/Anglo-Araber/AQPS (vollblut.karte_nicht_vollblut, derselbe Filter wie im Value-Dashboard).
 - Rennen, die in weniger als VORLAUF_MIN Minuten starten (Paris), werden weggelassen.

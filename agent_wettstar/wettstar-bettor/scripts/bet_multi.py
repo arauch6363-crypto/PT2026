@@ -1,6 +1,6 @@
 """Usage: WS_USER=.. WS_PASS=.. python3 bet_multi.py bets.json [LIVE]
 bets.json: [{"bahn":"Deauville","zeit":"16:50","nr":14,"name":"Superclass","min_fk":6.5,"stake":10}]
-  optional je Wette "p", "startbank" und bei MODELL "klasse" ("A"/"B", Regel A/B: B mit gestaffeltem Einsatz)
+  optional je Wette "p", "startbank" und bei MODELL "klasse" ("A"/"B"/"C", jede mit eigener Einsatz-Formel)
 bahn und name dürfen wie auf der PMU-Karte geschrieben sein („MANS“, „THE CAT'S“): verglichen wird ohne
 Groß-/Kleinschreibung, Akzente, Satzzeichen, Leerzeichen und Herkunft „(FR)“.
 
@@ -20,6 +20,8 @@ KELLY_TEIL = 1 / 8 # Einsatz = max(1/8 Kelly × Startbank, 1 % der Startbank, 5 
 BANK_TEIL = 0.01   # 1 % der Startbank
 GRUND_MIN = 5      # Mindesteinsatz in €
 NAP_FAKTOR = 2     # NAP (stake 10 in bets.json): Bank-Anteil und Mindesteinsatz doppelt, Kelly-Teil nicht
+BANK_TEIL_C = 0.0075 # Modell C ("klasse": "C"): max(1/8 Kelly, 0,75 %) …
+DECKEL_C = 0.015     # … höchstens 1,5 % der Startbank, aber immer mindestens 5 €
 BANK_TEIL_B = 0.015  # Regel A/B, Klasse B ("klasse": "B" in bets.json): max(1/8 Kelly, 1,5 %, 5 €) …
 DECKEL_B = 0.03      # … höchstens 3 % der Startbank (wettregel.json regel_ab; ein Test hält beide gleich)
 KLICK_TIMEOUT_MS = 15000  # hängender Klick (z. B. Overlay) bricht nach 15 s ab, dann zweiter Versuch
@@ -110,16 +112,20 @@ def name_passt(nr, name, zeile):
 def einsatz(basis: float, p, fk: float, bank: float, klasse=None) -> int:
     """BET/MODELL (basis 5) und MODELL Klasse A: max(1/8 Kelly × Startbank, 1 % der Startbank, 5 €);
     MODELL Klasse B: min(max(1/8 Kelly × Startbank, 1,5 % der Startbank, 5 €), 3 % der Startbank);
+    MODELL Klasse C: max(min(max(1/8 Kelly × Startbank, 0,75 % der Startbank), 1,5 % der Startbank), 5 €);
     NAP (basis 10): max(1/8 Kelly × Startbank, 2 % der Startbank, 10 €). Auf volle Euro gerundet (halbe aufwärts).
     Ohne p entfällt der Kelly-Teil."""
-    b = klasse == "B" and float(basis) < NAP_FAKTOR * GRUND_MIN
-    faktor = NAP_FAKTOR if float(basis) >= NAP_FAKTOR * GRUND_MIN else 1
-    teile = [faktor * GRUND_MIN, faktor * bank * (BANK_TEIL_B if b else BANK_TEIL)]
+    nap = float(basis) >= NAP_FAKTOR * GRUND_MIN
+    b, c = klasse == "B" and not nap, klasse == "C" and not nap
+    faktor = NAP_FAKTOR if nap else 1
+    teile = [faktor * GRUND_MIN, faktor * bank * (BANK_TEIL_C if c else BANK_TEIL_B if b else BANK_TEIL)]
     if p and fk > 1:
         teile.append(bank * (float(p) * fk - 1) / (fk - 1) * KELLY_TEIL)
     x = max(teile)
     if b:
         x = min(x, bank * DECKEL_B)
+    if c:
+        x = max(min(x, bank * DECKEL_C), GRUND_MIN)
     return int(x + 0.5)
 
 

@@ -972,7 +972,7 @@ const SORTS = ["fair", "value", "kelly", "prono", "no"];
 // Modell-Tipps und Einsatz entscheidet wettregel.py (wie beim Wett-Agenten); die Karte zeigt nur an:
 // power.modell_tipp je Starter, daten.wettregel = Regel und Einsatz-Formel. Pferde mit NAP/BET nicht doppelt, solange
 // Claude-Tipps gespielt werden (ab 21.12.2026 WR.claude_tipps false). Gold-Pferd (gold): Einsatz wie B, angezeigt als „Gold“;
-// Pferd mit dem höchsten Value-Faktor (top_vf, ab 23.12.2026) = Modell C: Einsatz wie B, angezeigt als „C“;
+// Pferd mit dem höchsten Value-Faktor (top_vf, ab 23.12.2026) = Modell C: eigener Einsatz (WR.ab.bank_teil_c, ohne ihn wie B), angezeigt als „C“;
 // ist das Pferd schon A/B oder Gold (auch_c): „B+C“, „Gold+C“. Ab 23.12.2026 ohne Gold, C nur bis
 // Modell-Rang relativ WR.top_vf_rang_rel gewettet, sonst (oder WR.top_vf_wetten false) nur beobachtet: ohne Einsatz.
 let WR = { rang_max: 3, vf_min: 1.05, einsatz: { kelly: 0.125, bank_teil: 0.01, mindest: 5, nap_faktor: 2 } };
@@ -982,19 +982,23 @@ function modellTipps(r){
     .map(x => ({ no: x.no, horse: x.horse, ...x.power.modell_tipp }));
 }
 // MODELL-Einsatz wie wettregel.einsatz: max(Kelly-Teil × Kelly × Bank, Bank-Teil × Bank, Mindesteinsatz), volle Euro;
-// mit Regel A/B (WR.ab, Tipp mit klasse) wie wettregel.einsatz_ab: A max(⅛ Kelly, 1 %, 5 €), B min(max(⅛ Kelly, 1,5 %, 5 €), 3 %)
+// mit Regel A/B (WR.ab, Tipp mit klasse) wie wettregel.einsatz_ab: A max(⅛ Kelly, 1 %, 5 €), B min(max(⅛ Kelly, 1,5 %, 5 €), 3 %),
+// C max(min(max(⅛ Kelly, 0,75 %), 1,5 %), 5 €)
 const tippEinsatz = (bank, t) => {
-  if (WR.ab && t.klasse) { const a = WR.ab, b = t.klasse === 'B';
-    let x = Math.max(a.mindest, bank * (b ? a.bank_teil_b : a.bank_teil_a), bank * a.kelly * t.kelly);
+  if (WR.ab && t.klasse) { const a = WR.ab, c = a.bank_teil_c != null && t.klasse === 'C', b = !c && t.klasse !== 'A';
+    let x = Math.max(a.mindest, bank * (c ? a.bank_teil_c : b ? a.bank_teil_b : a.bank_teil_a), bank * a.kelly * t.kelly);
     if (b) x = Math.min(x, bank * a.deckel_b);
+    if (c) x = Math.max(Math.min(x, bank * a.deckel_c), a.mindest);
     return Math.floor(x + 0.5); }
   const e = WR.einsatz;
   return Math.floor(Math.max(e.mindest, bank * e.bank_teil, bank * e.kelly * t.kelly) + 0.5); };
 const tippKlasse = t => (t.gold ? 'Gold' : t.top_vf ? 'C' : t.klasse || '') + (t.auch_c ? '+C' : '');   // Kennzeichen hinter dem Modell-Rang
 const einsatzText = () => { const a = WR.ab;
   if (a) return 'Einsatz A max(' + (a.kelly === 0.125 ? '⅛' : fx(a.kelly, 3)) + ' Kelly, ' + fx(a.bank_teil_a * 100, 1).replace(/,0$/, '')
-    + ' %, ' + a.mindest + ' €), B' + (WR.top_vf != null && WR.top_vf_wetten !== false ? ', C' : '') + (WR.gold_vf != null ? ' und Gold' : '') + ' min(max(' + (a.kelly === 0.125 ? '⅛' : fx(a.kelly, 3)) + ' Kelly, ' + fx(a.bank_teil_b * 100, 1).replace(/,0$/, '')
-    + ' %, ' + a.mindest + ' €), ' + fx(a.deckel_b * 100, 1).replace(/,0$/, '') + ' % der Bank)';
+    + ' %, ' + a.mindest + ' €), B' + (WR.top_vf != null && WR.top_vf_wetten !== false && a.bank_teil_c == null ? ', C' : '') + (WR.gold_vf != null ? ' und Gold' : '') + ' min(max(' + (a.kelly === 0.125 ? '⅛' : fx(a.kelly, 3)) + ' Kelly, ' + fx(a.bank_teil_b * 100, 1).replace(/,0$/, '')
+    + ' %, ' + a.mindest + ' €), ' + fx(a.deckel_b * 100, 1).replace(/,0$/, '') + ' % der Bank)'
+    + (WR.top_vf != null && WR.top_vf_wetten !== false && a.bank_teil_c != null ? ', C max(min(max(' + (a.kelly === 0.125 ? '⅛' : fx(a.kelly, 3)) + ' Kelly, '
+      + fx(a.bank_teil_c * 100, 2).replace(/,?0+$/, '') + ' %), ' + fx(a.deckel_c * 100, 1).replace(/,0$/, '') + ' % der Bank), ' + a.mindest + ' €)' : '');
   const e = WR.einsatz; return 'Einsatz max(' + (e.kelly === 0.125 ? '⅛' : fx(e.kelly, 3)) + ' Kelly, '
   + fx(e.bank_teil * 100, 0) + ' % der Bank, ' + e.mindest + ' €)'; };
 function tippN(TR){ const n = parseInt(store.get("rc-tipp-n") || "", 10); return n > 0 ? n : (TR && TR.je_veranstaltung) || 7; }

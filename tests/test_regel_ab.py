@@ -97,7 +97,7 @@ def test_parameter_aus_wettregel_json():
     assert ab and ab[0]["ab"] == "2026-12-16"
     assert ab[0]["regel_ab"] == {"vf_min": 1.0, "anteil_max": 0.2, "kelly": 0.125, "bank_teil_a": 0.01,
                                  "bank_teil_b": 0.015, "deckel_b": 0.03, "mindest": 5.0}
-    assert wr.regel().ab == wr.RegelAB() and wr.regel_ab_seit() == "2026-12-16"
+    assert wr.regel("2026-12-23").ab == wr.RegelAB() and wr.regel().ab == wr.RegelAB(bank_teil_c=0.0075, deckel_c=0.015) and wr.regel_ab_seit() == "2026-12-16"
     assert wr.regel("2026-12-15").ab is None and wr.regel("2026-12-15").vf_min == 1.05   # alte Regel bleibt
     assert ab[0]["filter"]["ab"] is True and ab[0]["filter"]["st"] == "ab"
     assert wr.regel().kelly == 0.125 and wr.regel().nap_faktor == 2.0                 # Claude-Tipps unverändert
@@ -131,12 +131,29 @@ def test_einsatz_a_wie_bisher_und_b_gestaffelt():
     assert wr.einsatz_ab(None, 5.0, 100, "B") == 3              # Deckel 3 % = 3 € liegt unter dem Mindesteinsatz
 
 
+def test_einsatz_modell_c_ab_24_12_halbiert():
+    r = wr.regel_ab("2026-12-24")
+    e = lambda p, fk, bank, kl="C": wr.einsatz_ab(p, fk, bank, kl, r)
+    assert (e(None, 5.0, 2000), e(None, 5.0, 2000, "B")) == (15, 30)   # Sockel 0,75 % statt 1,5 %
+    assert (e(0.4, 5.0, 2000), e(0.4, 5.0, 2000, "B")) == (30, 60)     # ⅛ Kelly 62,50 € → Deckel 1,5 % statt 3 %
+    assert e(0.28, 5.0, 2000) == 25                                    # ⅛ Kelly dazwischen
+    assert e(None, 5.0, 200) == e(0.4, 5.0, 200) == e(None, 5.0, 60) == 5   # Mindesteinsatz geht vor Deckel
+    alt = wr.regel_ab("2026-12-23")
+    for p, fk, bank in itertools.product((None, 0.05, 0.25, 0.4), (1.8, 5.0, 21.0), (60, 400, 1000)):
+        assert wr.einsatz_ab(p, fk, bank, "C", alt) == wr.einsatz_ab(p, fk, bank, "B", alt) == e(p, fk, bank, "B")   # B unverändert
+        assert e(p, fk, bank, "C-Test") == e(p, fk, bank) and e(p, fk, bank, "Gold") == e(p, fk, bank, "B")
+    zeilen = {x["key"]: x for x in wr.regeln()}                        # Einsatz-Änderung beginnt keinen neuen Vorwärtstest
+    assert (zeilen["ab"]["seit"], zeilen["c"]["seit"], zeilen["aktiv"]["seit"]) == ("2026-12-16", "2026-12-23", "2026-12-23")
+    assert "0,75 % der Bank, höchstens 1,5 % der Bank" in zeilen["c"]["info"] and "1,5 % der Bank und 5 €" in zeilen["b"]["info"]
+
+
 def test_einsatz_bet_multi_gleich_wettregel():
     r = wr.regel_ab()
+    assert (bm.BANK_TEIL_C, bm.DECKEL_C) == (r.bank_teil_c, r.deckel_c)
     assert (bm.KELLY_TEIL, bm.BANK_TEIL, bm.GRUND_MIN, bm.BANK_TEIL_B, bm.DECKEL_B) == \
         (r.kelly, r.bank_teil_a, r.mindest, r.bank_teil_b, r.deckel_b)
     for p, fk, bank, kl in itertools.product((None, 0.05, 0.162, 0.25, 0.4), (1.8, 5.0, 8.5, 21.0),
-                                             (60, 174.21, 400, 1000), (None, "A", "B")):
+                                             (60, 174.21, 400, 1000, 2000), (None, "A", "B", "C")):
         assert bm.einsatz(5, p, fk, bank, kl) == wr.einsatz_ab(p, fk, bank, kl), (p, fk, bank, kl)
         assert bm.einsatz(10, p, fk, bank, kl) == wr.einsatz(p, fk, bank, nap=True)   # NAP: Klasse ohne Wirkung
 
@@ -144,8 +161,7 @@ def test_einsatz_bet_multi_gleich_wettregel():
 def test_einsatz_dashboard_und_karte_gleich_python():
     faelle = [(p, fk, b, kl) for p in (None, 0.05, 0.162, 0.25, 0.4) for fk in (1.8, 5.0, 8.5, 21.0)
               for b in (60, 174.21, 400, 1000) for kl in (None, "A", "B")]
-    assert all(wr.einsatz_ab(p, fk, b, "C") == wr.einsatz_ab(p, fk, b, "B") for p, fk, b, _ in faelle)   # C wie B
-    faelle += [(p, fk, b, "C") for p, fk, b, kl in faelle if kl == "B"]
+    faelle += [(p, fk, b, "C") for p, fk, _, kl in faelle if kl == "B" for b in (60, 174.21, 400, 1000, 2000)]
     out = _node(_sim_js() + f"\nconst F = {json.dumps(faelle)};\n"
                 "console.log(JSON.stringify(F.map(([p, fk, b, k]) => einsatz(b, p, fk, 'ab', 1, false, k))));")
     assert out == [wr.einsatz_ab(p, fk, b, kl) for p, fk, b, kl in faelle]
@@ -153,14 +169,15 @@ def test_einsatz_dashboard_und_karte_gleich_python():
     teil = t[t.index("let WR = "):t.index("function tippN(TR)")]
     wrj = {"einsatz": {"kelly": 0.125, "bank_teil": 0.01, "mindest": 5, "nap_faktor": 2}, "ab": vars(wr.regel_ab())}
     tk = [(p * fk - 1) / (fk - 1) for p, fk, _, _ in faelle if p]
-    ks = [(k, b, kl) for k, (p, fk, b, kl) in zip(tk, [f for f in faelle if f[0]]) if k > 0 and kl in ("A", "B")]
+    ks = [(k, b, kl) for k, (p, fk, b, kl) in zip(tk, [f for f in faelle if f[0]]) if k > 0 and kl in ("A", "B", "C")]
     out = _node(teil + f"\nWR = {json.dumps(wrj)};\nconst F = {json.dumps(ks)};\n"
                 "console.log(JSON.stringify(F.map(([k, b, kl]) => tippEinsatz(b, {kelly: k, klasse: kl}))));")
     erw = []
     for k, b, kl in ks:
         a = wr.regel_ab()
-        x = max(a.mindest, b * (a.bank_teil_b if kl == "B" else a.bank_teil_a), b * a.kelly * k)
-        erw.append(int((min(x, b * a.deckel_b) if kl == "B" else x) + 0.5))
+        x = max(a.mindest, b * {"A": a.bank_teil_a, "B": a.bank_teil_b, "C": a.bank_teil_c}[kl], b * a.kelly * k)
+        x = min(x, b * a.deckel_b) if kl == "B" else max(min(x, b * a.deckel_c), a.mindest) if kl == "C" else x
+        erw.append(int(x + 0.5))
     assert out == erw
 
 
@@ -429,7 +446,7 @@ def test_top_vf_hoechster_faktor_mit_value_zusaetzlich():
     assert wr.frist_ab() <= "2026-12-16"
     ts = wr.modell_tipps(_feld_vf(), r)
     assert [(t["no"], t["klasse"], bool(t.get("gold")), bool(t.get("top_vf"))) for t in ts] == [
-        (2, "A", False, False), (3, "B", True, False), (4, "B", False, True)]
+        (2, "A", False, False), (3, "B", True, False), (4, "C", False, True)]
     assert ts[2]["grund"].startswith("Modell C: höchster Value-Faktor 1,50") and "4/5" in ts[2]["grund"]
     assert [t["no"] for t in wr.modell_tipps(_feld_vf(), wr.regel("2026-12-22"))] == [2, 3]
 
@@ -484,9 +501,10 @@ def test_top_vf_in_payload_karte_und_grenze(monkeypatch):
     karte = {"date": "2026-12-23", "races": {rn["race_id"]: rn}}
     dg = {"datum": "2026-12-23", "rennen": [{"race_id": rn["race_id"], "status": "bearbeitet", "kandidaten": []}]}
     ts, _ = au.tipps(karte, dg, "13:00")
-    assert [(t["nr"], t["klasse"], t.get("top_vf", False)) for t in ts] == [(2, "A", False), (3, "B", False), (4, "B", True)]
+    assert [(t["nr"], t["klasse"], t.get("top_vf", False)) for t in ts] == [(2, "A", False), (3, "B", False), (4, "C", True)]
     assert ts[2]["kennzeichen"] == "MODELL" and ts[2]["mq"] == 12.0 and "anteil" not in ts[2]
-    assert au.einsaetze(ts, 1000.0, "2026-12-23")[2]["einsatz"] == wr.einsatz_ab(0.10, 12.0, 1000.0, "B")
+    assert au.einsaetze(ts, 1000.0, "2026-12-23")[2]["einsatz"] == wr.einsatz_ab(0.10, 12.0, 1000.0, "B") == 15
+    assert au.einsaetze(ts, 1000.0, "2026-12-24")[2]["einsatz"] == wr.einsatz_ab(0.10, 12.0, 1000.0, "C") == 8
     viele = [{**ts[2], "nr": 100 + i} for i in range(5)] + [{**ts[0], "nr": i} for i in range(1, 19)]   # 5 VF + 18 andere
     behalten, weg = au.in_grenzen(viele)
     assert len(behalten) == 20 and len(weg) == 3 and sum(not t.get("top_vf") for t in behalten) == 18
@@ -508,7 +526,12 @@ def test_modell_c_kennzeichen_der_karte():
     out = _node(teil + f"\nconst D = {json.dumps(karte)};\nWR = D.wettregel;\n"
                 "console.log(JSON.stringify(Object.values(D.races).map(r => modellTipps(r).map(t => [t.no, tippKlasse(t), tippEinsatz(1000, t)]))));")
     assert [[(no, k) for no, k, _ in r] for r in out] == [[(2, "A"), (3, "Gold"), (4, "C")], [(2, "A"), (3, "Gold+C")], [(2, "A+C")]]
-    assert out[0][2][2] == wr.einsatz_ab(0.10, 12.0, 1000, "C")
+    assert out[0][2][2] == wr.einsatz_ab(0.10, 12.0, 1000, "C", wr.regel_ab("2026-12-23")) == 15   # Karte vom 23.12.: noch wie B
+    karte["wettregel"]["ab"] = vars(wr.regel_ab("2026-12-24"))
+    out = _node("const fx = (x, n) => x.toFixed(n).replace('.', ',');\n" + teil + f"\nWR = {json.dumps(karte['wettregel'])};\nconst T = modellTipps({json.dumps(a)})[2];\n"
+                "console.log(JSON.stringify([tippKlasse(T), tippEinsatz(1000, T), einsatzText()]));")
+    assert out[:2] == ["C", 8] and "B und Gold min(max(⅛ Kelly, 1,5 %, 5 €), 3 % der Bank)" in out[2]
+    assert out[2].endswith("C max(min(max(⅛ Kelly, 0,75 %), 1,5 % der Bank), 5 €)")
     assert "modell: tippKlasse(t)" in t and "{{ tw.modell }}" in t and "tippKlasse(T)" in t   # Tipp-Liste und Starter
 
 
@@ -522,7 +545,8 @@ def _ausloesen():
 def test_ab_23_12_modell_c_bis_halbes_feld_statt_gold():
     """Gültige Regel: A/B wie bisher, kein Gold; Modell C nur in der besseren Hälfte des Feldes, sonst „nur Test“ ohne Ersatz."""
     au, r = _ausloesen(), wr.regel("2026-12-23")
-    assert (r.gold_vf, r.top_vf, r.top_vf_wetten, r.top_vf_rang_rel, r.claude_tipps) == (None, 1.1, True, 0.5, False) and r == wr.regel()
+    assert (r.gold_vf, r.top_vf, r.top_vf_wetten, r.top_vf_rang_rel, r.claude_tipps) == (None, 1.1, True, 0.5, False)
+    assert replace(r, ab=wr.regel().ab) == wr.regel()           # ab 24.12.2026 nur anderer Einsatz für Modell C
     assert r.ab == wr.regel("2026-12-22").ab and wr.frist_ab() <= "2026-12-16"
     a, b, c = (_feld_vf(f"20261223R1C{i}") for i in (1, 2, 3))   # a: C-Pferd Nr. 4 auf Rang 4/5 (0,75) → nur Test, Nr. 3 rückt nicht nach
     b["runners"][2]["power"]["wert"] = 1.6                      # b: C-Pferd Nr. 3 auf Rang 3/5 (genau 0,5) → Wette
@@ -533,7 +557,7 @@ def test_ab_23_12_modell_c_bis_halbes_feld_statt_gold():
     for _ in range(2):                                          # vor und nach dem Markieren der Karte gleich
         ts, _x = au.tipps(karte, dg, "13:00")
         assert [(t["race_id"][-4:], t["nr"], t["klasse"], bool(t.get("top_vf"))) for t in ts] == [
-            ("R1C1", 2, "A", False), ("R1C2", 2, "A", False), ("R1C2", 3, "B", True), ("R1C3", 2, "A", False)]
+            ("R1C1", 2, "A", False), ("R1C2", 2, "A", False), ("R1C2", 3, "C", True), ("R1C3", 2, "A", False)]
         assert not any(t.get("gold") or t.get("beobachten") for t in ts) and ts[2]["grund"].startswith("Modell C") and "relativ 0,50" in ts[2]["grund"]
         assert wr.markieren(karte) == 4
     assert au.einsaetze(ts, 1000.0, "2026-12-23")[2]["einsatz"] == wr.einsatz_ab(0.15, 9.0, 1000.0, "B")

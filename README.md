@@ -958,7 +958,7 @@ vergleicht beide Rechnungen über Node.
   - **Zeile antippen** wählt die Regel; Signale, Wochen, Bank, Verlauf, Picks und Toto-Teil zeigen dann nur ihre Wetten.
     Die Filter im Strategie-Kasten schränken zusätzlich ein.
   - **Default** (Knopf im Strategie-Kasten, Start der Seite) = alle aktiven Regeln mit dem Einsatz des Wett-Agenten
-    (Einsatz „wie Wett-Agent“, `ab`: Klasse A max(⅛ Kelly, 1 %, 5 €), B, Modell C und Gold min(max(⅛ Kelly, 1,5 %, 5 €), 3 %), alte
+    (Einsatz „wie Wett-Agent“, `ab`: Klasse A max(⅛ Kelly, 1 %, 5 €), B und Gold min(max(⅛ Kelly, 1,5 %, 5 €), 3 %), Modell C (ab 24.12.2026) max(min(max(⅛ Kelly, 0,75 %), 1,5 %), 5 €), alte
     Regeln max(⅛ Kelly, 1 %, 5 €)).
   - Jede Regel ist für sich gerechnet (eigene Bank ab 1.000 €; `vb.regel_auswertung` / `regelAuswertung`: Wetten, ROI,
     Gewinn, Siege, Treffer- und Platzquote, ROI ohne die 3 größten Gewinne, Wochen im Plus, größter Rückgang, Ø Festkurs,
