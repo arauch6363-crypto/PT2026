@@ -147,6 +147,11 @@ def main(argv: list[str] | None = None) -> int:
                 wett_ausloesen.ausloesen_alle(base, tag or pmu.heute(), log=log)
             except Exception as e:
                 log(f"Wett-Agent nicht gestartet: {type(e).__name__}: {e}")
+            if weiter["dashboard"]:
+                try:                                     # einmalig: Live-Tipps früherer Tage für das Dashboard
+                    wett_ausloesen.payloads_nachholen(base, log=log)
+                except Exception as e:
+                    log(f"Live-Tipps früherer Tage nicht geholt: {type(e).__name__}: {e}")
             try:
                 erg = tagesablauf.morgen(base, tag, log=log, **weiter)
             finally:

@@ -9,12 +9,16 @@ die VM (bzw. Colab) den Wett-Agenten. Eingaben sind dieselben: die Karte des Tag
     wett_ausloesen.nach_durchgang(base, tag, log=log)   # nach dem Auslösen eines Durchgangs (tagesablauf): im
                                                        # Hintergrund auf seine Datei warten, dann ausloesen.py
     wett_ausloesen.ausloesen_alle(base, tag, log=log)  # jede noch nicht verarbeitete Durchgang-Datei des Tages
+    wett_ausloesen.payloads_nachholen(base, log=log)   # einmalig: Payloads früherer Tage aus den Sessions des Agenten
     wett_ausloesen.abwarten(log=log)                   # vor Pause/Herunterfahren: wartende Durchgänge abschließen
 
 Merker je Tag: ``racecards/.wett_ausgeloest_JJJJMMTT.json`` ({"erledigt": {datei: ergebnis}, "versuche": {datei: n}}).
 Eine Datei gilt als erledigt, wenn ausloesen.py den Agenten gestartet hat oder sagt, dass es nichts zu tun gibt
 (keine Tipps, alle schon geschickt). Bei einem Fehler wird sie höchstens MAX_VERSUCHE-mal versucht; doppelte Wetten
 verhindert zusätzlich die Doppelprüfung in ausloesen.py (heutige Sessions des Agenten).
+
+Live-Tipps: Der gesendete Payload wird als ``racecards/wett_tipps_JJJJMMTT_HHMM.json`` abgelegt (Uhrzeit = Durchgang;
+{"datum", "durchgang", "gesendet", "session_id", "tipps"}). Das Value-Dashboard zeigt sie im Abschnitt „Live-Tipps“.
 
 Den API-Key liest ausloesen.py aus WETT_AGENT_API_KEY (VM: ~/.pt2026.env); er wird hier nie ausgegeben.
 """
@@ -38,6 +42,8 @@ WARTEN_MAX_MIN = 25        # so lange nach dem Auslösen eines Durchgangs auf se
 TAKT_S = 30                # so oft in Drive nachsehen
 MAX_VERSUCHE = 2           # je Durchgang-Datei höchstens so viele Aufrufe mit Fehler
 AUFRUF_TIMEOUT_S = 300
+PAYLOADS_AB = "2026-11-24"  # seit diesem Tag gibt es den Wett-Agenten (payloads_nachholen)
+NACHGEHOLT = ".wett_tipps_nachgeholt.json"
 
 _sperre = threading.Lock()                   # nie zwei ausloesen.py gleichzeitig
 _waechter: list[threading.Thread] = []
@@ -113,6 +119,46 @@ def _kurz(d: dict) -> str:
     return f"Fehler: {d.get('fehler', '?')}" + (f" – {d['antwort'][:300]}" if d.get("antwort") else "")
 
 
+def tipps_ablegen(base, p: dict, session_id: str | None = None, gesendet: str | None = None) -> Path | None:
+    """Gesendeten Payload als racecards/wett_tipps_JJJJMMTT_HHMM.json ablegen. Gibt es die Datei schon (zweiter Start
+    desselben Durchgangs), kommen nur neue Tipps (race_id, nr) dazu. None: kein echter Payload oder ohne Tipps."""
+    m = DG.fullmatch(str(p.get("durchgang") or ""))
+    if not m or p.get("dry_run") or not p.get("tipps"):
+        return None
+    ziel = Path(base) / "racecards" / f"wett_tipps_{m.group(1)}_{m.group(2)}.json"
+    d = {"datum": p.get("datum"), "durchgang": p["durchgang"], "gesendet": gesendet, "session_id": session_id, "tipps": []}
+    if ziel.exists():
+        d = json.loads(ziel.read_text(encoding="utf-8"))
+    schon = {(str(t["race_id"]), int(t["nr"])) for t in d["tipps"]}
+    neu = [t for t in p["tipps"] if (str(t["race_id"]), int(t["nr"])) not in schon]
+    if neu:
+        d["tipps"] += neu
+        ziel.parent.mkdir(parents=True, exist_ok=True)
+        ziel.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
+    return ziel
+
+
+def payloads_nachholen(base, log=print, _run=subprocess.run) -> int:
+    """Einmalig: Payloads aller echten Wett-Sessions seit PAYLOADS_AB aus der API holen (ausloesen.py --gesendet, liest nur)
+    und ablegen. Danach steht der Merker NACHGEHOLT; bei einem Fehler nicht, dann versucht es der nächste Lauf wieder.
+    Rückgabe: Zahl der gelesenen Payloads."""
+    merker = Path(base) / "racecards" / NACHGEHOLT
+    if merker.exists():
+        return 0
+    r = _run([sys.executable, "-I", str(SKRIPT), "--gesendet", PAYLOADS_AB], capture_output=True, text=True,
+             timeout=AUFRUF_TIMEOUT_S, cwd=str(SKRIPT.parent))
+    d = ausgabe_lesen((r.stdout or "") + "\n" + (r.stderr or "")) or {}
+    alle = d.get("gesendet")
+    if not isinstance(alle, list):
+        log(f"Live-Tipps früherer Tage nicht geholt: {d.get('fehler') or 'keine lesbare Ausgabe'}")
+        return 0
+    n = sum(tipps_ablegen(base, x["payload"], x.get("session_id"), x.get("gesendet")) is not None for x in alle)
+    log(f"Live-Tipps früherer Tage: {n} Payloads abgelegt" + (f", {d['fehler']} Sessions nicht lesbar" if d.get("fehler") else ""))
+    if not d.get("fehler"):
+        _merker_schreiben(merker, {"payloads": n, "am": f"{datetime.now(PARIS):%Y-%m-%d %H:%M}"})
+    return n
+
+
 def ausloesen_alle(base, tag: date, log=print, _run=subprocess.run) -> list[dict]:
     """ausloesen.py für jede offene Durchgang-Datei des Tages (älteste zuerst). Rückgabe: je Datei
     {"datei", "ergebnis" (Ausgabe von ausloesen.py oder None), "erledigt": bool}."""
@@ -136,6 +182,11 @@ def ausloesen_alle(base, tag: date, log=print, _run=subprocess.run) -> list[dict
             if d is None:
                 d = {"gestartet": False, "fehler": "keine lesbare Ausgabe von ausloesen.py"}
             fertig = bool(d.get("gestartet") or d.get("grund"))
+            if d.get("gestartet") and isinstance(d.get("payload"), dict):
+                try:                                     # Ablage darf den Merker (Schutz vor Doppelstart) nie verhindern
+                    tipps_ablegen(base, d["payload"], d.get("session_id"), datetime.now(PARIS).isoformat(timespec="seconds"))
+                except Exception as e:
+                    log(f"Live-Tipps nicht abgelegt ({p.name}): {type(e).__name__}: {e}")
             m = _merker_lesen(mp)                        # frisch lesen: ein anderer Lauf kann geschrieben haben
             if fertig:
                 m["erledigt"][p.name] = _kurz(d)
