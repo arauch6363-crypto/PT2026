@@ -495,9 +495,9 @@ function grenzrangKelly(rows, maxRang) {
 // Rang 1 im Rennen keinen Value hat (fehlt er: kein Value); B, wenn der Value-Anteil (Rang ≥ 4 mit Value > 0 ÷ max(n − 3, 1))
 // ≤ anteil_max. Gold, C und C-Test nur, was nicht schon A/B ist. Alt und Rang 1: Modell-Regel bis 15.12.2026
 const RP = Object.assign({gold: null, c: null, alt: null}, (typeof DATA !== 'undefined' && DATA && DATA.regel_parameter) || {});
-const AB = Object.assign({vf_min: 1, anteil_max: 0.2, kelly: 0.125, bank_teil_a: 0.01, bank_teil_b: 0.015, deckel_b: 0.03, mindest: 5}, RP.ab || {});
+const AB = Object.assign({vf_min: 1, anteil_max: 0.2, kelly: 0.125, bank_teil_a: 0.01, bank_teil_b: 0.015, deckel_b: 0.03, mindest: 5, bank_teil_c: 0.0075, deckel_c: 0.015}, RP.ab || {});
 const REGEL_TEILE = ['A', 'B', 'Gold', 'C', 'C-Test', 'Alt', 'Rang 1'];
-const EINSATZ_WIE_B = ['B', 'C', 'C-Test', 'Gold'];
+const EINSATZ_WIE_B = ['B', 'C', 'C-Test', 'Gold'], EINSATZ_C = ['C', 'C-Test'];   // C mit eigenem Einsatz, sobald AB.bank_teil_c gesetzt ist
 const WTOL = 1e-6;
 const _hatValue = s => Number.isFinite(s.wert) && s.wert > WTOL;
 const _bestes = (rs, besser) => rs.reduce((b, r) => b === null || besser(r, b) ? r : b, null);
@@ -585,13 +585,15 @@ function agentEinsatz(bank, p, fk, nap) {
   return Math.floor(Math.max(...teile) + 0.5);
 }
 // faktor: Anteil der vollen Wette (BET = ½), vor dem Runden; bei 'agent' entscheidet nap (NAP-Formel) statt faktor
-// 'ab' = wie der Wett-Agent je nach Regel (wettregel.einsatz_ab): A (auch ohne Klasse) max(⅛ Kelly, 1 %, 5 €), B, C und Gold
-// min(max(⅛ Kelly, 1,5 %, 5 €), 3 %); Alt und Rang 1 wie 'agent'
+// 'ab' = wie der Wett-Agent je nach Regel (wettregel.einsatz_ab): A (auch ohne Klasse) max(⅛ Kelly, 1 %, 5 €), B und Gold
+// min(max(⅛ Kelly, 1,5 %, 5 €), 3 %), C max(min(max(⅛ Kelly, 0,75 %), 1,5 %), 5 €); Alt und Rang 1 wie 'agent'
 function einsatzAB(bank, p, fk, klasse) {
-  const b = EINSATZ_WIE_B.includes(klasse), teile = [AB.mindest, bank * (b ? AB.bank_teil_b : AB.bank_teil_a)];
+  const c = AB.bank_teil_c != null && EINSATZ_C.includes(klasse), b = !c && EINSATZ_WIE_B.includes(klasse);
+  const teile = [AB.mindest, bank * (c ? AB.bank_teil_c : b ? AB.bank_teil_b : AB.bank_teil_a)];
   if (p && fk > 1) teile.push(bank * (p * fk - 1) / (fk - 1) * AB.kelly);
   let x = Math.max(...teile);
   if (b) x = Math.min(x, bank * AB.deckel_b);
+  if (c) x = Math.max(Math.min(x, bank * AB.deckel_c), AB.mindest);
   return Math.floor(x + 0.5);
 }
 function einsatz(bank, p, fk, v, faktor = 1, nap = false, klasse = null) {

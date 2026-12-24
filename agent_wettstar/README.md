@@ -8,7 +8,8 @@ es nicht doppelt gewettet. Im Payload als MODELL mit `klasse` "B" (Einsatz wie B
 am Agenten selbst ändert sich nichts. **Ab 23.12.2026** Regel A/B
 und statt des Gold-Pferds **Modell C** (`top_vf`): je Rennen das Pferd mit dem höchsten Value-Faktor ≥ 1,10 mit Value > 0,
 nur wenn sein Modell-Rang relativ ≤ 0,5 ist (`rang_rel_max`; sonst keine Wette, kein Ersatz) und es nicht schon A/B ist.
-Im Payload MODELL mit `klasse` "B", `top_vf: true` und `grund` „Modell C: …“; über der Grenze von 20 Tipps je Auslösung
+Im Payload MODELL mit `klasse` "C" (bis 23.12.2026 "B", Einsatz wie B; **ab 24.12.2026 halbiert**: max(min(max(1/8 Kelly, 0,75 %), 1,5 %) der Startbank, 5 €);
+dafür müssen Skill und Systemprompt des deployten Agenten aktualisiert sein, ein älteres Skript setzt C wie A), `top_vf: true` und `grund` „Modell C: …“; über der Grenze von 20 Tipps je Auslösung
 fallen diese zuerst weg. **Ab 16.12.2026 Regel A/B**
 (`wettregel.json` `regel_ab`): A = Modell-Rang 1 mit Value > 0 und Value-Faktor ≥ 1,00, oder Modell-Rang 2 ebenso, wenn
 Rang 1 im Rennen keinen Value hat; höchstens 1 je Rennen (bei Gleichstand im Modell-Rang alle gleichrangigen). B = A und Value-Anteil (Pferde mit Modell-Rang ≥ 4 und

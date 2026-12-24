@@ -246,6 +246,59 @@
         "rang_rel_max": 0.5,
         "wetten": true
       }
+    },
+    {
+      "ab": "2026-12-24",
+      "grund": "Vom Nutzer am 24.12.2026 entschieden: nur der Einsatz von Modell C wird halbiert, Auswahl unverändert (Regel A/B und Modell C wie ab 23.12.2026, Frist und Vorwärtstest laufen weiter). Modell C: min(max(1/8 Kelly, 0,75 %), 1,5 %) der Startbank, aber immer mindestens 5 €; bisher wie Klasse B (1,5 % bis 3 %). Grund: Bei C bestimmte fast immer der Sockel von 1,5 % den Einsatz (196 von 197 Wetten im Rückblick 18.10.–23.12.2026), im Median rund 60 % des vollen Kelly, bei 30 % der Wetten mehr als volles Kelly. Vorsicht, kein belegter Mehrertrag; nach etwa 100 C-Wetten im Vorwärtstest neu entscheiden.",
+      "filter": {
+        "st": "ab",
+        "wa": "sieg",
+        "chance": "karte",
+        "minw": "0",
+        "mk": "0",
+        "jv": "0",
+        "ejr": "",
+        "mr": "0",
+        "rk": false,
+        "fkv": "1",
+        "fkb": "50",
+        "fkrv": "0",
+        "fkrb": "1",
+        "mrrv": "0",
+        "mrrb": "1",
+        "fkt": "11111",
+        "vf": "0",
+        "tk": false,
+        "tw": false,
+        "ab": true
+      },
+      "regel_ab": {
+        "vf_min": 1.0,
+        "anteil_max": 0.2,
+        "kelly": 0.125,
+        "bank_teil_a": 0.01,
+        "bank_teil_b": 0.015,
+        "deckel_b": 0.03,
+        "mindest": 5.0,
+        "bank_teil_c": 0.0075,
+        "deckel_c": 0.015
+      },
+      "einsatz": {
+        "kelly": 0.125,
+        "bank_teil": 0.01,
+        "mindest": 5.0,
+        "nap_faktor": 2.0
+      },
+      "schwellen": {
+        "toto_value_b": 0.0,
+        "toto_kandidat": 0.1
+      },
+      "claude_tipps": false,
+      "top_vf": {
+        "vf_min": 1.1,
+        "rang_rel_max": 0.5,
+        "wetten": true
+      }
     }
   ]
 }
