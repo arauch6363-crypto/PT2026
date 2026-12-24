@@ -136,7 +136,7 @@ p { margin: 0; }
 .info_knopf[aria-expanded="true"] { color: var(--accent); }
 .titel { display: flex; align-items: center; gap: 2px; margin-top: 4px; } .titel h2 { margin: 0; }
 .erkl { padding: 10px 14px; border-radius: 12px; background: var(--seg); } .erkl[hidden] { display: none; }
-#regeln, #live { display: flex; flex-direction: column; gap: 10px; } #regeln[hidden], #live .card[hidden] { display: none; }
+#regeln { display: flex; flex-direction: column; gap: 10px; } #regeln[hidden] { display: none; }
 .regel_tab { overflow-x: auto; } .regel_tab table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 12px; white-space: nowrap; }
 .regel_tab td, .regel_tab th { padding: 6px 8px; text-align: right; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
 .regel_tab th { font-weight: 500; color: var(--text2); } .regel_tab tr:last-child td { border-bottom: 0; }
@@ -409,24 +409,6 @@ button.wz { min-height: 44px; cursor: pointer; }
   <div class="seg" role="group" aria-label="Strategie für die Pick-Liste" id="toto_wahl"></div>
   <div class="tabelle" id="toto_picks"></div>
 </div>
-
-<section id="live" aria-label="Live-Tipps">
-  <div class="titel"><h2>Live-Tipps</h2><button type="button" class="info_knopf" aria-label="Erklärung: Live-Tipps" aria-expanded="false" aria-controls="live_erkl"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="7.25"/><path d="M9 8v5M9 5.2v.1" stroke-linecap="round"/></svg></button></div>
-  <p class="klein erkl" id="live_erkl" hidden>Genau die Tipps, die an den Wett-Agenten übergeben wurden, nach der Regel, die an dem Tag galt –
-    keine Rückrechnung. Zeile antippen: Verlauf und Tipps darunter zeigen nur diese Art. Übergeben heißt nicht immer gewettet:
-    Der Agent lässt einen Tipp aus, wenn der Festkurs inzwischen gefallen ist oder das Guthaben nicht reicht. Gerechnet wird
-    zum Festkurs bei der Übergabe mit 5 % Steuer, mit dem Einsatz des Agenten aus festen 1.000 € Bank (ohne Zinseszins), also nicht
-    mit den echten Beträgen; ROI Toto = Endquote ohne Steuer. Nichtstarter zählen nicht. Es gelten der Datumsbereich und
-    die gewählte Woche oben, die übrigen Filter nicht.</p>
-  <p class="klein" id="live_stand"></p>
-  <div class="tabelle regel_tab" id="live_tab"></div>
-  <article class="card diagramm" id="live_karte">
-    <div class="kopf bl"><h3>Verlauf</h3><span class="klein" id="live_hinweis"></span></div>
-    <div id="c_live"></div>
-    <p class="info" id="i_live"></p>
-  </article>
-  <div class="tabelle liste" id="live_picks"></div>
-</section>
 
 <p class="fussnote">Kurse = Festkurse zum Stand der Karte (festkurse_stand), keine Endkurse · unter etwa 30 Wetten kaum
   belastbar · Wert über 3 deutet oft auf einen Kursfehler hin · je Bein 5 % Steuer · Zeitraum Woche: Bank ab Wochenbeginn.
@@ -944,13 +926,6 @@ function claudeAuswertung(pool, variant = 'level50', wettart = 'sieg', bank = 10
     return {gruppe, n, siege, einsatz, gewinn_fk: rhu(gFk, 2), roi_fk: einsatz ? gFk / einsatz : null,
             gewinn_toto: rhu(gToto, 2), roi_toto: einsatz ? gToto / einsatz : null};
   });
-}
-// Abgerechnete Live-Tipps (an den Wett-Agenten übergeben) als Wetten für regelAuswertung – wie value_bets.live_wetten
-function liveWetten(pool) {
-  return pool.filter(r => r.live && r.settled && r.nr !== true).sort(_cmpK).map(r => {
-    const [profit] = bein(r.live_st, r.live_fk, r.won, r.sieger_n);
-    return {...r, fk_sieg: r.live_fk, stake: r.live_st, profit,
-      profit_toto: r.toto_end > 1 ? rhu(r.won ? r.live_st * (r.toto_end - 1) : -r.live_st, 2) : profit}; });
 }
 // Toto-Schattenmodus (Q28, Q31, Q34): je 1 Einheit Sieg zur Endquote, ohne Steuer, totes Rennen geteilt.
 // A = Regel allein, B = Regel-Picks mit Toto-Value ≥ Schwelle B, C = alle Toto-Kandidaten (Toto-Value ≥ Schwelle C),
@@ -1623,63 +1598,6 @@ if (typeof module !== 'undefined') module.exports = {fktKlasse, simulieren, toto
       + (amTag[i] ? ` · ◆ ${amTag[i][0]} gilt ab hier` + (amDatum[+amTag[i][0].slice(1)] ? ` (trainiert ${fdi(amDatum[+amTag[i][0].slice(1)])})` : '') : ''),
       $('i_toto'), 'Antippen zeigt die Werte.');
   }
-  // ---- Live-Tipps (Payloads des Wett-Agenten): unabhängig von Regel, Strategie und Filtern oben
-  const LIVE_NAMEN = {A: 'Klasse A', B: 'Klasse B', C: 'Modell C', Gold: 'Gold-Pferd', Alt: 'Alte Modell-Regel', NAP: 'Claude NAP', BET: 'Claude BET'};
-  let liveArt = 'alle';
-  function liveZeigen(inR) {
-    const L = pool.filter(r => r.live && inR(r)), W = liveWetten(L), tage = [...new Set(L.map(r => r.date))].sort();
-    const arten = Object.keys(LIVE_NAMEN).filter(k => L.some(r => r.live === k));
-    if (liveArt !== 'alle' && !arten.includes(liveArt)) liveArt = 'alle';
-    $('live_karte').hidden = $('live_tab').hidden = $('live_picks').hidden = !L.length;
-    const offenN = L.filter(r => !r.settled).length, nrN = L.filter(r => r.settled && r.nr === true).length;
-    $('live_stand').textContent = L.length
-      ? `${L.length} Tipps an ${tage.length} Renntagen (${fdk(tage[0])} – ${fdk(tage[tage.length - 1])}) · ${W.length} abgerechnet`
-        + `${offenN ? ` · ${offenN} offen` : ''}${nrN ? ` · ${nrN} Nichtstarter` : ''}`
-      : poolAlle.some(r => r.live) ? 'Keine Live-Tipps in diesem Zeitraum.'
-        : 'Noch keine Live-Tipps gespeichert. Sie erscheinen, sobald der Wett-Agent das nächste Mal Tipps bekommen hat und das Dashboard neu gebaut ist.';
-    if (!L.length) return;
-    const roi = x => ok(x) ? sg(100 * x, 1) + ' %' : '–', drin = k => r => k === 'alle' || r.live === k;
-    $('live_tab').innerHTML = '<table><tr><th>Art</th><th>Zeitraum</th><th>Wetten</th><th>offen</th><th>ROI</th><th>Gewinn</th><th>ROI Toto</th><th>Siege</th><th>Treffer</th>'
-      + '<th>Platz</th><th>ROI ohne Top 3</th><th>Wochen im Plus</th><th>größter Rückgang</th><th>Ø Festkurs</th><th>Ø Toto</th></tr>'
-      + ['alle', ...arten].map(k => { const w = W.filter(drin(k)), g = regelAuswertung(w), l = L.filter(drin(k)), d = l.map(r => r.date).sort();
-        const rt = g.einsatz ? _summe(w.map(x => x.profit_toto)) / g.einsatz : null;
-        return `<tr data-regel="${k}"${k === liveArt ? ' class="an"' : ''}><td><div class="regel_name${k === 'alle' ? '' : ' unter'}">`
-          + `<button type="button" class="wahl" aria-pressed="${k === liveArt}">${k === 'alle' ? 'Alle Live-Tipps' : LIVE_NAMEN[k]}</button></div></td>`
-          + `<td>${fdk(d[0])}–${fdk(d[d.length - 1])}</td><td>${g.n}</td><td>${l.filter(r => !r.settled).length || '–'}</td>`
-          + `<td class="${klasse(g.roi)}">${roi(g.roi)}</td><td class="${klasse(g.gewinn)}">${ok(g.gewinn) ? sg(g.gewinn, 0) + ' €' : '–'}</td>`
-          + `<td class="${klasse(rt)}">${roi(rt)}</td><td>${g.n ? g.siege : '–'}</td><td>${pct(g.trefferquote)}</td><td>${pct(g.platzquote)}</td>`
-          + `<td class="${klasse(g.roi_ohne_top3)}">${roi(g.roi_ohne_top3)}</td><td>${g.n ? `${g.wochen_plus} von ${g.wochen}` : '–'}</td>`
-          + `<td>${ok(g.rueckgang) ? nf(g.rueckgang, 0) + ' €' : '–'}</td><td>${nf(g.fk_mittel, 2)}</td><td>${nf(g.toto_mittel, 2)}</td></tr>`; }).join('') + '</table>';
-    $('live_tab').querySelectorAll('tr[data-regel]').forEach(z => { z.onclick = () => {
-      const x = $('live_tab').scrollLeft; liveArt = z.dataset.regel; liveZeigen(inR); $('live_tab').scrollLeft = x;
-      $('live_tab').querySelector(`tr[data-regel="${liveArt}"] .wahl`).focus({preventScroll: true}); }; });
-    const w = W.filter(drin(liveArt));
-    liveVerlauf(w);
-    const erg = new Map(w.map(x => [x.race_id + '#' + x.no, x]));
-    $('live_picks').innerHTML = L.filter(drin(liveArt)).sort((a, b) => -_cmpK(a, b)).map(r => { const x = erg.get(r.race_id + '#' + r.no);
-      return `<div class="pick"><div style="min-width:0"><div class="n">${esc(r.horse)}</div>`
-        + `<div class="u">${fdk(r.date)} · ${esc(r.race)}${r.course ? ' ' + esc(r.course) : ''} · ${LIVE_NAMEN[r.live]} · FK ${nf(r.live_fk, 1)} · ${nf(r.live_st, 0)}&nbsp;€</div></div>`
-        + `<div class="r"><div class="num ${klasse(x && x.profit)}">${x ? sg(x.profit, 2) + ' €' : r.settled ? 'Nichtstarter' : 'offen'}</div>`
-        + `<div class="u">${[x ? (ok(r.pos) ? 'Platz ' + r.pos : '–') : null, ok(r.toto_end) ? 'Toto ' + nf(r.toto_end, 1) : null].filter(Boolean).join(' · ')}</div></div></div>`; }).join('');
-  }
-  function liveVerlauf(w) {                                          // Gewinn zum Festkurs, je Renntag aufsummiert
-    const box = $('c_live'), je = {};
-    for (const x of w) je[x.date] = (je[x.date] || 0) + x.profit;
-    const tage = Object.keys(je).sort(), R = [0];
-    $('live_hinweis').textContent = tage.length ? 'Gewinn zum Festkurs, je Renntag aufsummiert' : '';
-    if (!tage.length) { box.innerHTML = '<p class="leer">noch kein Tipp abgerechnet</p>'; $('i_live').textContent = ''; return; }
-    for (const d of tage) R.push(R[R.length - 1] + je[d]);
-    const lo = Math.min(...R), hi = Math.max(...R), pad = Math.max(1, (hi - lo) * 0.12), L = tage.length, X0 = 40, X1 = 322;
-    const bx = i => X0 + i / L * (X1 - X0), by = v => Y0 + (hi + pad - v) / (hi - lo + 2 * pad) * YH, ticks = [[0, by(0)]];
-    for (const v of [hi, lo]) if (ticks.every(([, y]) => Math.abs(by(v) - y) > 14)) ticks.push([v, by(v)]);
-    box.innerHTML = `<svg viewBox="0 0 ${VB} 160" role="img" aria-label="Gewinn der Live-Tipps über ${L} Renntage: ${sg(R[L], 0)} Euro">`
-      + linie(Y1) + linie(by(0), 'var(--zero)', '4 4')
-      + `<path d="${pfad(R.map((v, i) => [bx(i), by(v)]))}" style="fill:none;stroke:var(--accent);stroke-width:2;stroke-linejoin:round;stroke-linecap:round"/>`
-      + (L <= 40 ? R.map((v, i) => `<circle cx="${r1(bx(i))}" cy="${r1(by(v))}" r="3" style="fill:var(--accent)"/>`).join('') : '')
-      + ticks.map(([v, y]) => text(34, y + 3.5, sg(v, 0))).join('') + cursor + '</svg><div class="xachse num"></div>';
-    achse(box.querySelector('.xachse'), wenige(L + 1).map(i => [bx(i), i / L, i ? fdk(tage[i - 1]) : 'Start']));
-    zeiger(box, L + 1, bx, i => i ? `${fd(tage[i - 1])}: ${sg(je[tage[i - 1]], 2)} € · gesamt ${sg(R[i], 2)} €` : 'Start: 0 €', $('i_live'), 'Antippen zeigt die Werte.');
-  }
   function totoFit() {
     const tg = TOTO.fit.tage, x = tg.length ? tg[tg.length - 1] : null;
     const z = (p) => p && ok(p.z) ? `<span class="${p.z <= -2 ? 'pos' : p.z >= 2 ? 'neg' : ''}">${sg(p.z, 1)}</span>` : '–';
@@ -1809,7 +1727,6 @@ if (typeof module !== 'undefined') module.exports = {fktKlasse, simulieren, toto
     const [bq, dq] = bankQuelle === 'toto' ? totoVerlauf(b, d, start) : [b, d];
     bankChart(bq, dq, start, (cl ? cWa : w.wa) === 'ew');
     totoZeigen(F, cl);
-    liveZeigen(inR);
     aenderungen(d);
     letzte = b;
     picksKnopf();

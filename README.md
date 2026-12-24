@@ -970,15 +970,6 @@ vergleicht beide Rechnungen über Node.
     später begann (auch der Default mit Modell C), trennt der Toto-Teil ab ihrem Start.
   - Rückrechnung 18.10.–15.12.2026 (1 € Sieg, 5 % Steuer, ohne Zinseszins): Regel A/B 411 Wetten, 115 Siege, +254,35 €
     (ROI +62 %), Klasse B 304 / 91 / +228,70 € (+75 %); `tests/test_regel_ab.py` mit `REGEL_AB_DASHBOARD=…/value_dashboard.html`.
-- **Live-Tipps** (ganz unten, `vb.live_tipps`, `vb.live_wetten` / `liveWetten`): genau die Tipps, die an den Wett-Agenten
-  übergeben wurden, je Art (Klasse A, B, Modell C, Gold, alte Regel, NAP, BET) mit denselben Kennzahlen wie die Regeln, dazu
-  Verlauf und Tipp-Liste samt offenen Tipps; Zeile antippen filtert Verlauf und Liste. Festkurs bei der Übergabe, Einsatz nach
-  der Formel des Agenten an dem Tag aus festen 1.000 € (nicht die echten Beträge). Nur Datumsbereich und Woche wirken.
-  - Quelle: `racecards/wett_tipps_JJJJMMTT_HHMM.json` (`{"datum", "durchgang", "gesendet", "session_id", "tipps"}`), die
-    `wett_ausloesen.py` nach jedem Start des Agenten schreibt. Die Durchgang-Dateien enthalten den Payload nicht.
-  - Frühere Tage holt `wett_ausloesen.payloads_nachholen` einmalig aus den Sessions des Agenten (beim ersten Morgenlauf vor dem
-    Dashboard; Merker `racecards/.wett_tipps_nachgeholt.json`, löschen = noch einmal holen).
-  - Tipps von heute erscheinen, wenn das Dashboard danach neu gebaut wird (sonst am nächsten Morgen).
 - **Zum Toto ausgezahlt** (Kachel in „Bank & Ergebnis“): dieselben Picks und Einsätze, aber das Sieg-Bein zur
   Toto-Endquote statt zum Festkurs und ohne die 5 % Wettsteuer (beim Toto fällt keine an) (`totoErgebnis`); Gewinn, ROI und Unterschied zum FK. Ohne Toto-Endquote
   zählt der Festkurs, das Platz-Bein (Each-Way) bleibt beim Festkurs (keine Toto-Platzquoten im Pool).

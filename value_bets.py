@@ -401,11 +401,10 @@ def load_day(json_path: str | Path, parquet_path: str | Path | None,
     pool["fk_toto"] = np.exp(lv)
     pool["kurs_rel"] = lv - lv.groupby(pool["race_id"]).transform("mean")       # alle Starter des Rennens
     pool = claude_spalten(pool, durchgang.je_rennen(durchgang.dateien(json_path.parent, datum)))
-    pool = live_spalten(pool, live_tipps(json_path.parent, datum))
     pool = pool[~pool["race_id"].astype(str).isin(_nicht_vollblut(parquet_path))]     # Araber/AQPS: nicht werten
     pool = pool[(pool["fk_sieg"].notna() & ((pool["wert"] >= -TOP_TOL)
                                             | (pd.to_numeric(pool["wert_sh"], errors="coerce") >= -TOP_TOL)))
-                | pool["claude"].notna() | pool["live"].notna()].copy()   # Kandidaten und Live-Tipps bleiben, auch wenn der Kurs fiel
+                | pool["claude"].notna()].copy()      # Kandidaten eines Durchgangs bleiben, auch wenn der Kurs fiel
 
     # Dead Heat um den Sieg: alle Pferde auf Platz 1 zählen als Sieger (Rennen.platz), der Festkurs Sieg wird durch
     # ihre Zahl geteilt (sieger_n); Platz wird voll ausgezahlt
@@ -424,7 +423,7 @@ def _leerer_pool() -> pd.DataFrame:
         "rank_pct", "rel", "fk_sieg", "fk_platz", "cote_dec", "vf", "fk_rk", "mrang", "mrang_rk", "fkt_z", "wert", "ohne_morgenquote", "p_fk",
         "p_model", "p_blind", "p_pq", "p_platz", "fair_platz", "paid_places", "is_top", "festkurse_stand",
         "verfahren", "power_trainiert", "wert_trainiert", "toto_end", "fk_toto", "kurs_rel", "nr", "settled", "pos", "won",
-        "placed", "sieger_n", *CLAUDE_SPALTEN, *LIVE_SPALTEN, *[f"{c}_sh" for c in CHANCE_SPALTEN]])
+        "placed", "sieger_n", *CLAUDE_SPALTEN, *[f"{c}_sh" for c in CHANCE_SPALTEN]])
 
 
 # ---------------------------------------------------------------- Claude-Tipps (Durchgänge)
@@ -432,70 +431,6 @@ def _leerer_pool() -> pd.DataFrame:
 CLAUDE_SPALTEN = ["claude", "claude_einh", "claude_fk", "claude_mq", "claude_v1"]
 CLAUDE_TIPPS = ("wette", "klein")                  # NAP (1 Einheit) und BET (½ Einheit); „nein“ = abgelehnter Kandidat
 V1_EINH = 0.5          # Vergleich 1 ohne eigenes NAP/BET: wie ein BET (½ Einheit)
-
-
-LIVE_SPALTEN = ["live", "live_fk", "live_st"]
-LIVE_ARTEN = ("A", "B", "C", "Gold", "Alt", "NAP", "BET")   # Art eines Live-Tipps (live_art)
-
-
-def live_art(t: dict) -> str:
-    """Art eines Tipps aus dem Payload des Wett-Agenten: NAP, BET, Gold, C (Modell C), A, B; MODELL ohne Klasse
-    (bis 15.12.2026): Alt."""
-    if t.get("kennzeichen") in ("NAP", "BET"):
-        return t["kennzeichen"]
-    return "Gold" if t.get("gold") else "C" if t.get("top_vf") else t["klasse"] if t.get("klasse") in ("A", "B", "C") else "Alt"
-
-
-def live_tipps(ordner: str | Path, datum: str) -> dict[tuple[str, int], dict]:
-    """Tipps, die an datum (JJJJMMTT) an den Wett-Agenten gingen (wett_tipps_JJJJMMTT_HHMM.json, wett_ausloesen.tipps_ablegen):
-    {(race_id, Nummer): {art, fk (Festkurs beim Senden), st}}. st = Einsatz nach der Formel des Agenten, die an dem Tag galt, aus
-    fester Bank START_BANK (die echten Einsätze hängen vom Guthaben ab). Jeder Tipp einmal, der erste zählt."""
-    out: dict[tuple[str, int], dict] = {}
-    for pfad in sorted(Path(ordner).glob(f"wett_tipps_{datum}_*.json")):
-        try:
-            tipps = json.loads(pfad.read_text(encoding="utf-8"))["tipps"]
-        except (OSError, ValueError, KeyError) as e:
-            warnings.warn(f"{pfad.name} nicht lesbar ({type(e).__name__}: {e})", stacklevel=2)
-            continue
-        for t in tipps:
-            fk, p = _zahl(t.get("fk")), _zahl(t.get("p"))
-            if not fk or fk <= 1:
-                continue
-            st = (wettregel.einsatz_ab(p, fk, START_BANK, t["klasse"], wettregel.regel_ab(datum)) if t.get("klasse")
-                  else wettregel.einsatz(p, fk, START_BANK, nap=t.get("kennzeichen") == "NAP", r=wettregel.regel(datum)))
-            out.setdefault((str(t["race_id"]), int(t["nr"])), {"art": live_art(t), "fk": fk, "st": float(st)})
-    return out
-
-
-def live_spalten(pool: pd.DataFrame, tipps: dict[tuple[str, int], dict]) -> pd.DataFrame:
-    """Live-Tipps (live_tipps) als Spalten live (Art), live_fk, live_st; alle anderen Starter leer."""
-    ts = [tipps.get((str(r), int(n))) for r, n in zip(pool["race_id"], pool["no"])]
-    fehlt = len(tipps) - sum(t is not None for t in ts)
-    if fehlt:
-        warnings.warn(f"{pool['date'].iloc[0]}: {fehlt} Live-Tipps nicht in der Karte gefunden", stacklevel=2)
-    pool = pool.copy()
-    pool["live"] = pd.Series([t["art"] if t else None for t in ts], index=pool.index, dtype=object)
-    for k in ("fk", "st"):
-        pool[f"live_{k}"] = pd.to_numeric(pd.Series([t[k] if t else None for t in ts], index=pool.index, dtype=object))
-    return pool
-
-
-def live_wetten(pool: pd.DataFrame) -> pd.DataFrame:
-    """Abgerechnete Live-Tipps als Wetten für regel_auswertung (Nichtstarter erstattet, zählen nicht): fk_sieg = Festkurs beim
-    Senden, stake = live_st, profit zum Festkurs mit 5 % Steuer, profit_toto zur Endquote ohne Steuer (ohne Endquote wie
-    profit). Wie liveWetten im Dashboard."""
-    zeilen = []
-    if not pool.empty and "live" in pool:
-        for _, r in pool[pool["live"].notna() & pool["settled"].astype(bool)].sort_values(["date", "race_id", "no"]).iterrows():
-            if bool(r.get("nr")):
-                continue
-            toto = None if pd.isna(r["toto_end"]) else float(r["toto_end"])
-            a, b = _claude_gewinn(float(r["live_st"]), float(r["live_fk"]), bool(r["won"]), toto, _teiler(r))
-            zeilen.append({"date": r["date"], "race_id": r["race_id"], "no": int(r["no"]), "live": r["live"],
-                           "fk_sieg": float(r["live_fk"]), "won": bool(r["won"]), "placed": bool(r["placed"]),
-                           "toto_end": toto, "stake": float(r["live_st"]), "profit": a, "profit_toto": b})
-    return pd.DataFrame(zeilen, columns=["date", "race_id", "no", "live", "fk_sieg", "won", "placed", "toto_end", "stake",
-                                         "profit", "profit_toto"])
 
 
 def _name(x) -> str:
@@ -1383,7 +1318,7 @@ _HTML_SPALTEN = [
     "date", "race_id", "race", "course", "no", "horse", "n", "rennart", "alter_kl", "p", "fair", "rank_fq", "rank_pct",
     "rel", "fk_sieg", "fk_platz", "cote_dec", "vf", "fk_rk", "mrang", "mrang_rk", "fkt_z", "wert", "is_top", "p_fk", "p_model", "p_pq",
     "p_platz", "fair_platz", "toto_end", "fk_toto", "kurs_rel", "p_blind", "nr", "settled", "pos", "won", "placed",
-    "sieger_n", *CLAUDE_SPALTEN, *LIVE_SPALTEN, *[f"{c}_sh" for c in CHANCE_SPALTEN],
+    "sieger_n", *CLAUDE_SPALTEN, *[f"{c}_sh" for c in CHANCE_SPALTEN],
     "t_tv", "t_ms", "t_eq", "t_ab", "t_ver", "t_q2", "t_pp"]       # Toto-Schattenmodus (toto_dashboard.SPALTEN)
 
 

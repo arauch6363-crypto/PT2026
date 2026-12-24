@@ -212,10 +212,6 @@ _Avoid_: Wette, Claude-Tipp
 Ein Starter, den die Wettregel ohne Analyse spielt. Ab 16.12.2026 nach **Regel A/B**: Modell-Rang 1 mit Value > 0 und Value-Faktor ≥ 1,00, oder Modell-Rang 2 ebenso, wenn Rang 1 im Rennen keinen Value hat; höchstens einer je Rennen (außer bei Gleichstand im Modell-Rang), Kennzeichen A oder B (siehe Regel A/B). Dazu je Rennen, falls nicht schon Tipp: am 21. und 22.12.2026 das Gold-Pferd (Einsatz wie B; bester Modell-Rang der besseren Feldhälfte mit Value > 0 und Value-Faktor ≥ 1,10), ab 23.12.2026 stattdessen **Modell C** bis Modell-Rang relativ 0,5 (Kennzeichen C, eigener Einsatz). Bis 15.12.2026: Modell-Rang höchstens 3 (Rang 3 nur mit dem höchsten Kelly-Anteil), Value-Faktor ≥ 1,05, Value ≥ 0, mit Festkurs; dazu (ab 14.12.2026) jeder Modell-Rang 1 mit Value > 0, auch ohne Value-Faktor ≥ 1,05; Pferde mit NAP/BET bekommen keinen dazu. Karte und Wett-Agent (Kennzeichen MODELL) zeigen bzw. spielen dieselben.
 _Avoid_: Modell-Wette, Tipp ohne Zusatz
 
-**Live-Tipp**:
-Ein Tipp, der wirklich an den Wett-Agenten übergeben wurde (Payload), nach der Regel, die an dem Tag galt. Das Dashboard zeigt sie im Abschnitt „Live-Tipps“. Übergeben heißt nicht gewettet: Fällt der Festkurs oder reicht das Guthaben nicht, lässt der Agent den Tipp aus.
-_Avoid_: Rückrechnung, Regel-Pick
-
 **Durchgang**:
 Ein Lauf des Skills über die zu diesem Zeitpunkt offenen Rennen einer Karte mit Festkurs; er liefert je Kandidat das Gesamturteil. Ein Renntag kann mehrere Durchgänge haben; je Rennen gilt der jüngste.
 _Avoid_: Analyse ohne Zusatz, Lauf

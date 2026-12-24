@@ -26,10 +26,6 @@ Aufruf am Ende der Aufgabe „Racecard-Durchgang“ (Schritt 8 in claude_projekt
   heutigen Sessions des Agenten gelesen; schon geschickte Tipps fallen weg. Ist die Liste nicht lesbar: kein Start
   (Ausgabe mit "fehler", bei HTTP-Fehlern auch "status" und "antwort" = Antwort der API).
 - --zeige: nur den Payload ausgeben, nichts senden. --dry-run: Payload mit "dry_run": true (Agent setzt nichts).
-- Nach dem Start steht der gesendete Payload in der Ausgabe ("payload"); wett_ausloesen.py legt ihn als
-  racecards/wett_tipps_JJJJMMTT_HHMM.json ab (Live-Tipps im Value-Dashboard).
-- Aufruf „ausloesen.py --gesendet JJJJ-MM-TT“: startet nichts, gibt die Payloads aller echten Wett-Sessions ab diesem Tag
-  aus den Sessions des Agenten aus ({"gesendet": [{payload, session_id, gesendet}], "fehler": n}).
 - API-Key aus der Umgebungsvariable WETT_AGENT_API_KEY (nie ausgeben).
 
 Nur Standardbibliothek.
@@ -220,10 +216,10 @@ def http_fehler(e: Exception, praefix: str = "") -> dict:
     return out
 
 
-def heutige_sessions(key: str, ab: datetime | None = None) -> list[dict]:
-    """Sessions des Wett-Agenten seit ab (Vorgabe: heute 00:00 Paris), auch archivierte."""
-    ab = ab or datetime.now(durchgang.PARIS).replace(hour=0, minute=0, second=0, microsecond=0)
-    q = {"agent_id": AGENT_ID, "created_at[gte]": ab.isoformat(), "include_archived": "true", "limit": "100"}
+def heutige_sessions(key: str) -> list[dict]:
+    """Sessions des Wett-Agenten seit heute 00:00 Paris (auch archivierte)."""
+    ab = datetime.now(durchgang.PARIS).replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
+    q = {"agent_id": AGENT_ID, "created_at[gte]": ab, "include_archived": "true", "limit": "100"}
     out, seite = [], None
     for _ in range(20):
         d = _http("GET", API + "?" + urllib.parse.urlencode({**q, **({"page": seite} if seite else {})}), key)
@@ -252,42 +248,6 @@ def startbank_heute(sessions: list[dict], datum: str, key: str) -> float | None:
     return None
 
 
-def payload_aus_events(events: list[dict]) -> dict | None:
-    """Der Payload einer Wett-Session: der erste Text, der ein JSON-Objekt mit "tipps" (Liste) und "datum" ist."""
-    for e in events:
-        for t in _texte(e.get("content")) if e.get("type") == "user.message" else []:
-            i = t.find("{")
-            try:
-                d = json.loads(t[i:]) if i >= 0 else None
-            except ValueError:
-                continue
-            if isinstance(d, dict) and isinstance(d.get("tipps"), list) and d.get("datum"):
-                return d
-    return None
-
-
-def gesendete(key: str, ab: datetime) -> dict:
-    """Payloads aller echten Wett-Sessions (kein Dry-Run) seit ab, älteste zuerst: {"gesendet": [{payload, session_id,
-    gesendet}], "fehler": Zahl der Sessions, deren Events nicht lesbar waren}. Liest nur."""
-    out, fehler = [], 0
-    for s in sorted(heutige_sessions(key, ab), key=lambda s: s.get("created_at") or ""):
-        if (s.get("metadata") or {}).get("dry_run") == "1":
-            continue
-        p, seite = None, None
-        try:
-            for _ in range(20):
-                d = _http("GET", f"{API}/{s['id']}/events" + (f"?page={seite}" if seite else ""), key)
-                p, seite = payload_aus_events(d.get("data") or []), d.get("next_page")
-                if p or not seite:
-                    break
-        except (urllib.error.URLError, OSError, ValueError):
-            fehler += 1
-            continue
-        if p and not p.get("dry_run"):
-            out.append({"payload": p, "session_id": s["id"], "gesendet": s.get("created_at")})
-    return {"gesendet": out, "fehler": fehler}
-
-
 def starten(p: dict, key: str) -> dict:
     text = ("NUR DRY-RUN, KEINE WETTE ABGEBEN: Skript ohne LIVE aufrufen, nichts bestätigen.\n" if p.get("dry_run")
             else "") + json.dumps(p, ensure_ascii=False)
@@ -306,15 +266,6 @@ def starten(p: dict, key: str) -> dict:
 
 def main(argv: list[str]) -> None:
     args = argv[1:]
-    if args[:1] == ["--gesendet"] and len(args) == 2:
-        ab, key = datetime.strptime(args[1], "%Y-%m-%d").replace(tzinfo=durchgang.PARIS), os.environ.get(KEY_VAR)
-        if not key:
-            raise SystemExit(json.dumps({"fehler": f"{KEY_VAR} fehlt"}, ensure_ascii=False))
-        try:
-            print(json.dumps(gesendete(key, ab), ensure_ascii=False))
-        except (urllib.error.URLError, OSError, ValueError) as e:
-            raise SystemExit(json.dumps(http_fehler(e, "Sessions nicht lesbar: "), ensure_ascii=False))
-        return
     jetzt = durchgang._opt(args, "--jetzt") or datetime.now(durchgang.PARIS).strftime("%H:%M")
     dry, zeige = "--dry-run" in args, "--zeige" in args
     args = [a for a in args if a not in ("--dry-run", "--zeige")]
@@ -353,7 +304,7 @@ def main(argv: list[str]) -> None:
             print(json.dumps({"gestartet": False, "grund": "alle Tipps heute schon geschickt", "weggelassen": weg},
                              ensure_ascii=False))
             return
-    print(json.dumps({**starten(p, key), "tipps": len(ts), "weggelassen": weg, "payload": p}, ensure_ascii=False))
+    print(json.dumps({**starten(p, key), "tipps": len(ts), "weggelassen": weg}, ensure_ascii=False))
 
 
 if __name__ == "__main__":
