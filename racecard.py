@@ -731,6 +731,7 @@ def vorbereiten(races: pd.DataFrame, runners: pd.DataFrame, trk_races: pd.DataFr
     r = preisgeld_je_platz(r)
 
     runners = gewicht_getragen(runners)                    # getragenes Gewicht, auch für ARR/RTR (ratings_je_lauf)
+    runners = pmu.add_lengths(runners)                     # Längen neu aus der Angabe von PMU, auch für alte Tage
     h = runners.drop_duplicates(["race_id", "saddle_no"], keep="last").copy()
     h["saddle_no"] = pd.to_numeric(h["saddle_no"], errors="coerce")
     for c in ["horse", "jockey", "trainer", "owner", "breeder"]:
@@ -790,8 +791,8 @@ def vorbereiten(races: pd.DataFrame, runners: pd.DataFrame, trk_races: pd.DataFr
     h["rel_place"] = ((h["n_runners"] - h["finish_pos"]) / (h["n_runners"] - 1)).where(h["n_runners"] > 1).clip(0, 1)
 
     # Abstand des Siegers zum Zweiten (Formzeile "1/9 (1½l)")
-    # (bei totem Rennen um Platz 2 gibt es zwei Zweite – dann zählt der erste Eintrag)
-    zweite = h[h["finish_pos"] == 2].groupby("race_id")["lengths_prev"].first()
+    # (bei totem Rennen um Platz 2 gibt es zwei Zweite, einer davon „Ex-Aequo“ = 0 – der größere Abstand zählt)
+    zweite = h[h["finish_pos"] == 2].groupby("race_id")["lengths_prev"].max()
     sieger = h["finish_pos"] == 1
     h.loc[sieger, "margin"] = h.loc[sieger, "race_id"].map(zweite)
     h.loc[~sieger, "margin"] = h.loc[~sieger, "lengths_behind"]
@@ -1111,7 +1112,10 @@ def ratings_je_lauf(races: pd.DataFrame, runners: pd.DataFrame, **kw) -> pd.Data
     if h.empty:
         return leer
     gap = h["lengths_prev"].where(h["finish_pos"] > 1, 0.0).fillna(0.0).clip(lower=0)
-    h["lengths_back"] = gap.groupby(h["race_id"]).cumsum()
+    # totes Rennen: alle auf demselben Platz gleich weit zurück (ein Pferd trägt den Abstand, die anderen 0)
+    je_platz = gap.groupby([h["race_id"], h["finish_pos"]]).transform("max")
+    erster = ~h.duplicated(["race_id", "finish_pos"])
+    h["lengths_back"] = je_platz.where(erster, 0.0).groupby(h["race_id"]).cumsum()
     h["race_id"] = h["race_id"].astype(object)
     d = rtr_arr.berechnen(h[["race_id", "date", "horse", "finish_pos", "lengths_back", "weight_kg", "rating", "age",
                              "going_category", "distance_group", "prize", "categorie", "horse_run"]], **kw)

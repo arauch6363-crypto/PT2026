@@ -567,6 +567,11 @@ import pipeline as tp
 tp.extern_nachholen(BASE, max_tage=200)   # neueste Tage zuerst, eine Anfrage je Rennen; erneut aufrufen bis 0 offen
 ```
 
+Längen der eigenen Historie: `pmu.add_lengths` zählt die Abstände zum Vordermann (`dist_prev_label`) zusammen. Totes
+Rennen („Ex-Aequo“): alle auf demselben Platz sind gleich weit zurück. `racecard.vorbereiten` rechnet sie bei jedem Laden
+neu, alte Tagesdateien müssen dafür nicht geändert werden; im Merkmals-Speicher des Power-Modells wirkt das erst nach
+einem Neubau (`neu=True`).
+
 Gespeichert werden je früherem Lauf auch die ersten fünf (`platzierte`: Platz, Name, Abstand zum Vordermann, Jockey,
 Gewicht), daraus `lengths_behind` (Platz 1–5) bzw. `lengths_min` (ab Platz 6), `margin_sieger` und `zeit_sieger_s`.
 Speichert `perf_zeilen` mehr, steigt `pipeline.EXTERN_VERSION`; mit älterer Fassung geholte Tage gelten dann als offen.

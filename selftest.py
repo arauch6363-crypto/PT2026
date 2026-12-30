@@ -2912,13 +2912,13 @@ def racecard_pruefen() -> None:
            and ra.distance_group(1600) == "1401-1600" and ra.distance_group(3601) == ">3600",
            "Distanzgruppen der Vorlieben: 0-1000, 1001-1200, …, >3600")
     fy = y["form_lines"]
-    # RTR von Hand: Rennen vor 100 Tagen (2000 m Lourd -> 0,85 kg/L), alle Start 30, Y vor X (2 L) vor Z (4 L):
-    # Stufe(1,7) = 3,2009, Stufe(3,4) = 4,1413, erwartet je Paar Stufe(0) = 1; Preisbonus (4/6 − 0,5)·5·e^−0,07
-    # -> Y 31,7, X 30,4.  Dann 1200 m Bon (1,4 kg/L): X schlägt Y um 2 L -> X 34,3, Y 28,9
-    pruefe((fy[1]["rtr"], x["form_lines"][1]["rtr"], f["rtr"], fy[0]["rtr"]) == (31.7, 30.4, 34.3, 28.9),
+    # RTR von Hand: Rennen vor 100 Tagen (2000 m Lourd -> 0,85 kg/L), alle Start 30, Y 2 L vor X und Z (totes Rennen,
+    # gleich weit zurück): Stufe(1,7) = 3,2009, erwartet je Paar Stufe(0) = 1, Paar X–Z also 0; Preisbonus
+    # (4/6 − 0,5)·5·e^−0,07 -> Y 31,5, X 29,8.  Dann 1200 m Bon (1,4 kg/L): X schlägt Y um 2 L -> X 33,9, Y 28,5
+    pruefe((fy[1]["rtr"], x["form_lines"][1]["rtr"], f["rtr"], fy[0]["rtr"]) == (31.5, 29.8, 33.9, 28.5),
            "RTR (rating after race) wie im Notebook: Elo über alle Paare, Stufen und Preisbonus")
-    pruefe(f["rtr_adj"] == 32.3 and x["rtr"]["raw"] == 34.3 and x["rtr"]["adj"] == 32.3 and x["rtr"]["rank"] == 1
-           and y["rtr"]["adj"] == 26.9 and x["rtr"]["prev"] == 30.4,
+    pruefe(f["rtr_adj"] == 31.9 and x["rtr"]["raw"] == 33.9 and x["rtr"]["adj"] == 31.9 and x["rtr"]["rank"] == 1
+           and y["rtr"]["adj"] == 26.5 and x["rtr"]["prev"] == 29.8,
            "RTR bereinigt = RTR − Gewicht (57) + 55, Rang im Feld")
     z = hist.iloc[0].copy()
     z["arr"], z["rtr"], z["weight_kg"] = 36.0, 40.0, 58.0          # damals 58 kg getragen

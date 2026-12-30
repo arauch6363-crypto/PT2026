@@ -21,6 +21,7 @@ import unicodedata
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
+import numpy as np
 import pandas as pd
 import requests
 
@@ -327,7 +328,8 @@ def perf_zeilen(quelle_race_id: str, data: dict | None) -> list[dict]:
             top = sorted(([(x.get("place") or {}).get("place"), x.get("nomCheval"),
                            _g(x, "distanceAvecPrecedent", "rawValue"), x.get("nomJockey"), x.get("poidsJockey")]
                           for x in c.get("participants", []) or []
-                          if isinstance((x.get("place") or {}).get("place"), (int, float))), key=lambda t: t[0])
+                          if isinstance((x.get("place") or {}).get("place"), (int, float))),
+                         key=lambda t: (t[0], -(margin_to_lengths(t[2]) or 0.0)))   # totes Rennen: Ex-Aequo zuletzt
             zum_sieger, summe = {}, 0.0
             for k_, t in enumerate(top):
                 if k_ and t[0] != top[k_ - 1][0]:          # gleicher Platz (totes Rennen): kein Abstand
@@ -466,7 +468,7 @@ def prognosen(tag: date, session: requests.Session, rennen: list[tuple[int, int]
 # --------------------------------------------------------------------------
 # Französische Abstandsangaben -> Längen (übliche Umrechnung)
 SHORT_MARGINS = [
-    (r"DEAD ?HEAT|DH|EX ?AEQUO|E ?P", 0.0),
+    (r"DEAD ?HEAT|DH|EX[ _-]*AEQUO|E ?P", 0.0),      # PMU schreibt "Ex-Aequo"
     (r"NEZ|NSE|NOSE", 0.05),
     (r"(COURTE|CTE|CT|C) ?TETE|SH(ORT)? ?HEAD|SHD", 0.1),
     (r"TETE|TET|HEAD|HD", 0.2),
@@ -498,25 +500,40 @@ def margin_to_lengths(label) -> float | None:
     return total if found else None
 
 
+def laengen_zum_sieger(race_id: pd.Series, platz: pd.Series, abstand: pd.Series) -> pd.Series:
+    """Längen zum Sieger aus den Abständen zum Vordermann. Totes Rennen: Alle auf demselben Platz bekommen denselben
+    Wert – PMU nennt den Abstand nur bei einem Pferd, bei den anderen steht „Ex-Aequo“ (0), in beliebiger Reihenfolge.
+    Fehlt ein Abstand, sind dieser Platz und alle dahinter unbekannt (NaN), ebenso alles ohne Sieger davor."""
+    d = pd.DataFrame({"r": race_id, "p": pd.to_numeric(platz, errors="coerce"),
+                      "l": pd.to_numeric(abstand, errors="coerce").astype(float)})
+    d = d[d["r"].notna() & d["p"].notna()]
+    if d.empty:
+        return pd.Series(np.nan, index=race_id.index, dtype=float)
+    g = d.assign(echt=d["l"].where(d["l"] > 0), fehlt=d["l"].isna()).groupby(["r", "p"]).agg(
+        l=("echt", "max"), fehlt=("fehlt", "any")).reset_index()          # eine Zeile je Rennen und Platz, sortiert
+    g["l"] = g["l"].mask(g["l"].isna() & ~g["fehlt"], 0.0).mask(g["p"] == 1, 0.0)
+    ohne_sieger = g.groupby("r")["p"].transform("min") != 1
+    luecke = g["l"].isna().groupby(g["r"]).cummax() | ohne_sieger
+    g["cum"] = g["l"].fillna(0.0).groupby(g["r"]).cumsum().round(2).mask(luecke)
+    cum = g.set_index(["r", "p"])["cum"].reindex(pd.MultiIndex.from_frame(d[["r", "p"]])).to_numpy()
+    out = np.full(len(race_id), np.nan)
+    out[(race_id.notna() & pd.to_numeric(platz, errors="coerce").notna()).to_numpy()] = cum
+    return pd.Series(out, index=race_id.index)
+
+
 def add_lengths(df: pd.DataFrame) -> pd.DataFrame:
-    """lengths_prev = Abstand zum Vordermann, lengths_behind = Abstand zum Sieger (kumuliert)."""
+    """lengths_prev = Abstand zum Vordermann, lengths_behind = Abstand zum Sieger (kumuliert), aus dist_prev_label.
+    Auch für gespeicherte Tage (racecard.vorbereiten): So wirken Korrekturen hier auf die ganze Historie. Wo die
+    Angabe fehlt, bleiben schon vorhandene Werte stehen."""
     if df.empty or "dist_prev_label" not in df.columns:
         return df
     df = df.copy()
-    df["lengths_prev"] = df["dist_prev_label"].map(margin_to_lengths)
+
+    def vorhanden(c):
+        return pd.to_numeric(df[c], errors="coerce") if c in df else pd.Series(np.nan, index=df.index)
+    je_label = {x: margin_to_lengths(x) for x in df["dist_prev_label"].dropna().unique()}
+    df["lengths_prev"] = pd.to_numeric(df["dist_prev_label"].map(je_label), errors="coerce").fillna(vorhanden("lengths_prev"))
     df["finish_pos"] = pd.to_numeric(df["finish_pos"], errors="coerce")
-    df["lengths_behind"] = None
-    for rid, g in df[df["finish_pos"].notna()].groupby("race_id"):
-        g = g.sort_values("finish_pos")
-        cum, out = 0.0, []
-        for pos, lp in zip(g["finish_pos"], g["lengths_prev"]):
-            if pos == 1:
-                cum = 0.0
-            elif cum is not None and pd.notna(lp):
-                cum += lp
-            else:
-                cum = None                            # Lücke: dahinter nicht mehr berechenbar
-            out.append(round(cum, 2) if cum is not None else None)
-        df.loc[g.index, "lengths_behind"] = out
-    df["lengths_behind"] = pd.to_numeric(df["lengths_behind"], errors="coerce")
+    df["lengths_behind"] = laengen_zum_sieger(df["race_id"], df["finish_pos"], df["lengths_prev"]).fillna(
+        vorhanden("lengths_behind"))
     return df
