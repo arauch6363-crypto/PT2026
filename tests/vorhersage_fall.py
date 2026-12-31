@@ -2,7 +2,7 @@
 
 Der Kartenlauf ist der des Live-Betriebs: racecard.run liest die Rohtabellen, rechnet Historie (TR, ARR, RTR) und
 Merkmale, lädt das Modell und sagt voraus. Nachgebildet sind nur die Antworten aus dem Netz. Wie die Daten entstanden
-sind, steht in testsatz_vorhersage/HINWEIS.md."""
+sind, steht in vergleichsdaten_vorhersage/HINWEIS.md."""
 import builtins
 import json
 import shutil
@@ -16,10 +16,15 @@ import pmu
 import power_modell as pm
 import racecard as rc
 
-ORDNER = Path(__file__).with_name("testsatz_vorhersage")
+ORDNER = Path(__file__).with_name("vergleichsdaten_vorhersage")
 ERWARTET = ORDNER / "erwartet.json"
 TAG = "2025-10-05"                 # Kartentag, einen Tag nach dem letzten Rennen der Historie
 TOLERANZ = 1e-9
+# Verglichenes Feld -> Schlüssel in der Rückgabe von power_modell.vorhersage; jedes ungerundet und (karte_…) so
+# gerundet, wie die Karte es zeigt. Dazu kommen power_genau und die Treiber.
+FELDER = {"vorhersage": "pred", "power": "p", "siegchance": "sieg", "value_faktor": "wert"}
+ZAHLEN = [*FELDER, *(f"karte_{f}" for f in FELDER), "power_genau"]
+TREIBER = ["treiber", "karte_treiber"]
 
 
 class _Abgegriffen(BaseException):
@@ -39,9 +44,8 @@ def base_anlegen(base: Path, quelle: Path = ORDNER) -> Path:
 
 
 def karte_rechnen(base: Path, monkeypatch, quelle: Path = ORDNER) -> dict:
-    """Karte für TAG bauen und die Vorhersagen abgreifen: {"race_id|Startnummer": {vorhersage, power, power_genau,
-    siegchance, value_faktor, treiber}}, ungerundet – sonst blieben kleine Änderungen hinter der Rundung verborgen, und
-    ein Unterschied in der letzten Stelle könnte an einer Rundungsgrenze wie eine Änderung aussehen."""
+    """Karte für TAG bauen und die Vorhersagen abgreifen: {"race_id|Startnummer": {Feld aus ZAHLEN und TREIBER: Wert}}.
+    Ungerundet, weil kleine Änderungen sonst hinter der Rundung verborgen blieben, und gerundet wie auf der Karte."""
     heute = {n: pd.read_parquet(quelle / "heute" / f"{n}.parquet") for n in ("races", "runners", "extern")}
 
     def kein_netz(self, method, url, *a, **k):
@@ -62,19 +66,21 @@ def karte_rechnen(base: Path, monkeypatch, quelle: Path = ORDNER) -> dict:
         def staerke_merken(*a, **kw):
             staerken.append(np.asarray(mischen(*a, **kw), dtype=float))
             return staerken[-1]
-        # nur Runden auf Nachkommastellen abschalten; Power bleibt ganzzahlig wie auf der Karte
-        monkeypatch.setattr(pm, "round", lambda x, n=None: builtins.round(x) if n is None else x, raising=False)
-        monkeypatch.setattr(pm, "power_mix_staerke", staerke_merken)
         try:
+            aus["karte"] = echt(hist, heute_zeilen, modell, **k)
+            # nur Runden auf Nachkommastellen abschalten; Power bleibt ganzzahlig wie auf der Karte
+            monkeypatch.setattr(pm, "round", lambda x, n=None: builtins.round(x) if n is None else x, raising=False)
+            monkeypatch.setattr(pm, "power_mix_staerke", staerke_merken)
             aus["v"] = echt(hist, heute_zeilen, modell, **k)
+            assert staerken, ("power_modell.vorhersage ruft power_mix_staerke nicht mehr auf: den Abgriff für power_genau "
+                              "in vorhersage_fall.py anpassen, nicht die Vergleichsdaten")
+            s = pd.Series(staerken[-1])
+            rid = heute_zeilen["race_id"].astype(str).to_numpy()
+            g = s.groupby(rid)
+            genau = 100 + 10 * (s - g.transform("mean")) / g.transform("std", ddof=0)
+            aus["genau"] = {(r, int(n)): float(p) for r, n, p in zip(rid, heute_zeilen["saddle_no"], genau)}
         except Exception as e:                            # racecard finge den Fehler ab und baute die Karte ohne Modell
             aus["fehler"] = e
-            raise _Abgegriffen from e
-        s = pd.Series(staerken[-1])
-        rid = heute_zeilen["race_id"].astype(str).to_numpy()
-        g = s.groupby(rid)
-        genau = 100 + 10 * (s - g.transform("mean")) / g.transform("std", ddof=0)
-        aus["genau"] = {(r, int(n)): float(p) for r, n, p in zip(rid, heute_zeilen["saddle_no"], genau)}
         raise _Abgegriffen
     monkeypatch.setattr(pm, "vorhersage", mitlesen)
     try:
@@ -84,9 +90,11 @@ def karte_rechnen(base: Path, monkeypatch, quelle: Path = ORDNER) -> dict:
     if "fehler" in aus:
         raise aus["fehler"]
     assert aus.get("v"), "Die Karte hat keine Vorhersage gerechnet (Modell nicht geladen?)"
-    return {f"{r}|{n}": {"vorhersage": z["pred"], "power": z["p"], "power_genau": aus["genau"][(r, n)],
-                         "siegchance": z["sieg"], "value_faktor": z["wert"],
-                         "treiber": [[name, float(wert)] for name, wert in z["treiber"]]}
+    treiber = lambda z: [[name, float(wert)] for name, wert in z["treiber"]]
+    return {f"{r}|{n}": {**{feld: z[c] for feld, c in FELDER.items()},
+                         **{f"karte_{feld}": aus["karte"][(r, n)][c] for feld, c in FELDER.items()},
+                         "power_genau": aus["genau"][(r, n)],
+                         "treiber": treiber(z), "karte_treiber": treiber(aus["karte"][(r, n)])}
             for (r, n), z in aus["v"].items()}
 
 
@@ -101,11 +109,11 @@ def abweichungen(soll: dict, ist: dict) -> list[str]:
     for k in sorted(soll.keys() & ist.keys()):
         a, b = soll[k], ist[k]
         out += [f"{k} {feld}: erwartet {a[feld]}, berechnet {b[feld]}"
-                for feld in ("vorhersage", "power", "power_genau", "siegchance", "value_faktor")
-                if not _gleich(a[feld], b[feld])]
-        ta, tb = a["treiber"], b["treiber"]
-        if [n for n, _ in ta] != [n for n, _ in tb] or not all(_gleich(x, y) for (_, x), (_, y) in zip(ta, tb)):
-            out.append(f"{k} treiber: erwartet {ta}, berechnet {tb}")
+                for feld in ZAHLEN if not _gleich(a[feld], b[feld])]
+        for feld in TREIBER:
+            ta, tb = a[feld], b[feld]
+            if [n for n, _ in ta] != [n for n, _ in tb] or not all(_gleich(x, y) for (_, x), (_, y) in zip(ta, tb)):
+                out.append(f"{k} {feld}: erwartet {ta}, berechnet {tb}")
     return out
 
 

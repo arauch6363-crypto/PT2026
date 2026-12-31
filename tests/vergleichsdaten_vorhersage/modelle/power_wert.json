@@ -776,7 +776,7 @@
    "logloss_valid_ohne": 1.1598,
    "logloss_valid_mit": 1.1565,
    "lr_chi2": 0.35,
-   "uebernommen": false,
+   "uebernommen": true,
    "rennen_test": 58,
    "logloss_test_ohne": 1.4112,
    "logloss_test_mit": 1.4269,
@@ -795,7 +795,7 @@
  "ziel": "platz",
  "morgenquote": false,
  "fair_basis": "power",
- "fair_kappa": null,
+ "fair_kappa": 0.3352,
  "wichtig": {
   "formz_arr_belag_rk": 0.0276,
   "f2_orank": 0.0239,
@@ -828,6 +828,6 @@
   "arr_neue_best": 0.0084,
   "karr_siegquote_dz": 0.0083
  },
- "trainiert": "2026-12-31 10:53",
+ "trainiert": "2026-12-31 11:06",
  "starter": 2491
 }

@@ -1,7 +1,7 @@
 """Vorhersage-Test für den Live-Betrieb: Ein gespeichertes Modell liefert nach jeder Code-Änderung dieselben Vorhersagen.
 
 Schlägt er fehl, ändert die Code-Änderung die Karte. Dann die Änderung berichtigen, NICHT die Vergleichsdaten neu
-erzeugen (testsatz_vorhersage/HINWEIS.md)."""
+erzeugen (vergleichsdaten_vorhersage/HINWEIS.md)."""
 import copy
 import sys
 from pathlib import Path
@@ -52,13 +52,13 @@ def test_fehler_der_vorhersage_wird_gemeldet(base, monkeypatch):
         vf.karte_rechnen(base, monkeypatch)
 
 
-def test_gegenprobe_tr(base, monkeypatch):
+def test_aenderung_an_tr_faellt_auf(base, monkeypatch):
     echt = timeform_ratings.berechnen
     monkeypatch.setattr(timeform_ratings, "berechnen", lambda *a, **k: echt(*a, **k).assign(tr=lambda h: h["tr"] + 0.5))
     assert vf.abweichungen(vf.erwartet(), vf.karte_rechnen(base, monkeypatch))
 
 
-def test_gegenprobe_arr(base, monkeypatch):
+def test_aenderung_an_arr_faellt_auf(base, monkeypatch):
     echt = rtr_arr.arr
     monkeypatch.setattr(rtr_arr, "arr", lambda *a, **k: echt(*a, **k) + 0.2)
     assert vf.abweichungen(vf.erwartet(), vf.karte_rechnen(base, monkeypatch))
@@ -73,16 +73,16 @@ def test_vergleich_toleranz_und_fehlende_werte():
         ist[k][feld] = wert
         return vf.abweichungen(soll, ist)
     assert not vf.abweichungen(soll, copy.deepcopy(soll))
-    for feld in ("vorhersage", "power_genau", "siegchance", "value_faktor"):
+    for feld in vf.ZAHLEN:
         assert not mit(feld, soll[k][feld] + 5e-10)
         assert len(mit(feld, soll[k][feld] + 2e-9)) == 1
         assert len(mit(feld, None)) == len(mit(feld, float("nan"))) == 1
-    assert len(mit("power", soll[k]["power"] + 1)) == 1
-    (name, wert), *rest = soll[k]["treiber"]
-    assert not mit("treiber", [[name, wert + 5e-10], *rest])
-    assert len(mit("treiber", [[name, wert + 2e-9], *rest])) == 1
-    assert len(mit("treiber", [["anderer Name", wert], *rest])) == 1
-    assert len(mit("treiber", rest)) == 1
+    for feld in vf.TREIBER:
+        (name, wert), *rest = soll[k][feld]
+        assert not mit(feld, [[name, wert + 5e-10], *rest])
+        assert len(mit(feld, [[name, wert + 2e-9], *rest])) == 1
+        assert len(mit(feld, [["anderer Name", wert], *rest])) == 1
+        assert len(mit(feld, rest)) == 1
     assert len(vf.abweichungen(soll, {a: b for a, b in soll.items() if a != k})) == 1
     leer = {**soll, k: {**soll[k], "value_faktor": None}}
     assert not vf.abweichungen(leer, copy.deepcopy(leer)) and len(vf.abweichungen(leer, soll)) == 1
@@ -93,7 +93,8 @@ def test_modell_wie_live(modell):
     assert meta["art"] == "regression" and zweit["variante"].startswith("top3 ")
     assert meta["power_mix"]["power"] > 0 and meta["power_mix"]["sieg"] > 0
     assert len(modell["booster"].laeufe) > 1 and len(zweit["booster"].laeufe) > 1
-    assert modell["wert"] and meta["cat"] is None and "cat" not in modell
+    assert modell["wert"]["meta"]["fair_kappa"] > 0       # Value geht in die Siegchance ein
+    assert meta["cat"] is None and "cat" not in modell
     for name, b, spalten in (("Regression", modell["booster"], meta["spalten"]),
                              ("top3", zweit["booster"], meta["spalten"]),
                              ("Value", modell["wert"]["booster"], modell["wert"]["meta"]["spalten"])):

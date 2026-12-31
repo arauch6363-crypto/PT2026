@@ -1,6 +1,6 @@
-"""Hat die Vergleichsdaten in testsatz_vorhersage/ einmalig erzeugt: erfundene Rennen, Modell, erwartete Vorhersagen.
+"""Hat die Vergleichsdaten in vergleichsdaten_vorhersage/ einmalig erzeugt: erfundene Rennen, Modell, erwartete Vorhersagen.
 
-NICHT erneut ausführen, damit der Test wieder besteht – siehe testsatz_vorhersage/HINWEIS.md. Bricht ab, wenn schon
+NICHT erneut ausführen, damit der Test wieder besteht – siehe vergleichsdaten_vorhersage/HINWEIS.md. Bricht ab, wenn schon
 Vergleichsdaten da sind."""
 import json
 import platform
@@ -249,6 +249,9 @@ def main(ziel: Path = vf.ORDNER) -> None:
         gemeinsam = dict(runden=60, aufwaermen=45)
         pm.trainieren(base, art="regression", catboost=False, seeds=2, sieg_varianten=[("top3", 31)],
                       params={"learning_rate": .08, "min_data_in_leaf": 20}, **gemeinsam)
+        # Value in der Siegchance (fair_kappa) wie im Live-Betrieb möglich: Die Prüfschwelle ist hier abgeschaltet, weil
+        # die wenigen Rennen sie nicht erreichen; sonst bliebe dieser Teil der Vorhersage ungeprüft
+        pm.MISCH3_LR = 0.0
         pm.trainieren_wert(base, params={"min_data_in_leaf": 40, "learning_rate": .05}, **gemeinsam)
         for ordner, dateien in {"standardzeiten": ["standards.parquet", "going_allowances.parquet"],
                                 "modelle": [f.name for f in (base / "modelle").glob("power_*")
@@ -258,8 +261,11 @@ def main(ziel: Path = vf.ORDNER) -> None:
                 (ziel / ordner / d).write_bytes((base / ordner / d).read_bytes())
     with tempfile.TemporaryDirectory() as tmp, pytest.MonkeyPatch.context() as mp:
         soll = vf.karte_rechnen(vf.base_anlegen(Path(tmp), ziel), mp, ziel)
-    knapp = [k for k, z in soll.items() if abs(z["power_genau"] % 1 - .5) < 1e-6]
-    assert not knapp, f"Power an der Rundungsgrenze: {knapp}"
+    stellen = {"vorhersage": 3, "power_genau": 0, "siegchance": 4, "value_faktor": 2}
+    werte = [(k, f, z[f] * 10 ** n) for k, z in soll.items() for f, n in stellen.items()]
+    werte += [(k, name, w * 10) for k, z in soll.items() for name, w in z["treiber"]]
+    knapp = [(k, f) for k, f, w in werte if abs(w % 1 - .5) < 1e-6]
+    assert not knapp, f"An der Rundungsgrenze – andere Programmversionen könnten anders runden: {knapp}"
     (ziel / "erwartet.json").write_text(json.dumps(soll, ensure_ascii=False, indent=1), encoding="utf-8")
     stand = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, cwd=vf.ORDNER.parent).stdout
     print(f"Code-Stand {stand.strip()} · Python {platform.python_version()} · LightGBM {lightgbm.__version__} · "
