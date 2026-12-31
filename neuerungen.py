@@ -35,7 +35,7 @@ RECHENWEISE = {"deterministic": True, "force_col_wise": True}
 
 @dataclass(frozen=True)
 class Neuerung:
-    """Eine Merkmalsgruppe oder eine Trainingseinstellung; beides zusammen, wenn eine Einstellung die Gruppe erst einschaltet.
+    """Eine Merkmalsgruppe oder eine Trainingseinstellung.
 
     merkmale: Präfixe der Gruppe; das Bezugsmodell lernt ohne sie.
     training: Argumente für power_modell.trainieren, die nur der Lauf mit der Neuerung bekommt."""
@@ -45,8 +45,7 @@ class Neuerung:
 
 # Hier melden Tickets ihre Neuerung an. „keine“: das Bezugsmodell gegen sich selbst. Angemeldete Merkmalsgruppen fehlen im
 # Bezugsmodell, auch wenn eine andere Neuerung geprüft wird. Eine übernommene wird hier ausgetragen und gehört dann dazu
-NEUERUNGEN = {"keine": Neuerung(),
-              "Gegner": Neuerung(merkmale=("geg_",), training={"gegner": True})}     # #370
+NEUERUNGEN = {"keine": Neuerung()}
 # Teilmodelle der Power-Mischung, einzeln berichtet: Spalte der Siegchance -> Schlüssel im Vergleich
 TEILMODELLE = {"p_power": "regression", "p_sieg": "sieg"}
 
