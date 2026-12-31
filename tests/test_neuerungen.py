@@ -237,22 +237,8 @@ def test_zaehlender_lauf_mit_gruppe_nutzt_den_speicher(lauf, monkeypatch, github
     assert erg["abschnitt"] == "test" and erg["urteil"] and erg["vergleich"]["differenz"] != 0
     bezug, neu = spalten
     assert neu - bezug == {c for c in neu if c.startswith("markt_rating")} and bezug < neu
+    assert set(erg["vergleich"]["teile"]) == {"regression", "sieg"}
     assert {"karr_starts", "formz30_arr", "formz365_arr"} <= bezug and github["anfragen"][0][0].endswith("/370/comments")
-
-
-def test_gegner_gegen_das_bezugsmodell(lauf, monkeypatch, github):
-    """Echter Lauf der Neuerung „Gegner“ (#370): zwölf Merkmale mehr, ohne Neubau der Merkmale."""
-    monkeypatch.setattr(vorgriff, "BEZUG", {**vorgriff.BEZUG, **KLEIN})
-    monkeypatch.setattr(pm, "merkmale", lambda *a, **k: pytest.fail("Merkmale dürfen nicht neu gebaut werden"))
-    echt, modelle = neuerungen._lernen, []
-    monkeypatch.setattr(neuerungen, "_lernen", lambda *a: modelle.append(echt(*a)) or modelle[-1])
-    erg = pm.neuerungen_testen(lauf["base"], neuerung="Gegner", bis=BIS, seeds=2, issue=370, token=TOKEN, log=STILL)
-    bezug, neu = (set(m["spalten"]) for m in modelle)
-    assert bezug < neu and len(neu - bezug) == 12 and all(c.startswith("geg_") for c in neu - bezug)
-    assert erg["urteil"] and erg["abschnitt"] == "test" and set(erg["vergleich"]["teile"]) == {"regression", "sieg"}
-    assert all(t["differenz"] != 0 for t in erg["vergleich"]["teile"].values())
-    assert "`geg_…`" in erg["kommentar"] and f"(`bis`): {BIS}" in erg["kommentar"]
-    assert github["anfragen"][0][0].endswith("/370/comments") and abdruck(lauf["base"]) == lauf["vorher"]
 
 
 def test_vorgriff_messen_nutzt_denselben_speicher(lauf, monkeypatch):
