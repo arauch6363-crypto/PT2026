@@ -217,12 +217,6 @@ def test_zwischenspeicher_version_23_wird_nachgeruestet(hist, X, tmp_path, monke
     assert list(X3.columns) == list(X2.columns)
 
 
-def test_neuerungen_testen(hist, X):
-    t = pm.neuerungen_testen(hist=hist, X=X, seeds=1, runden=8, aufwaermen=5, log=STILL)
-    assert t["merkmale"].tolist() == ["ohne neue Merkmale", *(f"+ {g}" for g in pm.NEUE_MERKMALE), "+ alle"]
-    assert t["differenz"].iloc[0] == 0 and (t["rennen"] > 0).all()
-
-
 def test_merkmals_speicher_bleibt_heil(hist, X, tmp_path, monkeypatch):
     pfad = tmp_path / pm.MERKMAL_DATEI
     pm._parquet_schreiben(X, pfad)

@@ -28,7 +28,7 @@ Merkmale (Gruppen wie in der Karte):
 
 Colab:
     import power_modell as pm
-    tab = pm.neuerungen_testen(BASE) # Vergleichslauf der neuen Merkmale (Version 24), speichert kein Modell
+    pm.neuerungen_testen(BASE, neuerung="keine", bis="2026-12-20", issue=368, token=…)   # Neuerung gegen das Bezugsmodell
     erg = pm.trainieren(BASE)        # einmalig (~1 h): Merkmale, 1 Jahr Aufwärmen, Rest 60/20/20 lernen/validieren/testen
     erg = pm.trainieren(BASE, ab="2024-01-01")   # danach schnell: Merkmale aus BASE/modelle/merkmale.parquet,
                                                  # lernen/prüfen nur ab dem Datum (z. B. ab da, wo es Tracking gibt)
@@ -148,7 +148,7 @@ ENSEMBLE_SEEDS = 5          # so viele LightGBM-Läufe mit verschiedenen Seeds j
 SIEG_VARIANTEN = [("sieg", 63), ("sieg", 31), ("sieg", 15), ("top3", 31), ("top3", 15)]
 SIEG_VARIANTEN_SEEDS = 2    # ... je Variante so viele Läufe, damit nicht der Zufall eines Laufs entscheidet
 EINLAUF_GEWICHTE = (1.0, 0.5, 0.25)   # „top3“: Gewicht der Entscheidung um Platz 1, 2, 3 (hinten mehr Rauschen)
-# Neue Merkmale ab Version 24 (Präfixe) für den Vergleichslauf neuerungen_testen
+# Merkmalsgruppen der Version 24 (Präfixe), zum Weglassen mit trainieren(…, ohne=…); im Bezugsmodell sind sie enthalten
 NEUE_MERKMALE = {"Karriere": ["karr_"], "Halbwertszeiten 30/365": ["formz30_", "formz365_", "formz_trend"],
                  "Markt-Rating": ["markt_rating"]}
 LB_PER_KG = timeform_ratings.LB_PER_KG
@@ -2317,7 +2317,7 @@ def trainieren(base: Path | None = None, *, hist: pd.DataFrame | None = None, ou
          SIEG_VARIANTEN. Genommen wird die mit dem kleinsten Log-Loss der Power-Mischung auf der Validierung; der
          Bericht („sieg_varianten“) zeigt alle, auch im Test. [("sieg", 63)] = Stand vor Version 24, ohne Vergleich.
     behalten: Dict, das die nur auf dem Lern-Abschnitt gelernten Modelle aufnimmt (für vorgriff_messen; ohne CatBoost und
-         Segment-Modelle)."""
+         Segment-Modelle), dazu unter „siegchance“ je Starter die Siegchance auf Validierung und Test (neuerungen_testen)."""
     import lightgbm as lgb
     seeds = ENSEMBLE_SEEDS if seeds is None else int(seeds)
     if seeds < 1:
@@ -2670,7 +2670,10 @@ def trainieren(base: Path | None = None, *, hist: pd.DataFrame | None = None, ou
         behalten.update({"power": m, "power_a": a_, "sieg": zweit["ens"] if zweit else None,
                          "sieg_a": a_je_art.get("sieg"),
                          "mix": {k: power_mix[k] for k in ("power", "sieg")} if mix_ok else None,
-                         "spalten": list(Xk.columns), "stufen": stufen})
+                         "spalten": list(Xk.columns), "stufen": stufen,
+                         "siegchance": {teil_: pd.DataFrame({"race_id": r_, "won": w_, "odds": o_, "p": p_})
+                                        for teil_, r_, w_, o_, p_ in (("valid", rv, won_v, odds_v, pb_v),
+                                                                      ("test", rt_, won_t, odds_t, pb_t))}})
     if not speichern:
         log("Nicht gespeichert.")
         return bericht
@@ -2747,32 +2750,13 @@ def vorgriff_messen(base: Path, *, bis: str, alle_tage: bool = False, issue: int
                            log=log)
 
 
-def neuerungen_testen(base: Path | None = None, *, hist: pd.DataFrame | None = None, X: pd.DataFrame | None = None,
-                      out: Path | None = None, seeds: int = 3, neu: bool = False, log=print, **kw) -> pd.DataFrame:
-    """Vergleichslauf für die Merkmale ab Version 24: Training ohne sie, dann mit jeder Gruppe aus NEUE_MERKMALE einzeln
-    und mit allen, je gepaart gegen den Lauf ohne sie auf denselben Testrennen (z ≤ −2: klar besser, differenz > 0:
-    schadet). Alles andere bleibt gleich (Regression, Sieg-Modell mit 63 Blättern, ohne CatBoost). Speichert kein
-    Modell. seeds > 1, weil sonst der Zufall eines einzelnen Laufs kleine Unterschiede überdeckt. kw: weitere Argumente
-    für trainieren, z. B. ab. Eine Gruppe, die nichts bringt, danach mit trainieren(…, ohne=NEUE_MERKMALE[…]) weglassen."""
-    hist, X, _ = _merkmale_holen(base, hist, out, X, neu, log)
-    still = lambda *a, **k: None
-    alle = [p_ for liste in NEUE_MERKMALE.values() for p_ in liste]
-    laeufe = {"ohne neue Merkmale": alle,
-              **{f"+ {g_}": [p_ for p_ in alle if p_ not in liste] for g_, liste in NEUE_MERKMALE.items()},
-              "+ alle": None}
-    berichte, zeilen = {}, []
-    for name, ohne in laeufe.items():
-        t0 = time.time()
-        berichte[name] = trainieren(hist=hist, X=X, art="regression", ohne=ohne, speichern=False, catboost=False,
-                                    seeds=seeds, sieg_varianten=[("sieg", 63)], log=still, **kw)
-        v_ = vergleich(berichte[name], berichte["ohne neue Merkmale"], ("neu", "alt"), log=still).iloc[0]
-        zeilen.append({"merkmale": name, "rennen": int(v_["rennen"]), "logloss_test": v_["logloss_neu"],
-                       "differenz": v_["differenz"], "se": v_["se"], "z": v_["z"]})
-        log(f"  {name}: Log-Loss {v_['logloss_neu']:.4f} ({time.time() - t0:.0f} s)")
-    tab = pd.DataFrame(zeilen)
-    log("Neue Merkmale gegen das Training ohne sie (Log-Loss je Testrennen, < 0 = besser):")
-    log(tab.to_string(index=False))
-    return tab
+def neuerungen_testen(base: Path, *, neuerung: str, bis: str, issue: int | None = None, token: str | None = None,
+                      seeds: int = ENSEMBLE_SEEDS, einstellungen: dict | None = None, log=print) -> dict:
+    """Vergleichslauf: Ist das Bezugsmodell mit genau einer Neuerung besser als ohne sie? Urteil nach ADR 0005, Ergebnis als
+    Datei in Drive und als Kommentar im Issue; speichert kein Modell. Ablauf, Probelauf und Rückgabe: neuerungen.testen."""
+    import neuerungen
+    return neuerungen.testen(base, neuerung=neuerung, bis=bis, issue=issue, token=token, seeds=seeds,
+                             einstellungen=einstellungen, log=log)
 
 
 # --------------------------------------------------------------------------

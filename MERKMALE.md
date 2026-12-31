@@ -393,8 +393,10 @@ Trend und Klasse:
 - **Lern-Ziel „top3“** (`einlauf_ziel`, Plackett-Luce): lernt aus drei Entscheidungen je Rennen – wer gewinnt, wer unter
   den übrigen Zweiter, wer danach Dritter wird – mit den Gewichten 1 / 0,5 / 0,25 (`EINLAUF_GEWICHTE`). Mehr Information
   je Rennen als nur der Sieger. Abgebrochen und ausgewählt wird weiter nach dem Log-Loss der Siegchance.
-- **Vergleichslauf der neuen Merkmale:** `pm.neuerungen_testen(BASE)` lernt ohne sie, mit jeder Gruppe einzeln
-  (`NEUE_MERKMALE`: Karriere, Halbwertszeiten, Markt-Rating) und mit allen; Tabelle mit gepaarter Differenz und z.
+- **Vergleichslauf einer Neuerung:** `pm.neuerungen_testen(BASE, neuerung=…, bis=…, issue=…, token=…)` prüft genau eine
+  Merkmalsgruppe oder Trainingseinstellung gegen das Bezugsmodell. Es enthält alle Gruppen der Version 24 (Karriere,
+  Halbwertszeiten, Markt-Rating) und die Einstellung der Karte (Regression und „top3“ mit 31 Blättern, 5 Seeds, ohne
+  CatBoost). Urteil nach ADR 0005: z ≤ −2,3 übernehmen, bis −1,6 unklar, sonst verwerfen. Das Ergebnis steht im Issue.
 - **Zwischenspeicher:** Einer Merkmalsdatei der Version 23 werden nur die neuen Spalten angehängt (Minuten); neue Renntage
   brauchen wie bisher `neu=True`.
 

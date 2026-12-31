@@ -11,6 +11,7 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import requests
 
@@ -30,6 +31,21 @@ def text_schreiben(pfad: Path, text: str) -> None:
     neu = pfad.with_name(pfad.name + ".neu")
     neu.write_text(text, encoding="utf-8")
     neu.replace(pfad)
+
+
+def gepaart(d) -> tuple[float, float, float]:
+    """Mittel, Standardfehler und z der Unterschiede je Rennen (ungerundet, damit ein Urteil an der Schwelle stimmt)."""
+    d = np.asarray(d, dtype=float)
+    diff, se = float(d.mean()), float(d.std(ddof=1) / np.sqrt(len(d))) if len(d) > 1 else np.nan
+    return diff, se, diff / se if se > 0 else (0.0 if diff == 0 else np.inf * np.sign(diff) if se == 0 else np.nan)
+
+
+def zahl(v, n: int) -> str:
+    return "–" if v is None or not np.isfinite(v) else f"{v:.{n}f}".replace(".", ",")
+
+
+def dauer(s: float) -> str:
+    return f"{s:.0f} s" if s < 90 else f"{s / 60:.0f} min" if s < 5400 else f"{s / 3600:.1f} h"
 
 
 def code_stand() -> str:
