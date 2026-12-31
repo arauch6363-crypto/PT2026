@@ -397,8 +397,8 @@ Trend und Klasse:
   Merkmalsgruppe oder Trainingseinstellung gegen das Bezugsmodell. Es enthält alle Gruppen der Version 24 (Karriere,
   Halbwertszeiten, Markt-Rating) und die Einstellung der Karte (Regression und „top3“ mit 31 Blättern, 5 Seeds, ohne
   CatBoost). Urteil nach ADR 0005: z ≤ −2,3 übernehmen, bis −1,6 unklar, sonst verwerfen. Das Ergebnis steht im Issue,
-  dazu – ohne Einfluss auf das Urteil – die Wirkung getrennt für Regression und Sieg-Modell. Verworfen: Gegner-Merkmale (#370).
-  Angemeldet und abgeschaltet: Zeitverfall der Trainingszeilen (#371, `halbwertszeit` in `trainieren`).
+  dazu – ohne Einfluss auf das Urteil – die Wirkung getrennt für Regression und Sieg-Modell. Verworfen: Gegner-Merkmale (#370),
+  Zeitverfall der Trainingszeilen (#371: „ohne“ gewann auf der Validierung, kein Testlauf).
 - **Zwischenspeicher:** Einer Merkmalsdatei der Version 23 werden nur die neuen Spalten angehängt (Minuten); neue Renntage
   brauchen wie bisher `neu=True`.
 
