@@ -118,6 +118,36 @@ def test_rennen_decken_die_faelle_ab():
     assert set(vf.erwartet()) == {f"{r}|{n}" for r, n in zip(gelaufen["race_id"], gelaufen["saddle_no"])}
 
 
+def test_kein_merkmal_fehlt_nur_auf_der_karte(base, monkeypatch):
+    """Ein Merkmal, das im Training gefüllt ist, darf nicht bei allen heutigen Startern leer sein (#373)."""
+    import regel_backtest
+    h = regel_backtest.laden(base)
+    training = pm.merkmale(h, ziel_maske=h["date"] >= h["date"].max() - pd.Timedelta(days=30))
+    echt, karte = pm.merkmale, []
+
+    def merken(*a, **k):
+        karte.append(echt(*a, **k))
+        return karte[-1]
+    monkeypatch.setattr(pm, "merkmale", merken)
+    vf.karte_rechnen(base, monkeypatch)
+    leer = [c for c in training if training[c].notna().any() and karte[0][c].isna().all()]
+    assert not leer, f"auf der Karte bei allen Startern leer: {leer}"
+
+
+def test_heutige_zeilen_wie_die_historie():
+    rennen = pd.DataFrame([{"race_id": "A", "hippodrome": "CHANTILLY", "distance_m": 1600, "going": "Bon"},
+                           {"race_id": "B", "hippodrome": "UNBEKANNTE BAHN", "distance_m": 1600, "going": "Bon"}])
+    starter = pd.DataFrame([{"race_id": r, "saddle_no": n, "weight_kg": 57.0,
+                             "status": "NON_PARTANT" if n == 8 else "PARTANT"} for r in "AB" for n in range(1, 9)])
+    z = rc.heute_zeilen(rennen, starter, pd.Timestamp(vf.TAG))
+    a, b = z[z["race_id"] == "A"], z[z["race_id"] == "B"]
+    spalten = ["bahn_layout", "bahn_gerade", "bahn_richtung"]
+    soll = rc.bahn_layout_spalten(rennen.copy()).loc[0, spalten]
+    assert soll.notna().all() and (a[spalten] == soll).all().all()
+    assert b[spalten].isna().all().all()                  # fehlt in bahn_layout.csv: leer, kein Fehler
+    assert len(z) == 14 and set(z["feld_klasse"]) == {"klein"}     # 7 Starter: der Nichtstarter zählt nicht mit
+
+
 def test_historie_hat_tr_und_arr(base):
     import regel_backtest
     h = regel_backtest.laden(base)

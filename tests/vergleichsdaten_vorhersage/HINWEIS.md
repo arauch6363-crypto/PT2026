@@ -26,6 +26,12 @@ Einmalig erzeugt am 31.12.2026 mit `python tests/vorhersage_fall_erzeugen.py`, v
 
 Verglichen wird auf 1e-9 genau, damit eine andere Programmversion nicht stört.
 
+## Angepasst
+
+- 31.12.2026, #373, vom Nutzer entschieden: Den heutigen Startern fehlten Bahn-Layout, Zielgerade, Laufrichtung und
+  Feldgröße (13 Merkmale). Neu gerechnet ist nur `erwartet.json` (`erwartet_schreiben` in `vorhersage_fall_erzeugen.py`);
+  Rennen und Modelle sind unverändert. Ohne die vier Spalten ergeben sich genau die früheren Werte.
+
 ## Grenzen
 
 - Standardzeiten und Going Allowances sind feste Eingaben. Eine Änderung an ihrer Berechnung (`standardzeiten.run`)

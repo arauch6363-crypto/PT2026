@@ -238,6 +238,19 @@ def rohdaten(ziel: Path) -> None:
     extern(ru, P, rng).to_parquet(ziel / "heute" / "extern.parquet", index=False)
 
 
+def erwartet_schreiben(ziel: Path = vf.ORDNER) -> None:
+    """Nur die erwarteten Vorhersagen neu rechnen; Rennen und Modell bleiben. Nur auf ausdrückliche Entscheidung des
+    Nutzers, siehe HINWEIS.md."""
+    with tempfile.TemporaryDirectory() as tmp, pytest.MonkeyPatch.context() as mp:
+        soll = vf.karte_rechnen(vf.base_anlegen(Path(tmp), ziel), mp, ziel)
+    stellen = {"vorhersage": 3, "power_genau": 0, "siegchance": 4, "value_faktor": 2}
+    werte = [(k, f, z[f] * 10 ** n) for k, z in soll.items() for f, n in stellen.items()]
+    werte += [(k, name, w * 10) for k, z in soll.items() for name, w in z["treiber"]]
+    knapp = [(k, f) for k, f, w in werte if abs(w % 1 - .5) < 1e-6]
+    assert not knapp, f"An der Rundungsgrenze – andere Programmversionen könnten anders runden: {knapp}"
+    (ziel / "erwartet.json").write_text(json.dumps(soll, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
 def main(ziel: Path = vf.ORDNER) -> None:
     if (ziel / "erwartet.json").exists():
         raise SystemExit(f"{ziel} enthält schon Vergleichsdaten – sie werden nicht neu erzeugt (siehe HINWEIS.md).")
@@ -259,14 +272,7 @@ def main(ziel: Path = vf.ORDNER) -> None:
             (ziel / ordner).mkdir()
             for d in dateien:
                 (ziel / ordner / d).write_bytes((base / ordner / d).read_bytes())
-    with tempfile.TemporaryDirectory() as tmp, pytest.MonkeyPatch.context() as mp:
-        soll = vf.karte_rechnen(vf.base_anlegen(Path(tmp), ziel), mp, ziel)
-    stellen = {"vorhersage": 3, "power_genau": 0, "siegchance": 4, "value_faktor": 2}
-    werte = [(k, f, z[f] * 10 ** n) for k, z in soll.items() for f, n in stellen.items()]
-    werte += [(k, name, w * 10) for k, z in soll.items() for name, w in z["treiber"]]
-    knapp = [(k, f) for k, f, w in werte if abs(w % 1 - .5) < 1e-6]
-    assert not knapp, f"An der Rundungsgrenze – andere Programmversionen könnten anders runden: {knapp}"
-    (ziel / "erwartet.json").write_text(json.dumps(soll, ensure_ascii=False, indent=1), encoding="utf-8")
+    erwartet_schreiben(ziel)
     stand = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, cwd=vf.ORDNER.parent).stdout
     print(f"Code-Stand {stand.strip()} · Python {platform.python_version()} · LightGBM {lightgbm.__version__} · "
           f"numpy {np.__version__} · pandas {pd.__version__}")
