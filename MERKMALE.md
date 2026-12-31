@@ -151,6 +151,23 @@ Markt-Rating (Version 24), feldstärke-bereinigt aus den Endquoten **früherer**
 - Das ist indirekt Marktinformation, wie schon `f1_pm`, `f1_odds` und `form5_ue`. Die Quote des **heutigen** Rennens
   geht weiterhin nicht ein.
 
+Gegner im Feld (`geg_…`, #370; **abgeschaltet**, bis der Vergleichslauf „Gegner“ mit „übernehmen“ endet). Rang und Abstand
+zum Feldmittel zeigen nicht, ob im Feld ein überragender Gegner steht oder fünf ordentliche. Zwölf Merkmale aus den Ratings
+s = `markt_rating`, `formz30_arr` und `rtr`, gerechnet mit den übrigen feld-relativen nach dem Zwischenspeicher
+(`gegner_merkmale`), also ohne Neubau:
+- `geg_<s>_chance` – Chance gegen das Feld: beta · s minus ln der Summe von exp(beta · s) über alle Gegner. beta je Rating
+  aus Siegchance = Softmax(beta · s), nur auf dem Lern-Abschnitt geschätzt; steht in der Meta-Datei unter `gegner`.
+- `geg_<s>_bester` – s minus höchstes s der Gegner (> 0: Vorsprung des Besten).
+- `geg_<s>_dritter` – s minus dritthöchstes s der Gegner; leer bei weniger als drei Gegnern.
+- `geg_nah` – Zahl der Gegner, deren Markt-Rating näher als die halbe Streuung im Feld liegt.
+- `geg_streuung` – Standardabweichung der bekannten Markt-Ratings im Feld.
+- `geg_ohne_rating` – Anteil der Gegner ohne Markt-Rating, immer gefüllt.
+- Fehlende Ratings: Ein Gegner ohne Rating zählt mit dem Mittel der bekannten im Feld. Für das Pferd selbst bleiben die
+  Merkmale leer, nur `geg_streuung` und `geg_ohne_rating` sind gefüllt. Hat weniger als die Hälfte der Starter das Rating,
+  ist alles daraus für das ganze Rennen leer, außer `geg_ohne_rating`.
+- Treiber der Karte: Gruppe „Gegner im Feld“, sobald ein Modell damit gelernt ist (`pm.trainieren(…, gegner=True)`).
+  Das Value-Modell nutzt diese Merkmale nicht.
+
 Form auf dem heutigen Belag (Version 22; PSF gegen Gras – im Herbst und Frühjahr wechselt der Belag, die Form stammt
 dann meist vom anderen):
 - `formz_pos_belag` / `formz_arr_belag` – zeitgewichtete Form wie `formz_pos` / `formz_arr`, nur aus Läufen auf dem
@@ -396,7 +413,8 @@ Trend und Klasse:
 - **Vergleichslauf einer Neuerung:** `pm.neuerungen_testen(BASE, neuerung=…, bis=…, issue=…, token=…)` prüft genau eine
   Merkmalsgruppe oder Trainingseinstellung gegen das Bezugsmodell. Es enthält alle Gruppen der Version 24 (Karriere,
   Halbwertszeiten, Markt-Rating) und die Einstellung der Karte (Regression und „top3“ mit 31 Blättern, 5 Seeds, ohne
-  CatBoost). Urteil nach ADR 0005: z ≤ −2,3 übernehmen, bis −1,6 unklar, sonst verwerfen. Das Ergebnis steht im Issue.
+  CatBoost). Urteil nach ADR 0005: z ≤ −2,3 übernehmen, bis −1,6 unklar, sonst verwerfen. Das Ergebnis steht im Issue,
+  dazu – ohne Einfluss auf das Urteil – die Wirkung getrennt für Regression und Sieg-Modell. Angemeldet: „Gegner“ (#370).
 - **Zwischenspeicher:** Einer Merkmalsdatei der Version 23 werden nur die neuen Spalten angehängt (Minuten); neue Renntage
   brauchen wie bisher `neu=True`.
 

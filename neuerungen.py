@@ -45,7 +45,10 @@ class Neuerung:
 
 # Hier melden Tickets ihre Neuerung an. „keine“: das Bezugsmodell gegen sich selbst. Angemeldete Merkmalsgruppen fehlen im
 # Bezugsmodell, auch wenn eine andere Neuerung geprüft wird. Eine übernommene wird hier ausgetragen und gehört dann dazu
-NEUERUNGEN = {"keine": Neuerung()}
+NEUERUNGEN = {"keine": Neuerung(),
+              "Gegner": Neuerung(merkmale=("geg_",), training={"gegner": True})}     # #370
+# Teilmodelle der Power-Mischung, einzeln berichtet: Spalte der Siegchance -> Schlüssel im Vergleich
+TEILMODELLE = {"p_power": "regression", "p_sieg": "sieg"}
 
 
 def urteil(z: float) -> str:
@@ -68,17 +71,23 @@ def _lernen(hist: pd.DataFrame, X: pd.DataFrame, einst: dict, ohne: tuple[str, .
     return {"abschnitte": b["aufteilung"], **{k: m[k] for k in ("siegchance", "mix", "spalten")}}
 
 
-def vergleichen(neu: pd.DataFrame, bezug: pd.DataFrame) -> dict:
-    """Log-Loss der Siegchance gepaart je Rennen (< 0: Neuerung besser), dazu der Zusatznutzen neben der Endquote.
-    neu, bezug: je Starter race_id, won, odds und p, dieselben Rennen."""
-    ll = {n: pd.Series(pm._ll_je_rennen(d["p"], d["race_id"], d["won"])) for n, d in (("neu", neu), ("bezug", bezug))}
+def _gepaart(neu: pd.DataFrame, bezug: pd.DataFrame, spalte: str) -> dict:
+    """Log-Loss der Siegchance in `spalte` gepaart je Rennen (< 0: Neuerung besser)."""
+    ll = {n: pd.Series(pm._ll_je_rennen(d[spalte], d["race_id"], d["won"])) for n, d in (("neu", neu), ("bezug", bezug))}
     if set(ll["neu"].index) != set(ll["bezug"].index):
         raise RuntimeError("Beide Läufe bewerten verschiedene Rennen – der Vergleich wäre falsch.")
     if ll["neu"].empty:
         raise ValueError("Keine Rennen mit genau einem Sieger im Abschnitt")
     diff, se, z = modelltests.gepaart(ll["neu"] - ll["bezug"])
-    aus = {"rennen": len(ll["neu"]), "logloss_neu": float(ll["neu"].mean()), "logloss_bezug": float(ll["bezug"].mean()),
-           "differenz": diff, "se": se, "z": z}
+    return {"rennen": len(ll["neu"]), "logloss_neu": float(ll["neu"].mean()), "logloss_bezug": float(ll["bezug"].mean()),
+            "differenz": diff, "se": se, "z": z}
+
+
+def vergleichen(neu: pd.DataFrame, bezug: pd.DataFrame) -> dict:
+    """Vergleich der Power-Mischung, dazu – nur berichtet – je Teilmodell („teile“) und der Zusatznutzen neben der Endquote.
+    neu, bezug: je Starter race_id, won, odds, p und die Spalten aus TEILMODELLE (soweit gelernt), dieselben Rennen."""
+    aus = _gepaart(neu, bezug, "p")
+    aus["teile"] = {k: _gepaart(neu, bezug, c) for c, k in TEILMODELLE.items() if c in neu and c in bezug}
     for n, d in (("neu", neu), ("bezug", bezug)):
         # a = 1 und ln p: Die Siegchance geht unverändert ein, der Koeffizient ist ihr Exponent neben der Marktchance
         mt = pm.markt_test(np.log(d["p"].clip(lower=1e-12)), d["race_id"], d["won"], d["odds"], a=1.0, umrechnung="roh")
@@ -101,6 +110,8 @@ def kommentar(name: str, v: dict, u: str | None, *, probelauf: list[str], bis: s
                  "unklar": "Die Neuerung bleibt abgeschaltet. Einmal wiederholen, sobald drei Monate neue Renntage da sind.",
                  "verwerfen": "Der Code der Neuerung wird entfernt."}[u] + f" Urteil nach ADR 0005: {regel}."]
     mischung = lambda m: f"Exponenten {zahl(m['power'], 3)} und {zahl(m['sieg'], 3)}" if m else "nicht übernommen, nur Regression"
+    ziele = ", ".join(dict.fromkeys(f"„{z}“" for z, _ in einstellungen["sieg_varianten"]))
+    teil_name = {"regression": "Regression", "sieg": f"Sieg-Modell {ziele}"}
     was = [*([f"Merkmale {', '.join(f'`{p}…`' for p in neuerung.merkmale)}"] if neuerung.merkmale else []),
            *(f"{k} = {w}" for k, w in neuerung.training.items())]
     return "\n".join([
@@ -111,6 +122,11 @@ def kommentar(name: str, v: dict, u: str | None, *, probelauf: list[str], bis: s
         zeile("mit Neuerung", "neu", f"{zahl(v['differenz'], 5)} | {zahl(v['se'], 5)} | {zahl(v['z'], 2)} | {v['rennen']}"), "",
         f"Log-Loss der Siegchance {'auf der Validierung' if probelauf else 'im Test'}, Differenz gepaart je Rennen; < 0 heißt, "
         "die Neuerung ist besser. Zusatznutzen: Exponent der Siegchance neben der Marktchance und sein z; entscheidet nicht.", "",
+        *(["Wirkung je Teilmodell der Power-Mischung (entscheidet nicht):", "",
+           "| Teilmodell | Log-Loss Bezugsmodell | Log-Loss mit Neuerung | Differenz | Standardfehler | z |",
+           "|---|---|---|---|---|---|",
+           *(f"| {teil_name[k]} | {zahl(t['logloss_bezug'], 4)} | {zahl(t['logloss_neu'], 4)} | {zahl(t['differenz'], 5)} | "
+             f"{zahl(t['se'], 5)} | {zahl(t['z'], 2)} |" for k, t in v["teile"].items()), ""] if v["teile"] else []),
         f"- Neuerung: {name}" + (f" ({'; '.join(was)})" if was else ""),
         f"- Enddatum (`bis`): {bis}",
         *(f"- {k.capitalize()}: {abschnitte[k]}" for k in ("lernen", "validieren", "testen")),
@@ -131,7 +147,7 @@ def testen(base: Path, *, neuerung: str, bis: str, issue: int | None = None, tok
     einstellungen: abweichende Argumente für power_modell.trainieren, z. B. {"runden": 200} oder {"ab": "2025-06-01"}; macht
         den Aufruf zum Probelauf und gilt für beide Modelle.
     Rückgabe: neuerung, probelauf, urteil (None bei „keine“ und im Probelauf), abschnitt („test“, im Probelauf
-    „validierung“), vergleich (Log-Loss, Differenz, se, z …, nur aus diesem Abschnitt), kommentar, gepostet."""
+    „validierung“), vergleich (Log-Loss, Differenz, se, z, teile …, nur aus diesem Abschnitt), kommentar, gepostet."""
     t0 = time.time()
     if neuerung not in NEUERUNGEN:
         raise ValueError(f"Unbekannte Neuerung „{neuerung}“. Bekannt: {', '.join(NEUERUNGEN)}")

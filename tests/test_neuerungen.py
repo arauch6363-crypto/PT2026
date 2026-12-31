@@ -33,7 +33,7 @@ def tafel(p_sieger):
 def nachbau(monkeypatch, tmp_path):
     """Daten und Training nachgebaut: Aufrufe von trainieren merken, Siegchancen vorgeben."""
     n = {"aufrufe": [], "bezug": np.full(200, .5), "neu": np.random.default_rng(0).uniform(.4, .7, 200), "ohne_test": False}
-    monkeypatch.setitem(neuerungen.NEUERUNGEN, "Gruppe", GRUPPE)
+    monkeypatch.setattr(neuerungen, "NEUERUNGEN", {"keine": neuerungen.Neuerung(), "Gruppe": GRUPPE})     # ohne echte Tickets
     monkeypatch.setitem(neuerungen.NEUERUNGEN, "Einstellung", neuerungen.Neuerung(training={"abbruch": "sieg"}))
     monkeypatch.setattr(vorgriff, "rohdaten", lambda base, ende: {})
     monkeypatch.setattr(vorgriff, "historie", lambda roh: pd.DataFrame({"a": [1]}))
@@ -43,7 +43,9 @@ def nachbau(monkeypatch, tmp_path):
     def trainieren(*, behalten, log, hist, X, **k):
         n["aufrufe"].append(k)
         neu = len(n["aufrufe"]) == 2
+        einzeln = {"p_power": .5, "p_sieg": .6 if neu else .5}     # Teilmodelle: nur das Sieg-Modell wird besser
         t = {"valid": tafel(np.full(50, .6 if neu else .55)), "test": tafel(n["neu" if neu else "bezug"])}
+        t = {k_: d.assign(**{c: np.where(d["won"] == 1, p, 1 - p) for c, p in einzeln.items()}) for k_, d in t.items()}
         if n["ohne_test"]:
             del t["test"]                                   # wer Testwerte anfasst, scheitert
         behalten.update({"siegchance": t, "mix": {"power": .3, "sieg": .7}, "spalten": ["a"] + ["markt_rating"] * neu})
@@ -81,8 +83,8 @@ def test_laeufe_unterscheiden_sich_nur_durch_die_neuerung(nachbau, github):
 
 
 def test_unbekannte_neuerung_nennt_die_bekannten(tmp_path):
-    with pytest.raises(ValueError, match="„Gegner“.*keine"):
-        pm.neuerungen_testen(tmp_path, neuerung="Gegner", bis=BIS)
+    with pytest.raises(ValueError, match="„Gibtesnicht“.*keine"):
+        pm.neuerungen_testen(tmp_path, neuerung="Gibtesnicht", bis=BIS)
 
 
 def test_enddatum_und_neuerung_sind_pflicht(tmp_path):
@@ -149,6 +151,16 @@ def test_kommentar_und_datei(nachbau, github):
                  "Laufzeit: ", "Zusatznutzen", komma(v["zusatz_neu"]["exponent"], 2)):
         assert teil in text, teil
     assert "Probelauf" not in text
+
+
+def test_wirkung_je_teilmodell(nachbau, github):
+    erg = nachbau["testen"]()
+    reg, sieg = erg["vergleich"]["teile"]["regression"], erg["vergleich"]["teile"]["sieg"]
+    assert (reg["differenz"], reg["z"]) == (0, 0) and sieg["differenz"] == pytest.approx(np.log(.5 / .6), abs=1e-6)
+    assert "| Regression | 0,6931 | 0,6931 | 0,00000 |" in erg["kommentar"]
+    assert "| Sieg-Modell „top3“ | 0,6931 | 0,5108 | -0,18232 |" in erg["kommentar"]
+    d = tafel([.5, .8])                                       # ohne Teilmodelle: keine Tabelle
+    assert neuerungen.vergleichen(d, d)["teile"] == {}
 
 
 def test_keine_neuerung_bekommt_kein_urteil(nachbau, github):
@@ -226,6 +238,21 @@ def test_zaehlender_lauf_mit_gruppe_nutzt_den_speicher(lauf, monkeypatch, github
     bezug, neu = spalten
     assert neu - bezug == {c for c in neu if c.startswith("markt_rating")} and bezug < neu
     assert {"karr_starts", "formz30_arr", "formz365_arr"} <= bezug and github["anfragen"][0][0].endswith("/370/comments")
+
+
+def test_gegner_gegen_das_bezugsmodell(lauf, monkeypatch, github):
+    """Echter Lauf der Neuerung „Gegner“ (#370): zwölf Merkmale mehr, ohne Neubau der Merkmale."""
+    monkeypatch.setattr(vorgriff, "BEZUG", {**vorgriff.BEZUG, **KLEIN})
+    monkeypatch.setattr(pm, "merkmale", lambda *a, **k: pytest.fail("Merkmale dürfen nicht neu gebaut werden"))
+    echt, modelle = neuerungen._lernen, []
+    monkeypatch.setattr(neuerungen, "_lernen", lambda *a: modelle.append(echt(*a)) or modelle[-1])
+    erg = pm.neuerungen_testen(lauf["base"], neuerung="Gegner", bis=BIS, seeds=2, issue=370, token=TOKEN, log=STILL)
+    bezug, neu = (set(m["spalten"]) for m in modelle)
+    assert bezug < neu and len(neu - bezug) == 12 and all(c.startswith("geg_") for c in neu - bezug)
+    assert erg["urteil"] and erg["abschnitt"] == "test" and set(erg["vergleich"]["teile"]) == {"regression", "sieg"}
+    assert all(t["differenz"] != 0 for t in erg["vergleich"]["teile"].values())
+    assert "`geg_…`" in erg["kommentar"] and f"(`bis`): {BIS}" in erg["kommentar"]
+    assert github["anfragen"][0][0].endswith("/370/comments") and abdruck(lauf["base"]) == lauf["vorher"]
 
 
 def test_vorgriff_messen_nutzt_denselben_speicher(lauf, monkeypatch):
