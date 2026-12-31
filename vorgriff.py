@@ -27,6 +27,7 @@ import pandas as pd
 
 import code_kennung
 import einlauf
+import historie_merkmale
 import modelltests
 import pmu
 import power_modell as pm
@@ -373,6 +374,9 @@ def messen(base: Path, *, bis: str, alle_tage: bool = False, issue: int | None =
     base, ende = Path(base), pd.Timestamp(bis).normalize()
     bis = f"{ende:%Y-%m-%d}"
     einst = {**BEZUG, **(einstellungen or {})}
+    gruppen = einst.get("historie", historie_merkmale.VORGABE)
+    if gruppen:                                             # fassungen rechnet sie nicht mit: Sie blieben still leer
+        raise NotImplementedError(f"vorgriff_messen kennt keine Merkmalsgruppen aus der Historie: {', '.join(gruppen)}")
     log(f"Historie bis {bis} laden, Standardzeiten neu rechnen …")
     roh = rohdaten(base, ende)
     hist = historie(roh)

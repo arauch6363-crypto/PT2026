@@ -8,10 +8,12 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import historie_merkmale  # noqa: E402
 import modelltests  # noqa: E402
 import neuerungen  # noqa: E402
 import power_modell as pm  # noqa: E402
 import vorgriff  # noqa: E402
+from test_historie_merkmale import FORM  # noqa: E402
 from test_modelltests import TOKEN, github  # noqa: E402,F401
 from test_vorgriff import BIS, KLEIN, STILL, abdruck, anlegen, schnell  # noqa: E402,F401
 
@@ -32,7 +34,8 @@ def tafel(p_sieger):
 @pytest.fixture
 def nachbau(monkeypatch, tmp_path):
     """Daten und Training nachgebaut: Aufrufe von trainieren merken, Siegchancen vorgeben."""
-    n = {"aufrufe": [], "bezug": np.full(200, .5), "neu": np.random.default_rng(0).uniform(.4, .7, 200), "ohne_test": False}
+    n = {"aufrufe": [], "bezug": np.full(200, .5), "neu": np.random.default_rng(0).uniform(.4, .7, 200), "ohne_test": False,
+         "valid": .6}
     monkeypatch.setattr(neuerungen, "NEUERUNGEN", {"keine": neuerungen.Neuerung(), "Gruppe": GRUPPE})     # ohne echte Tickets
     monkeypatch.setitem(neuerungen.NEUERUNGEN, "Einstellung", neuerungen.Neuerung(training={"abbruch": "sieg"}))
     monkeypatch.setattr(vorgriff, "rohdaten", lambda base, ende: {})
@@ -44,12 +47,12 @@ def nachbau(monkeypatch, tmp_path):
         n["aufrufe"].append(k)
         neu = len(n["aufrufe"]) == 2
         einzeln = {"p_power": .5, "p_sieg": .6 if neu else .5}     # Teilmodelle: nur das Sieg-Modell wird besser
-        t = {"valid": tafel(np.full(50, .6 if neu else .55)), "test": tafel(n["neu" if neu else "bezug"])}
+        t = {"valid": tafel(np.full(50, n["valid"] if neu else .55)), "test": tafel(n["neu" if neu else "bezug"])}
         t = {k_: d.assign(**{c: np.where(d["won"] == 1, p, 1 - p) for c, p in einzeln.items()}) for k_, d in t.items()}
         if n["ohne_test"]:
             del t["test"]                                   # wer Testwerte anfasst, scheitert
         behalten.update({"siegchance": t, "mix": {"power": .3, "sieg": .7}, "spalten": ["a"] + ["markt_rating"] * neu})
-        return {"aufteilung": {"lernen": "L", "validieren": "V", "testen": "T"}, "markt_test": {"logloss_power": 1.2345}}
+        return {"historie": {}, "aufteilung": {"lernen": "L", "validieren": "V", "testen": "T"}, "markt_test": {"logloss_power": 1.2345}}
     monkeypatch.setattr(pm, "trainieren", trainieren)
 
     def testen(neuerung="Gruppe", **k):
@@ -94,7 +97,7 @@ def test_enddatum_und_neuerung_sind_pflicht(tmp_path):
         pm.neuerungen_testen(tmp_path, bis=BIS)
 
 
-@pytest.mark.parametrize("z, soll", [(-9, "übernehmen"), (-2.3, "übernehmen"), (-2.2999, "unklar"), (-1.6, "unklar"),
+@pytest.mark.parametrize("z, soll", [(-9, "übernehmen"), (-2.7, "übernehmen"), (-2.6999, "unklar"), (-1.6, "unklar"),
                                      (-1.5999, "verwerfen"), (0, "verwerfen"), (5, "verwerfen"), (float("nan"), "verwerfen")])
 def test_urteil_an_den_grenzen(z, soll):
     assert neuerungen.urteil(z) == soll
@@ -132,15 +135,15 @@ def test_enddatum_nur_eindeutig(nachbau, github):
 def test_name_mit_schraegstrich(nachbau, github, monkeypatch):
     monkeypatch.setitem(neuerungen.NEUERUNGEN, "Verfall 30/365", neuerungen.Neuerung(training={"abbruch": "sieg"}))
     assert nachbau["testen"]("Verfall 30/365")["gepostet"]
-    assert next(iter(nachbau["dateien"]())).startswith("neuerung_Verfall 30-365_")
+    assert {n.split("30-365_")[0] for n in nachbau["dateien"]()} == {"neuerung_Verfall ", "validierung_neuerung_Verfall "}
 
 
 def test_kommentar_und_datei(nachbau, github):
     erg = nachbau["testen"]()
-    (url, inhalt, _), = github["anfragen"]
+    _, (url, inhalt, _) = github["anfragen"]
     text = erg["kommentar"]
     assert url.endswith("/issues/368/comments") and inhalt == {"body": text} and erg["gepostet"]
-    (name, abgelegt), = nachbau["dateien"]().items()
+    name, abgelegt = min(nachbau["dateien"]().items())       # die andere beginnt mit „validierung_“
     assert abgelegt == text and name.startswith(f"neuerung_Gruppe_{BIS}_")
     v = erg["vergleich"]
     assert erg["abschnitt"] == "test" and erg["urteil"] == neuerungen.urteil(v["z"]) and not erg["probelauf"]
@@ -163,8 +166,63 @@ def test_wirkung_je_teilmodell(nachbau, github):
     assert neuerungen.vergleichen(d, d)["teile"] == {}
 
 
+def test_validierung_wird_vor_dem_testlauf_festgehalten(nachbau, github, monkeypatch):
+    """Beim Posten der Validierung ist der Testlauf noch nicht ausgewertet, und nirgends stehen Testwerte."""
+    nachbau["bezug"] = np.full(200, .45)                      # im Test ein anderer Log-Loss als auf der Validierung
+    schritte, posten, vergleichen = [], modelltests._posten, neuerungen.vergleichen
+
+    def mitschreiben(issue, token, text):
+        schritte.append(("posten", text, "\n".join(nachbau["log"]) + "".join(nachbau["dateien"]().values())))
+        return posten(issue, token, text)
+    monkeypatch.setattr(modelltests, "_posten", mitschreiben)
+    monkeypatch.setattr(neuerungen, "vergleichen", lambda a, b: schritte.append(("rechnen", len(a) // 2)) or vergleichen(a, b))
+    erg = nachbau["testen"]()
+    assert [s[:2] if s[0] == "rechnen" else s[0] for s in schritte] == [("rechnen", 50), "posten", ("rechnen", 200), "posten"]
+    _, text, bisher = schritte[1]
+    assert "„Gruppe“: Validierung" in text and "Hürde genommen" in text and "auf der Validierung, Differenz" in text
+    assert "| 50 |" in text and "0,5108" in text
+    for w in ("logloss_neu", "logloss_bezug"):
+        testwert = f"{erg['vergleich'][w]:.4f}"
+        assert testwert not in text + bisher and testwert.replace(".", ",") not in text + bisher
+    assert "200" not in text and erg["abschnitt"] == "test" and erg["gepostet"]
+
+
+@pytest.mark.parametrize("p_neu", [.55, .5, float("nan")])      # gleich gut, schlechter, nicht berechenbar
+def test_huerde_nicht_genommen_kein_testlauf(nachbau, github, p_neu):
+    nachbau.update(valid=p_neu, ohne_test=True)               # wer Testwerte anfasst, scheitert
+    erg = nachbau["testen"]()
+    assert erg["urteil"] == "verwerfen" and erg["abschnitt"] == "validierung" and erg["vergleich"]["rennen"] == 50
+    text, log = erg["kommentar"], "\n".join(nachbau["log"])
+    assert "„Gruppe“: verwerfen" in text and "Testlauf ist entfallen" in text and "im Test" not in text
+    assert "Testlauf entfällt" in log and "Urteil: verwerfen" in log and "Test:" not in log
+    assert "1.2345" not in text + log + str(erg) and "1,2345" not in text
+    (name, abgelegt), = nachbau["dateien"]().items()
+    assert name.startswith("validierung_neuerung_Gruppe_") and abgelegt == text
+    assert [a[1] for a in github["anfragen"]] == [{"body": text}] and erg["gepostet"]
+
+
+def test_gepostet_nur_wenn_beide_kommentare_stehen(nachbau, github, monkeypatch):
+    antworten = iter(["GitHub nicht erreichbar", None])
+    monkeypatch.setattr(modelltests, "_posten", lambda *a: next(antworten))
+    erg = nachbau["testen"]()
+    assert erg["abschnitt"] == "test" and not erg["gepostet"]
+
+
+def test_historie_gruppe_nur_im_lauf_mit_neuerung(nachbau, github, monkeypatch):
+    monkeypatch.setitem(neuerungen.NEUERUNGEN, "Historie", neuerungen.Neuerung(historie=("Form",)))
+    monkeypatch.setattr(historie_merkmale, "VORGABE", ("Schon dabei",))
+    echt = pm.trainieren
+    monkeypatch.setattr(pm, "trainieren", lambda **k: {**echt(**k), "historie": {
+        "Form": {"einstellungen": {"start": .25}, "relativ": []}}})
+    text = nachbau["testen"]("Historie")["kommentar"]
+    a, b = nachbau["aufrufe"]
+    assert b.pop("historie") == ["Schon dabei", "Form"] and a == b
+    assert "„Form“, auf dem Lern-Abschnitt geschätzt: start = 0.25" in text
+
+
 def test_keine_neuerung_bekommt_kein_urteil(nachbau, github):
-    erg = nachbau["testen"]("keine")
+    erg = nachbau["testen"]("keine")                          # ohne Hürde: ein Kommentar, gleich der Test
+    assert erg["abschnitt"] == "test" and len(github["anfragen"]) == 1
     assert erg["urteil"] is None and "kein Urteil" in erg["kommentar"]
     assert not any(w in erg["kommentar"] for w in ("übernehmen", "unklar", "verwerfen"))
 
@@ -189,7 +247,7 @@ def test_fehler_beim_posten_druckt_den_text(nachbau, github):
     erg = nachbau["testen"]()
     log = "\n".join(nachbau["log"])
     assert not erg["gepostet"] and "Issues: Read and write" in log and erg["kommentar"] in log
-    assert list(nachbau["dateien"]().values()) == [erg["kommentar"]]
+    assert len(nachbau["dateien"]()) == 2 and erg["kommentar"] in nachbau["dateien"]().values()
     assert not nachbau["testen"](token=None)["gepostet"] and "kein Token" in "\n".join(nachbau["log"])
 
 
@@ -234,11 +292,26 @@ def test_zaehlender_lauf_mit_gruppe_nutzt_den_speicher(lauf, monkeypatch, github
         return b
     monkeypatch.setattr(pm, "trainieren", trainieren)
     erg = pm.neuerungen_testen(lauf["base"], neuerung="Markt-Rating", bis=BIS, seeds=2, issue=370, token=TOKEN, log=STILL)
-    assert erg["abschnitt"] == "test" and erg["urteil"] and erg["vergleich"]["differenz"] != 0
+    assert erg["urteil"] and erg["vergleich"]["differenz"] != 0
     bezug, neu = spalten
     assert neu - bezug == {c for c in neu if c.startswith("markt_rating")} and bezug < neu
     assert set(erg["vergleich"]["teile"]) == {"regression", "sieg"}
     assert {"karr_starts", "formz30_arr", "formz365_arr"} <= bezug and github["anfragen"][0][0].endswith("/370/comments")
+
+
+def test_historie_gruppe_im_vergleichslauf(lauf, monkeypatch, github):
+    """Neue Merkmale ohne Neubau des Zwischenspeichers; seine Dateien bleiben, wie sie sind."""
+    speicher = lambda: {f.name: f.read_bytes() for f in (modelltests.ordner(lauf["base"]) / f"merkmale_{BIS}").iterdir()}
+    vorher = speicher()
+    monkeypatch.setattr(historie_merkmale, "GRUPPEN", {"Form": FORM})
+    monkeypatch.setitem(neuerungen.NEUERUNGEN, "Form", neuerungen.Neuerung(historie=("Form",)))
+    monkeypatch.setattr(vorgriff, "BEZUG", {**vorgriff.BEZUG, **KLEIN})
+    monkeypatch.setattr(pm, "merkmale", lambda *a, **k: pytest.fail("Merkmale dürfen nicht neu gebaut werden"))
+    echt = neuerungen.vergleichen
+    monkeypatch.setattr(neuerungen, "vergleichen", lambda *a: {**echt(*a), "differenz": -.001})    # Hürde genommen
+    erg = pm.neuerungen_testen(lauf["base"], neuerung="Form", bis=BIS, seeds=2, issue=381, token=TOKEN, log=STILL)
+    assert erg["abschnitt"] == "test" and erg["urteil"] and len(github["anfragen"]) == 2
+    assert erg["vergleich"]["logloss_neu"] != erg["vergleich"]["logloss_bezug"] and "geschätzt: start = 0." in erg["kommentar"] and speicher() == vorher
 
 
 def test_vorgriff_messen_nutzt_denselben_speicher(lauf, monkeypatch):

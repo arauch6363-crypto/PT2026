@@ -42,6 +42,7 @@ def code(tmp_path):
     ("vorgriff.py", "SCHWELLE = 0.002", "SCHWELLE = 0.003"),                             # Vergleich
     ("vorgriff.py", '"## Vorgriff in TR und ARR: ', '"## Ergebnis: '),                   # Ausgabe
     ("neuerungen.py", "Z_UNKLAR = -1.6", "Z_UNKLAR = -1.5"),
+    ("historie_merkmale.py", "GRUPPEN: dict[str, Gruppe] = {}", "GRUPPEN = {'neu': Gruppe(len)}"),   # nach dem Speicher ergänzt
     ("racecard.py", "def merkzettel_laden(", "def neu():\n    pass\n\n\ndef merkzettel_laden("),   # Karte
     ("merkzettel.json", "{", "{ ")])
 def test_aenderung_ausserhalb_der_merkmale_zaehlt_nicht(code, datei, alt, neu):

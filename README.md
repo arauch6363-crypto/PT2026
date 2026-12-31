@@ -334,7 +334,9 @@ erg = pm.trainieren(BASE, ab="2024-01-01")   # schnell: Merkmale aus BASE/modell
 
 **Eine Neuerung prüfen** (#368, [ADR 0005](docs/adr/0005-neuerungen-am-power-modell-ein-testlauf.md)): Der Vergleichslauf lernt das Bezugsmodell (alle Merkmale der
 Version 24, Regression und „top3“ mit 31 Blättern, 5 Seeds, ohne CatBoost) einmal ohne und einmal mit genau einer Neuerung
-und vergleicht den Log-Loss der Siegchance gepaart je Testrennen: z ≤ −2,3 übernehmen, bis −1,6 unklar, sonst verwerfen.
+und vergleicht den Log-Loss der Siegchance gepaart je Rennen. Zuerst auf der Validierung: Ist die Differenz dort nicht < 0,
+lautet das Urteil „verwerfen“ und der Testlauf entfällt. Sonst folgt – nachdem dieses Ergebnis abgelegt und gepostet (ohne Token: gedruckt) ist – der
+Testlauf mit eigenem Kommentar: z ≤ −2,7 übernehmen, bis −1,6 unklar, sonst verwerfen.
 
 ```python
 from google.colab import userdata
@@ -343,7 +345,7 @@ pm.neuerungen_testen(BASE, neuerung="keine", seeds=1, bis="2026-12-20", issue=36
 ```
 
 `neuerung` ist ein Name aus `neuerungen.NEUERUNGEN`; dort meldet ein Ticket seine Merkmalsgruppe (Präfixe) oder
-Trainingseinstellung an. „keine“ vergleicht das Bezugsmodell mit sich selbst (Differenz 0, kein Urteil). `bis` ist der letzte
+Trainingseinstellung an. „keine“ vergleicht das Bezugsmodell mit sich selbst (Differenz 0, keine Hürde, kein Urteil). `bis` ist der letzte
 Renntag, der irgendwo einfließt. Weniger als 5 Seeds oder andere Einstellungen (`einstellungen={"runden": 200}`,
 `{"ab": "2025-06-01"}`) machen den Aufruf zum **Probelauf, der nicht zählt**: Er zeigt nur Werte der Validierung. Jedes
 Ergebnis liegt in `auswertung/modelltests/` und geht als Kommentar ins Issue. Dafür braucht `GH_Token` zusätzlich
@@ -352,6 +354,12 @@ Ergebnis liegt in `auswertung/modelltests/` und geht als Kommentar ins Issue. Da
 Die Merkmale für Testläufe liegen je Enddatum in `auswertung/modelltests/merkmale_<bis>/`, gemeinsam mit `vorgriff_messen`.
 Neu gebaut werden sie (etwa 30 min), wenn sich die Rohdaten bis zum Enddatum oder der Code der Merkmal-Berechnung ändern;
 die Ausgabe nennt den Grund. Änderungen an Training, Vergleich oder Ausgabe zählen nicht (`code_kennung.py`).
+
+Merkmale, die Tag für Tag aus der Historie entstehen (Rating, Jockey-Können …), kommen als Gruppe in
+`historie_merkmale.GRUPPEN` und werden mit `Neuerung(historie=("name",))` angemeldet. Sie werden nach dem Zwischenspeicher
+ergänzt, er bleibt also gültig. Eine Gruppe kann Einstellungen auf dem Lern-Abschnitt schätzen und Merkmale zusätzlich
+relativ zum Feld einbringen (`_rk`, `_dz`). Beides steht unter `historie` in der Meta-Datei des Modells; die Karte rechnet
+nur die dort genannten Gruppen, mit genau diesen Einstellungen.
 
 **Vorgriff in TR und ARR messen** (#369): Beide Ratings werden in der Historie mit späteren Rennen gerechnet. Der Aufruf
 zeigt, wie viel schlechter das Bezugsmodell auf den Testtagen ist, wenn sie nur Daten bis zum Vortag enthalten:
