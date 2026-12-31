@@ -184,6 +184,23 @@ def platz_eichung(d: pd.DataFrame, lam, gruppen=(0, 0.1, 0.2, 0.35, 1.01)) -> li
     return out
 
 
+def _markt_tabelle(h: pd.DataFrame) -> tuple[pd.DataFrame, pd.Timestamp]:
+    """Endquote und Platz je Starter (nur Rennen mit allen Quoten) und der Tag ein Jahr vor dem letzten: Davor werden
+    die Markt-λ gelernt, danach geprüft. h: Historie ohne externe Läufe."""
+    q = pd.to_numeric(h["odds_final"], errors="coerce")
+    m = pd.DataFrame({"race_id": h["race_id"].astype(str).to_numpy(), "p": (1 / q.where(q > 1)).to_numpy(),
+                      "pos": pd.to_numeric(h["finish_pos"], errors="coerce").to_numpy(),
+                      "date": pd.to_datetime(h["date"]).to_numpy()})
+    m = m[m.groupby("race_id")["p"].transform(lambda s_: s_.notna().all())]
+    return m, m["date"].max() - pd.Timedelta(days=365)
+
+
+def markt_lambda(hist: pd.DataFrame) -> list[float]:
+    """Markt-λ nur aus dieser Historie, gelernt wie in aus_historie, ohne Bericht und ohne etwas zu speichern."""
+    m, grenze = _markt_tabelle(hist[~hist["extern"].eq(True)] if "extern" in hist else hist)
+    return lambda_schaetzen(m[m["date"] < grenze])["lambda"]
+
+
 def aus_historie(base: Path, hist: pd.DataFrame | None = None, *, speichern: bool = True, log=print) -> dict:
     """λ für Modell und Markt schätzen, berichten und (speichern=True) nach BASE/modelle/einlauf_lambda.json schreiben.
     Modell: faire Siegchance außerhalb der Lerndaten (power_oos.parquet, von power_modell.trainieren) – gelernt auf
@@ -208,11 +225,7 @@ def aus_historie(base: Path, hist: pd.DataFrame | None = None, *, speichern: boo
         bericht["modell"] = lambda_schaetzen(o[o["teil"] == "valid"], o[o["teil"] == "test"])
     else:
         log(f"  {oos_pfad} fehlt – zuerst power_modell.trainieren; Modell-λ bleibt bei der Vorgabe")
-    q = pd.to_numeric(h["odds_final"], errors="coerce")
-    m = pd.DataFrame({"race_id": h["race_id"].astype(str).to_numpy(), "p": (1 / q.where(q > 1)).to_numpy(),
-                      "pos": pos.to_numpy(), "date": pd.to_datetime(h["date"]).to_numpy()})
-    m = m[m.groupby("race_id")["p"].transform(lambda s_: s_.notna().all())]
-    grenze = m["date"].max() - pd.Timedelta(days=365)
+    m, grenze = _markt_tabelle(h)
     bericht["markt"] = lambda_schaetzen(m[m["date"] < grenze], m[m["date"] >= grenze])
     for quelle, b in bericht.items():
         log(f"\n{quelle.capitalize()}: λ = " + ", ".join(f"Platz {i + 1}: {v:g}" for i, v in enumerate(b["lambda"])))

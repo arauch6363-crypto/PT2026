@@ -20,6 +20,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+import prognose_basis
 import racecard as rc
 
 TEILUNG = 0.5            # Anteil der Tage (zeitlich vorne) zum Lernen von Box, Bias und Linienqualität
@@ -29,17 +30,29 @@ MIN_N = 50               # kleinere Gruppen werden markiert („dünn“)
 # --------------------------------------------------------------------------
 # Laden und Merkmale
 # --------------------------------------------------------------------------
-def laden(base: Path) -> pd.DataFrame:
+TABELLEN = ("pmu_races", "pmu_runners", "tracking_races", "tracking_runners", "tracking_sections", "tracking_leader",
+            "pmu_laeufe_extern", prognose_basis.TABELLE)
+
+
+def tabellen(base: Path) -> dict[str, pd.DataFrame]:
+    """Die Rohtabellen, aus denen die Historie entsteht."""
     import pipeline as tp
+    return {name: tp.lade(name, base) for name in TABELLEN}
+
+
+def aufbereiten(t: dict[str, pd.DataFrame], standards: pd.DataFrame, platz_lambda=None) -> pd.DataFrame:
+    """Historie aus den Rohtabellen (tabellen) und den Standardzeiten je Rennen (standardzeiten.je_rennen)."""
+    h = rc.vorbereiten(t["pmu_races"], t["pmu_runners"], t["tracking_races"], t["tracking_runners"],
+                       t["tracking_sections"], t["tracking_leader"], standards=standards,
+                       extern=t["pmu_laeufe_extern"], platz_lambda=platz_lambda)
+    return prognose_basis.anfuegen(h, t[prognose_basis.TABELLE]) if len(h) else h   # PMU-Prognosen
+
+
+def laden(base: Path) -> pd.DataFrame:
     import standardzeiten
-    import prognose_basis
     import einlauf
-    h = rc.vorbereiten(tp.lade("pmu_races", base), tp.lade("pmu_runners", base),
-                       tp.lade("tracking_races", base), tp.lade("tracking_runners", base),
-                       tp.lade("tracking_sections", base), tp.lade("tracking_leader", base),
-                       standards=standardzeiten.je_rennen(base), extern=tp.lade("pmu_laeufe_extern", base),
+    return aufbereiten(tabellen(base), standardzeiten.je_rennen(base),
                        platz_lambda=einlauf.laden(base)["markt"])     # Platzerwartung mit den Markt-λ
-    return prognose_basis.anfuegen(h, tp.lade(prognose_basis.TABELLE, base)) if len(h) else h   # PMU-Prognosen
 
 
 def _rang(h: pd.DataFrame, spalte: str) -> pd.Series:
