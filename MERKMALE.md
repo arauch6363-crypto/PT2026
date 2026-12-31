@@ -5,8 +5,13 @@ bewusst knapp gehalten; maßgeblich ist der Code.
 
 ## Grundregeln
 
-- **Kein Blick in die Zukunft:** Jedes Merkmal eines Starts nutzt nur Läufe und Ergebnisse *vor* diesem Renntag.
-  Verbindungs-, Abstammungs- und Box-Werte werden Tag für Tag fortgeschrieben.
+- **Nur frühere Läufe:** Jedes Merkmal eines Starts nutzt nur die Läufe *vor* diesem Renntag. Verbindungs-, Abstammungs-
+  und Box-Werte werden Tag für Tag fortgeschrieben.
+- **Ausnahme TR und ARR (Vorgriff):** Die *Werte* dieser früheren Läufe entstehen in der Historie mit späteren Rennen. Beim
+  TR schätzen Going Allowance und Standardzeiten aus allen Rennen, beim ARR füllt das erste bekannte Rating ähnlicher
+  Pferde fehlende Ratings, gleich wann es vergeben wurde. Auf der Karte gibt es diese Rennen noch nicht, der Testwert
+  kann also zu günstig sein. RTR ist sauber. Wie viel das ausmacht, misst `pm.vorgriff_messen`; das Ergebnis steht in
+  Issue #369.
 - **Pos+:** Platzanteil = (Starter − Platz) ÷ (Starter − 1); 1 = Sieger, 0 = Letzter. Nicht im Ziel = 0.
 - **Lernziel des Power-Modells:** Pos+ des heutigen Laufs (Regression).
 - **Score (100 = Schnitt):** Mittel aus A/E Platz × 100, Ø Pos+ ÷ Ø aller × 100 und Ø log(1 + Preisgeld) ÷ Ø aller

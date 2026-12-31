@@ -389,7 +389,12 @@ def je_rennen(base: Path) -> pd.DataFrame:
     Renntags (Tag × Bahn × Boden): race_id, konfiguration, std_skm, ga_skm, belastbar. Grundlage für TR.
     Leer, wenn noch nichts gesammelt oder berechnet wurde (sz.run)."""
     base = Path(base)
-    rennen, std = laden(base), laden_standards(base)
+    f = ordner(base) / "going_allowances.parquet"
+    return je_rennen_aus(laden(base), laden_standards(base), pd.read_parquet(f) if f.exists() else None)
+
+
+def je_rennen_aus(rennen: pd.DataFrame, std: pd.DataFrame, ga: pd.DataFrame | None) -> pd.DataFrame:
+    """je_rennen aus schon geladenen Rennen, Standardzeiten und Going Allowances (berechnen)."""
     if rennen.empty or std.empty:
         return pd.DataFrame(columns=["race_id", "konfiguration", "std_skm", "ga_skm", "belastbar"])
     r = rennen.copy()
@@ -400,9 +405,7 @@ def je_rennen(base: Path) -> pd.DataFrame:
     out = r[["race_id", "konfiguration"]].copy()
     out["std_skm"] = out["konfiguration"].map(s["std_skm"])
     out["belastbar"] = out["konfiguration"].map(s["belastbar"]).eq(True)
-    f = ordner(base) / "going_allowances.parquet"
-    if f.exists():
-        ga = pd.read_parquet(f)
+    if ga is not None:
         schluessel = lambda b, d, g: b.astype(str) + "_" + pd.to_datetime(d.astype(str), format="mixed").dt.strftime("%Y-%m-%d") + "_" + g
         gruppe = lambda s: s.map(rtr_arr.boden_gruppe).fillna("FAST").astype(str)
         # (älter abgelegte Allowances je feinem Bodenbegriff: je Gruppe gemittelt, bis standardzeiten.run neu rechnet)

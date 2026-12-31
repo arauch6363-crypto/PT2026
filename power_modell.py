@@ -2279,7 +2279,8 @@ def trainieren(base: Path | None = None, *, hist: pd.DataFrame | None = None, ou
                ab: str | None = None, neu: bool = False, art: str = "alle", aufwaermen: int | None = None,
                segmente: str | None = None, speichern: bool = True, ohne: list[str] | str | None = None,
                abbruch: str = "standard", tracking: bool = False, zweitmodell: bool = True, catboost: bool = True,
-               seeds: int | None = None, sieg_varianten: list | None = None, log=print) -> dict:
+               seeds: int | None = None, sieg_varianten: list | None = None, behalten: dict | None = None,
+               log=print) -> dict:
     """Einmal trainieren: Merkmale über die ganze Historie; das erste Jahr (AUFWAERM_TAGE) dient nur als Vorgeschichte,
     die übrigen Renntage zeitlich 60/20/20 (ANTEILE): lernen, validieren (Abbruch, Wahl Regression/Rang, Siegchance-a),
     testen (nur Bericht, gegen den Marktfavoriten und das Rating). Danach auf allen Tagen nach dem Aufwärmen neu lernen
@@ -2314,7 +2315,9 @@ def trainieren(base: Path | None = None, *, hist: pd.DataFrame | None = None, ou
          seeds=1: ein Lauf wie früher.
     sieg_varianten: Varianten des zweiten Modells als [(Lern-Ziel „sieg“ oder „top3“, Blätter)]; Vorgabe
          SIEG_VARIANTEN. Genommen wird die mit dem kleinsten Log-Loss der Power-Mischung auf der Validierung; der
-         Bericht („sieg_varianten“) zeigt alle, auch im Test. [("sieg", 63)] = Stand vor Version 24, ohne Vergleich."""
+         Bericht („sieg_varianten“) zeigt alle, auch im Test. [("sieg", 63)] = Stand vor Version 24, ohne Vergleich.
+    behalten: Dict, das die nur auf dem Lern-Abschnitt gelernten Modelle aufnimmt (für vorgriff_messen; ohne CatBoost und
+         Segment-Modelle)."""
     import lightgbm as lgb
     seeds = ENSEMBLE_SEEDS if seeds is None else int(seeds)
     if seeds < 1:
@@ -2663,6 +2666,11 @@ def trainieren(base: Path | None = None, *, hist: pd.DataFrame | None = None, ou
         log(pd.DataFrame(seg_bericht).T.to_string())
     imp = pd.Series(m.feature_importance("gain"), index=Xk.columns).sort_values(ascending=False)
     log(f"Wichtigste Merkmale ({sieger}, Gain): " + ", ".join(f"{k} {v / imp.sum():.1%}" for k, v in imp.head(15).items()))
+    if behalten is not None:
+        behalten.update({"power": m, "power_a": a_, "sieg": zweit["ens"] if zweit else None,
+                         "sieg_a": a_je_art.get("sieg"),
+                         "mix": {k: power_mix[k] for k in ("power", "sieg")} if mix_ok else None,
+                         "spalten": list(Xk.columns), "stufen": stufen})
     if not speichern:
         log("Nicht gespeichert.")
         return bericht
@@ -2728,6 +2736,15 @@ def trainieren(base: Path | None = None, *, hist: pd.DataFrame | None = None, ou
     (ordner / m_meta).write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
     log(f"Modell gespeichert ({sieger}): {ordner / m_datei}")
     return bericht
+
+
+def vorgriff_messen(base: Path, *, bis: str, alle_tage: bool = False, issue: int | None = None,
+                    token: str | None = None, einstellungen: dict | None = None, log=print) -> dict:
+    """Vorgriff in TR und ARR messen: Wie viel schlechter ist das Bezugsmodell auf den Testtagen, wenn beide Ratings nur
+    Daten bis zum Vortag enthalten? Ablauf, Urteil und Rückgabe: vorgriff.messen."""
+    import vorgriff
+    return vorgriff.messen(base, bis=bis, alle_tage=alle_tage, issue=issue, token=token, einstellungen=einstellungen,
+                           log=log)
 
 
 def neuerungen_testen(base: Path | None = None, *, hist: pd.DataFrame | None = None, X: pd.DataFrame | None = None,

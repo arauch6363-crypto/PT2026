@@ -341,6 +341,20 @@ erg = pm.trainieren(BASE, art="regression")            # mit Ensemble (5 Läufe)
 wert = pm.trainieren_wert(BASE)                        # danach wie immer das Value-Modell
 ```
 
+**Vorgriff in TR und ARR messen** (#369): Beide Ratings werden in der Historie mit späteren Rennen gerechnet. Der Aufruf
+zeigt, wie viel schlechter das Bezugsmodell auf den Testtagen ist, wenn sie nur Daten bis zum Vortag enthalten:
+
+```python
+from google.colab import userdata
+pm.vorgriff_messen(BASE, bis="2026-12-20", issue=369, token=userdata.get("GH_Token"))   # jeder dritte Testtag
+# Urteil „unklar“: denselben Aufruf mit alle_tage=True, fertige Tage werden übernommen
+```
+
+`bis` ist der letzte Renntag, der irgendwo einfließt. Nach jedem Testtag steht ein Zwischenstand in Drive; nach einem Abbruch
+macht derselbe Befehl dort weiter. Er gilt nur für dasselbe Enddatum, dieselben Einstellungen, Rohdaten und denselben Code.
+Das Ergebnis liegt in `auswertung/modelltests/` und geht als Kommentar ins Issue. Dafür braucht `GH_Token` zusätzlich
+„Issues: Read and write“, sonst wird der Text gedruckt. Modell und Zwischenspeicher der Karte (`modelle/`) bleiben unberührt.
+
 Abhängige Variable: Pos = (Starter − Platz) / (Starter − 1), nicht im Ziel = 0 (dieselbe Größe wie in Pos+, dort als Index: 100 = Ø der Vergleichsläufe). Merkmale nur aus Läufen vor dem
 Renntag (`pm.merkmale`, dieselbe Funktion für Training und Karte): Rennen (Typ in vier Gruppen – alles mit
 „Handicap“ = Handicap, Claimer, Gruppe 1–3 und Listed = Blacktype, alles andere = Conditions, innerhalb trennt das
