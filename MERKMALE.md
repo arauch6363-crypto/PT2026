@@ -10,8 +10,9 @@ bewusst knapp gehalten; maßgeblich ist der Code.
 - **Ausnahme TR und ARR (Vorgriff):** Die *Werte* dieser früheren Läufe entstehen in der Historie mit späteren Rennen. Beim
   TR schätzen Going Allowance und Standardzeiten aus allen Rennen, beim ARR füllt das erste bekannte Rating ähnlicher
   Pferde fehlende Ratings, gleich wann es vergeben wurde. Auf der Karte gibt es diese Rennen noch nicht, der Testwert
-  kann also zu günstig sein. RTR ist sauber. Wie viel das ausmacht, misst `pm.vorgriff_messen`; das Ergebnis steht in
-  Issue #369.
+  kann also zu günstig sein. RTR ist sauber. **Gemessen: nicht merklich** (`pm.vorgriff_messen`, Issue #369, 31.12.2026;
+  Enddatum 20.12.2026, 77 von 230 Testtagen, 914 Rennen): Ohne Vorgriff ist der Log-Loss um 0,0006 schlechter
+  (Standardfehler 0,0008, z 0,8; merklich ab 0,002 und z ≥ 2). TR und ARR bleiben deshalb, wie sie sind.
 - **Pos+:** Platzanteil = (Starter − Platz) ÷ (Starter − 1); 1 = Sieger, 0 = Letzter. Nicht im Ziel = 0.
 - **Lernziel des Power-Modells:** Pos+ des heutigen Laufs (Regression).
 - **Score (100 = Schnitt):** Mittel aus A/E Platz × 100, Ø Pos+ ÷ Ø aller × 100 und Ø log(1 + Preisgeld) ÷ Ø aller
