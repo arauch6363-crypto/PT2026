@@ -49,6 +49,8 @@ def nachbau(monkeypatch, tmp_path):
         einzeln = {"p_power": .5, "p_sieg": .6 if neu else .5}     # Teilmodelle: nur das Sieg-Modell wird besser
         t = {"valid": tafel(np.full(50, n["valid"] if neu else .55)), "test": tafel(n["neu" if neu else "bezug"])}
         t = {k_: d.assign(**{c: np.where(d["won"] == 1, p, 1 - p) for c, p in einzeln.items()}) for k_, d in t.items()}
+        if "laeufe" in n:
+            t = {k_: d.assign(laeufe=np.tile(n["laeufe"], len(d) // 2)) for k_, d in t.items()}
         if n["ohne_test"]:
             del t["test"]                                   # wer Testwerte anfasst, scheitert
         behalten.update({"siegchance": t, "mix": {"power": .3, "sieg": .7}, "spalten": ["a"] + ["markt_rating"] * neu})
@@ -164,6 +166,24 @@ def test_wirkung_je_teilmodell(nachbau, github):
     assert "| Sieg-Modell „top3“ | 0,6931 | 0,5108 | -0,18232 |" in erg["kommentar"]
     d = tafel([.5, .8])                                       # ohne Teilmodelle: keine Tabelle
     assert neuerungen.vergleichen(d, d)["teile"] == {}
+
+
+def test_wirkung_nach_zahl_der_laeufe(nachbau, github):
+    """Je Starter „gewinnt oder nicht“: Hier wird nur die Chance der Pferde mit wenigen Läufen besser."""
+    d = pd.DataFrame({"race_id": np.repeat(["a", "b", "c"], 4), "won": [1, 0, 0, 0] * 3, "odds": 4.0, "laeufe": [1, 3, 4, 11] * 3})
+    bezug, neu = d.assign(p=.25), d.assign(p=[.4, .1, .25, .25, .35, .15, .25, .25, .25, .25, .25, .25])
+    g = neuerungen.vergleichen(neu, bezug)["laeufe"]
+    je = np.array([np.log(.25 / .4) + np.log(.75 / .9), np.log(.25 / .35) + np.log(.75 / .85), 0])
+    assert {k: v["starter"] for k, v in g.items()} == {"1–3": 6, "4–10": 3, "über 10": 3}
+    assert g["1–3"]["differenz"] == pytest.approx(je.sum() / 6) and g["4–10"]["differenz"] == g["über 10"]["differenz"] == 0
+    assert g["1–3"]["se"] == pytest.approx(je.std(ddof=1) / 3 ** .5 / 2)        # zwei Starter je Rennen: wie über Rennmittel
+    ohne = [d_.assign(won=[0] * 4 + [1, 0, 0, 0] * 2) for d_ in (neu, bezug)]      # Rennen ohne Sieger zählt nicht
+    assert neuerungen.vergleichen(*ohne)["laeufe"]["1–3"]["starter"] == 4
+    with pytest.raises(RuntimeError, match="verschiedene Starter"):
+        neuerungen.vergleichen(neu, bezug.assign(laeufe=2))
+    nachbau["laeufe"] = [0, 12]
+    text = nachbau["testen"]()["kommentar"]
+    assert "| ohne Lauf | 200 | 0,6931 |" in text and "| über 10 | 200 | 0,6931 |" in text and "| 1–3 |" not in text
 
 
 def test_validierung_wird_vor_dem_testlauf_festgehalten(nachbau, github, monkeypatch):
@@ -295,7 +315,7 @@ def test_zaehlender_lauf_mit_gruppe_nutzt_den_speicher(lauf, monkeypatch, github
     assert erg["urteil"] and erg["vergleich"]["differenz"] != 0
     bezug, neu = spalten
     assert neu - bezug == {c for c in neu if c.startswith("markt_rating")} and bezug < neu
-    assert set(erg["vergleich"]["teile"]) == {"regression", "sieg"}
+    assert set(erg["vergleich"]["teile"]) == {"regression", "sieg"} and erg["vergleich"]["laeufe"]["1–3"]["starter"] > 0
     assert {"karr_starts", "formz30_arr", "formz365_arr"} <= bezug and github["anfragen"][0][0].endswith("/370/comments")
 
 

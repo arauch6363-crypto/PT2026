@@ -51,9 +51,12 @@ class Neuerung:
 
 # Hier melden Tickets ihre Neuerung an. „keine“: das Bezugsmodell gegen sich selbst. Angemeldete Merkmalsgruppen fehlen im
 # Bezugsmodell, auch wenn eine andere Neuerung geprüft wird. Eine übernommene wird hier ausgetragen und gehört dann dazu
-NEUERUNGEN = {"keine": Neuerung()}
+NEUERUNGEN = {"keine": Neuerung(),
+              "Kalman": Neuerung(historie=("Kalman",))}      # #382
 # Teilmodelle der Power-Mischung, einzeln berichtet: Spalte der Siegchance -> Schlüssel im Vergleich
 TEILMODELLE = {"p_power": "regression", "p_sieg": "sieg"}
+# Wirkung nach Zahl der früheren Läufe des Starters, nur berichtet (#382): Name -> von, bis
+LAUFZAHLEN = {"ohne Lauf": (0, 0), "1–3": (1, 3), "4–10": (4, 10), "über 10": (11, np.inf)}
 
 
 def urteil(z: float) -> str:
@@ -88,11 +91,36 @@ def _gepaart(neu: pd.DataFrame, bezug: pd.DataFrame, spalte: str) -> dict:
             "differenz": diff, "se": se, "z": z}
 
 
+def _nach_laeufen(neu: pd.DataFrame, bezug: pd.DataFrame) -> dict:
+    """Wirkung nach Zahl der früheren Läufe (Spalte laeufe): Log-Loss je Starter für „gewinnt oder gewinnt nicht“, denn der
+    Log-Loss je Rennen lässt sich nicht auf Starter aufteilen. Standardfehler über die Rennen, weil Starter desselben Rennens
+    zusammenhängen. Nur Rennen, die auch der Vergleich bewertet."""
+    if not neu[["race_id", "laeufe"]].equals(bezug[["race_id", "laeufe"]]):
+        raise RuntimeError("Beide Läufe bewerten verschiedene Starter – der Vergleich wäre falsch.")
+    gewertet = bezug["race_id"].isin(set(pm._ll_je_rennen(bezug["p"], bezug["race_id"], bezug["won"]))).to_numpy()
+    sieg = (bezug["won"] == 1).to_numpy()
+    ll_neu, ll_bezug = (-np.log(np.where(sieg, d["p"], 1 - d["p"]).clip(1e-12)) for d in (neu, bezug))
+    aus = {}
+    for name, (von, bis) in LAUFZAHLEN.items():
+        m = gewertet & bezug["laeufe"].between(von, bis).to_numpy()
+        if not m.any():
+            continue
+        je = pd.Series((ll_neu - ll_bezug)[m]).groupby(bezug["race_id"].to_numpy()[m]).agg(["sum", "size"])
+        n, r = int(m.sum()), len(je)
+        diff = float(je["sum"].sum() / n)
+        se = float(np.sqrt(((je["sum"] - diff * je["size"]) ** 2).sum() * r / (r - 1)) / n) if r > 1 else None
+        aus[name] = {"starter": n, "logloss_neu": float(ll_neu[m].mean()), "logloss_bezug": float(ll_bezug[m].mean()),
+                     "differenz": diff, "se": se, "z": diff / se if se else None}
+    return aus
+
+
 def vergleichen(neu: pd.DataFrame, bezug: pd.DataFrame) -> dict:
-    """Vergleich der Power-Mischung, dazu – nur berichtet – je Teilmodell („teile“) und der Zusatznutzen neben der Endquote.
-    neu, bezug: je Starter race_id, won, odds, p und die Spalten aus TEILMODELLE (soweit gelernt), dieselben Rennen."""
+    """Vergleich der Power-Mischung, dazu – nur berichtet – je Teilmodell („teile“), nach Zahl der früheren
+    Läufe („laeufe“) und der Zusatznutzen neben der Endquote.
+    neu, bezug: je Starter race_id, won, odds, p, dazu soweit vorhanden laeufe und die Spalten aus TEILMODELLE; dieselben Rennen."""
     aus = _gepaart(neu, bezug, "p")
     aus["teile"] = {k: _gepaart(neu, bezug, c) for c, k in TEILMODELLE.items() if c in neu and c in bezug}
+    aus["laeufe"] = _nach_laeufen(neu, bezug) if "laeufe" in neu and "laeufe" in bezug else {}
     for n, d in (("neu", neu), ("bezug", bezug)):
         # a = 1 und ln p: Die Siegchance geht unverändert ein, der Koeffizient ist ihr Exponent neben der Marktchance
         mt = pm.markt_test(np.log(d["p"].clip(lower=1e-12)), d["race_id"], d["won"], d["odds"], a=1.0, umrechnung="roh")
@@ -144,6 +172,11 @@ def kommentar(name: str, v: dict, u: str | None, *, abschnitt: str, probelauf: l
            "|---|---|---|---|---|---|",
            *(f"| {teil_name[k]} | {zahl(t['logloss_bezug'], 4)} | {zahl(t['logloss_neu'], 4)} | {zahl(t['differenz'], 5)} | "
              f"{zahl(t['se'], 5)} | {zahl(t['z'], 2)} |" for k, t in v["teile"].items()), ""] if v["teile"] else []),
+        *(["Wirkung nach Zahl der früheren Läufe, Log-Loss je Starter für „gewinnt oder nicht“ (entscheidet nicht):", "",
+           "| Läufe | Starter | Log-Loss Bezugsmodell | Log-Loss mit Neuerung | Differenz | Standardfehler | z |",
+           "|---|---|---|---|---|---|---|",
+           *(f"| {k} | {g['starter']} | {zahl(g['logloss_bezug'], 4)} | {zahl(g['logloss_neu'], 4)} | {zahl(g['differenz'], 5)} | "
+             f"{zahl(g['se'], 5)} | {zahl(g['z'], 2)} |" for k, g in v["laeufe"].items()), ""] if v["laeufe"] else []),
         f"- Neuerung: {name}" + (f" ({'; '.join(was)})" if was else ""),
         f"- Enddatum (`bis`): {bis}",
         *(f"- {k.capitalize()}: {abschnitte[k]}" for k in ("lernen", "validieren", "testen")),
