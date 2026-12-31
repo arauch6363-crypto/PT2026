@@ -1979,9 +1979,10 @@ def vergleich(a: dict, b: dict, namen=("A", "B"), log=print) -> pd.DataFrame:
     return out
 
 
-def _lgb_daten(lgb, Xk, y, rennen, art, ref=None, init=None):
+def _lgb_daten(lgb, Xk, y, rennen, art, ref=None, init=None, gewicht=None):
     """LightGBM-Datensatz; für „rang“/„vorn“ nach Rennen gruppiert (Zeilen eines Rennens hintereinander) mit
-    Stufen-Ziel, für „sieg“ mit Ziel Sieg 0/1, für „top3“ mit Platz 1–3. init: Ausgangswert je Zeile (Segment-Modelle lernen nur die Korrektur)."""
+    Stufen-Ziel, für „sieg“ mit Ziel Sieg 0/1, für „top3“ mit Platz 1–3. init: Ausgangswert je Zeile (Segment-Modelle lernen nur die Korrektur).
+    gewicht: je Zeile (zeitgewicht); bei „sieg“ und „top3“ wirkt es nur über _lgb_params."""
     if art == "sieg":
         return lgb.Dataset(Xk, (y.to_numpy() >= 1 - 1e-9).astype(float), reference=ref, init_score=init,
                            categorical_feature=KATEGORISCH, free_raw_data=False)
@@ -1990,10 +1991,11 @@ def _lgb_daten(lgb, Xk, y, rennen, art, ref=None, init=None):
                            categorical_feature=KATEGORISCH, free_raw_data=False)
     if art in ("rang", "vorn"):
         stufe = np.rint(y.to_numpy() * RANG_STUFEN).astype(int) if art == "rang" else vorn_stufe(y.to_numpy())
-        return lgb.Dataset(Xk, stufe, reference=ref, init_score=init,
+        return lgb.Dataset(Xk, stufe, reference=ref, init_score=init, weight=gewicht,
                            group=rennen.groupby(rennen, sort=False).size().to_numpy(),
                            categorical_feature=KATEGORISCH, free_raw_data=False)
-    return lgb.Dataset(Xk, y, reference=ref, init_score=init, categorical_feature=KATEGORISCH, free_raw_data=False)
+    return lgb.Dataset(Xk, y, reference=ref, init_score=init, weight=gewicht, categorical_feature=KATEGORISCH,
+                       free_raw_data=False)
 
 
 def _seg_text(X: pd.DataFrame, spalte: str) -> np.ndarray:
@@ -2159,9 +2161,29 @@ class Ensemble:
         return cls([(lgb.Booster(model_file=str(ordner / d_)), None) for d_ in da])
 
 
-def _lgb_params(art, params, rennen=None):
+def zeitgewicht(tage: pd.Series, halbwertszeit: float | None) -> np.ndarray | None:
+    """Zeitverfall der Trainingszeilen (#371): 0,5 ^ (Tage bis zum letzten Tag in `tage` / Halbwertszeit), für alle Starter
+    eines Rennens gleich. None ohne Halbwertszeit: alle Zeilen zählen gleich."""
+    if halbwertszeit is None:
+        return None
+    tage = pd.to_datetime(pd.Series(tage)).dt.normalize()
+    return 0.5 ** ((tage.max() - tage).dt.days.to_numpy(dtype=float) / halbwertszeit)
+
+
+def _gewichtetes_ziel(ziel_, gewicht: np.ndarray):
+    """Eigenes Lern-Ziel mit Gewicht je Zeile. LightGBM wendet das Gewicht des Datensatzes nur bei seinen eigenen Zielen an,
+    hier gehört es deshalb in Gradient und Hesse."""
+    def gewichtet(pred, data):
+        grad, hess = ziel_(pred, data)
+        return grad * gewicht, hess * gewicht
+    return gewichtet
+
+
+def _lgb_params(art, params, rennen=None, gewicht=None):
     if art in SOFTMAX_ZIELE:               # eigenes Ziel; Abbruch über den Log-Loss der Siegchance (feval)
-        return {**LGB_PARAMS, "objective": SOFTMAX_ZIELE[art](rennen), "metric": "None", **(params or {})}
+        ziel_ = SOFTMAX_ZIELE[art](rennen)
+        return {**LGB_PARAMS, "objective": ziel_ if gewicht is None else _gewichtetes_ziel(ziel_, gewicht),
+                "metric": "None", **(params or {})}
     if art in ("rang", "vorn"):
         return {**LGB_PARAMS, "objective": "lambdarank", "metric": "ndcg", "eval_at": [3],
                 "label_gain": RANG_GAIN if art == "rang" else VORN_GAIN, **(params or {})}
@@ -2274,13 +2296,28 @@ def weglassen(X: pd.DataFrame, ohne: list[str] | str | None, log=print) -> pd.Da
     return X.drop(columns=weg)
 
 
+def _test_tafel(Xk: pd.DataFrame, rennen, won, odds, power, power_a: float, sieg, sieg_a: float | None, mix: dict | None):
+    """Funktion, die erst beim Aufruf die Siegchance der Test-Starter rechnet, wie trainieren sie sonst selbst berichtet."""
+    r = np.asarray(rennen).astype(str)
+
+    def testen() -> pd.DataFrame:
+        chance = lambda modell, a: _softmax_im_rennen(a * _skala_im_rennen(modell.predict(Xk), r), r)
+        aus = pd.DataFrame({"race_id": r, "won": won, "odds": odds, "p": np.nan, "p_power": chance(power, power_a)})
+        if sieg is not None:
+            aus["p_sieg"] = chance(sieg, sieg_a)
+        aus["p"] = (_softmax_im_rennen(power_mix_staerke(aus["p_power"].to_numpy(), aus["p_sieg"].to_numpy(), mix["power"],
+                                                         mix["sieg"]), r) if mix else aus["p_power"])
+        return aus
+    return testen
+
+
 def trainieren(base: Path | None = None, *, hist: pd.DataFrame | None = None, out: Path | None = None,
                X: pd.DataFrame | None = None, params: dict | None = None, runden: int = LGB_RUNDEN,
                ab: str | None = None, neu: bool = False, art: str = "alle", aufwaermen: int | None = None,
                segmente: str | None = None, speichern: bool = True, ohne: list[str] | str | None = None,
                abbruch: str = "standard", tracking: bool = False, zweitmodell: bool = True, catboost: bool = True,
                seeds: int | None = None, sieg_varianten: list | None = None, behalten: dict | None = None,
-               log=print) -> dict:
+               halbwertszeit: float | None = None, test_spaeter: bool = False, log=print) -> dict:
     """Einmal trainieren: Merkmale über die ganze Historie; das erste Jahr (AUFWAERM_TAGE) dient nur als Vorgeschichte,
     die übrigen Renntage zeitlich 60/20/20 (ANTEILE): lernen, validieren (Abbruch, Wahl Regression/Rang, Siegchance-a),
     testen (nur Bericht, gegen den Marktfavoriten und das Rating). Danach auf allen Tagen nach dem Aufwärmen neu lernen
@@ -2318,7 +2355,12 @@ def trainieren(base: Path | None = None, *, hist: pd.DataFrame | None = None, ou
          Bericht („sieg_varianten“) zeigt alle, auch im Test. [("sieg", 63)] = Stand vor Version 24, ohne Vergleich.
     behalten: Dict, das die nur auf dem Lern-Abschnitt gelernten Modelle aufnimmt (für vorgriff_messen; ohne CatBoost und
          Segment-Modelle), dazu unter „siegchance“ je Starter die Siegchance auf Validierung und Test (neuerungen_testen):
-         p aus der Power-Mischung, p_power und p_sieg aus den beiden Modellen einzeln."""
+         p aus der Power-Mischung, p_power und p_sieg aus den beiden Modellen einzeln.
+    halbwertszeit: Zeitverfall der Trainingszeilen in Tagen (zeitgewicht, #371): gilt für alle LightGBM-Modelle, beim Lernen
+         ab dem letzten Lerntag, beim Schluss-Training ab dem letzten Tag aller Daten; steht in der Meta-Datei. Validierung,
+         Test und CatBoost bleiben ungewichtet. None (Vorgabe): alle Zeilen zählen gleich.
+    test_spaeter: keine Testwerte rechnen (nur mit behalten und speichern=False). Der Bericht enthält nur die Validierung,
+         behalten["testen"]() rechnet später die Tafel, die sonst unter „siegchance“ → „test“ steht."""
     import lightgbm as lgb
     seeds = ENSEMBLE_SEEDS if seeds is None else int(seeds)
     if seeds < 1:
@@ -2330,6 +2372,10 @@ def trainieren(base: Path | None = None, *, hist: pd.DataFrame | None = None, ou
         raise ValueError(f"abbruch: eins von {ABBRUCH}")
     if segmente is not None and segmente not in SEGMENT_SPALTEN:
         raise ValueError(f"segmente: eins von {SEGMENT_SPALTEN}")
+    if halbwertszeit is not None and not halbwertszeit > 0:
+        raise ValueError("halbwertszeit: Tage > 0 oder None")
+    if test_spaeter and (speichern or segmente or catboost or behalten is None):
+        raise ValueError("test_spaeter: nur mit behalten, ohne speichern, segmente und catboost")
     m_datei, m_meta = MODELL_DATEI, META_DATEI
     hist, X, ordner = _merkmale_holen(base, hist, out, X, neu, log)
     y = ziel(hist).reindex(X.index)
@@ -2355,6 +2401,10 @@ def trainieren(base: Path | None = None, *, hist: pd.DataFrame | None = None, ou
     gr = auf["grenzen"]
     log(f"Aufwärmen bis {gr['aufwaermen_bis']} (nur Vorgeschichte) · lernen {gr['lernen']}: {int(lern.sum()):,} Starter · "
         f"validieren {gr['validieren']}: {int(valid.sum()):,} · testen {gr['testen']}: {int(test.sum()):,}")
+    test_zeilen = test
+    if test_spaeter:                                     # der Bericht rechnet mit der Validierung statt dem Test und entfällt
+        test, log = valid, lambda *a, **k: None
+    gewicht = zeitgewicht(tage[lern], halbwertszeit)
 
     def tafel(maske):
         return pd.DataFrame({"race_id": rennen[maske].to_numpy(), "y": y[maske].to_numpy(),
@@ -2385,7 +2435,7 @@ def trainieren(base: Path | None = None, *, hist: pd.DataFrame | None = None, ou
         art_: Lern-Ziel, falls es nicht a_ heißt; extra: abweichende Parameter."""
         if a_ not in modelle:
             art_ = art_ or a_
-            p_ = _lgb_params(art_, {**(params or {}), **(extra or {})}, rennen[lern])
+            p_ = _lgb_params(art_, {**(params or {}), **(extra or {})}, rennen[lern], gewicht)
             modelle[a_] = {"art": art_, "extra": extra or {}, "ens": Ensemble([]), "p": p_, "v": [], "t": []}
         mo = modelle[a_]
         fe_ = feval
@@ -2393,7 +2443,7 @@ def trainieren(base: Path | None = None, *, hist: pd.DataFrame | None = None, ou
             fe_ = _abbruch_feval("sieg", rennen[valid], won_v, y[valid])
         p_ = {**mo["p"], "metric": "None"} if fe_ is not None else mo["p"]
         if mo["art"] not in daten:
-            d_ = _lgb_daten(lgb, Xk[lern], y[lern], rennen[lern], mo["art"])
+            d_ = _lgb_daten(lgb, Xk[lern], y[lern], rennen[lern], mo["art"], gewicht=gewicht)
             daten[mo["art"]] = d_, _lgb_daten(lgb, Xk[valid], y[valid], rennen[valid], mo["art"], ref=d_)
         d_lern, d_val = daten[mo["art"]]
         for k_ in range(len(mo["ens"].laeufe), laeufe):
@@ -2445,7 +2495,8 @@ def trainieren(base: Path | None = None, *, hist: pd.DataFrame | None = None, ou
             if l_.sum() < SEG_MIN_STARTER or not v_.any() or not t_.any():
                 seg_bericht[s_] = {"starter_lernen": int(l_.sum()), "behalten": False, "grund": "zu wenige Starter"}
                 continue
-            d_l = _lgb_daten(lgb, Xk[l_], y[l_], rennen[l_], sieger, init=roh[l_])
+            d_l = _lgb_daten(lgb, Xk[l_], y[l_], rennen[l_], sieger, init=roh[l_],
+                             gewicht=None if gewicht is None else gewicht[l_[lern]])
             d_v = _lgb_daten(lgb, Xk[v_], y[v_], rennen[v_], sieger, ref=d_l, init=roh[v_])
             sm = lgb.train(ps, d_l, num_boost_round=runden, valid_sets=[d_v],
                            callbacks=[lgb.early_stopping(100, first_metric_only=True, verbose=False)])
@@ -2677,16 +2728,23 @@ def trainieren(base: Path | None = None, *, hist: pd.DataFrame | None = None, ou
                                         for teil_, r_, w_, o_, p_, p1_, p2_ in (
                                             ("valid", rv, won_v, odds_v, pb_v, p1_v, p2_v),
                                             ("test", rt_, won_t, odds_t, pb_t, p1_t, p2_t))}})
+    if test_spaeter:
+        behalten["testen"] = _test_tafel(
+            Xk[test_zeilen], *(hist.loc[X.index[test_zeilen], c].to_numpy() for c in ("race_id", "won", "odds_final")),
+            m, a_, None if p2_v is None else modelle["sieg"]["ens"], a_je_art.get("sieg"), behalten["mix"])
+        del behalten["siegchance"]["test"]
+        return {k: bericht[k] for k in ("aufteilung", "test_ab", "validierung")}
     if not speichern:
         log("Nicht gespeichert.")
         return bericht
     # endgültig: alle Tage nach dem Aufwärmen, gleiche Baumzahl
     daten.clear()
+    gewicht_alle = zeitgewicht(tage, halbwertszeit)
 
     def endgueltig(mo) -> Ensemble:
         """Jeden Lauf mit seinem Seed und seiner Baumzahl auf allen Zeilen neu lernen."""
-        p_ = _lgb_params(mo["art"], {**(params or {}), **mo["extra"]}, rennen)     # eigenes Ziel: Rennen aller Zeilen
-        d_ = _lgb_daten(lgb, Xk, y, rennen, mo["art"])
+        p_ = _lgb_params(mo["art"], {**(params or {}), **mo["extra"]}, rennen, gewicht_alle)     # Rennen aller Zeilen
+        d_ = _lgb_daten(lgb, Xk, y, rennen, mo["art"], gewicht=gewicht_alle)
         return Ensemble([(lgb.train({**p_, **Ensemble.seed_params(k_)}, d_, num_boost_round=n_), None)
                          for k_, (_, n_) in enumerate(mo["ens"].laeufe)])
     final = endgueltig(modelle[sieger])
@@ -2701,7 +2759,8 @@ def trainieren(base: Path | None = None, *, hist: pd.DataFrame | None = None, ou
         seg_meta = {"spalte": segmente, "modelle": {}}
         for s_, b_ in seg_behalten.items():
             ms = sv == s_
-            sm = lgb.train({**p, **SEG_PARAMS}, _lgb_daten(lgb, Xk[ms], y[ms], rennen[ms], sieger, init=roh_f[ms]),
+            sm = lgb.train({**p, **SEG_PARAMS}, _lgb_daten(lgb, Xk[ms], y[ms], rennen[ms], sieger, init=roh_f[ms],
+                                                                 gewicht=None if gewicht_alle is None else gewicht_alle[ms]),
                            num_boost_round=b_)
             datei = _seg_datei(Path(MODELL_DATEI).stem, s_)
             sm.save_model(str(ordner / datei))
@@ -2731,7 +2790,7 @@ def trainieren(base: Path | None = None, *, hist: pd.DataFrame | None = None, ou
     for alt in (MORGEN_ALT, MORGEN_META_ALT):            # früheres Kombi-Modell mit Morgenquote: nicht mehr genutzt
         (ordner / alt).unlink(missing_ok=True)
     meta = {"spalten": list(Xk.columns), "stufen": stufen, "art": sieger, "laeufe": laeufe_datei, "segmente": seg_meta, "zweit": zweit_meta,
-            "cat": cat_meta, "power_mix": mix_meta,
+            "cat": cat_meta, "power_mix": mix_meta, "halbwertszeit": halbwertszeit,
             "kommentar_schicht": kom.get("gewichte") if kom.get("uebernommen") else None,
             "prognose_schicht": prog.get("gewichte") if prog.get("uebernommen") else None,
             "bericht": {k: v for k, v in bericht.items() if k != "je_rennen"},
