@@ -8,6 +8,8 @@ Ablauf
    vorgriff_messen; der Live-Betrieb wird weder gelesen noch geschrieben).
 2. Bezugsmodell und Bezugsmodell mit der Neuerung lernen – gleiche Daten, Einstellung und Seeds.
 3. Log-Loss der Siegchance gepaart je Testrennen vergleichen, Ergebnis als Datei und Kommentar festhalten.
+Hat die Neuerung Halbwertszeiten zur Wahl („Zeitverfall“, #371), wird vor 3. eine auf der Validierung gewählt und
+festgehalten. Bis dahin rechnet kein Modell Testwerte; gewinnt „ohne“, entfällt der Testlauf.
 
 Probelauf („zählt nicht“): weniger als 5 Seeds oder andere Einstellungen als das Bezugsmodell (weniger Bäume, gekürzte
 Daten …). Er zeigt nur Werte der Validierung, damit der Test nicht verbraucht wird.
@@ -15,7 +17,7 @@ Daten …). Er zeigt nur Werte der Validierung, damit der Test nicht verbraucht 
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import numpy as np
@@ -38,14 +40,17 @@ class Neuerung:
     """Eine Merkmalsgruppe oder eine Trainingseinstellung.
 
     merkmale: Präfixe der Gruppe; das Bezugsmodell lernt ohne sie.
-    training: Argumente für power_modell.trainieren, die nur der Lauf mit der Neuerung bekommt."""
+    training: Argumente für power_modell.trainieren, die nur der Lauf mit der Neuerung bekommt.
+    halbwertszeiten: Tage, die neben „ohne“ (Bezugsmodell) für den Zeitverfall der Trainingszeilen zur Wahl stehen."""
     merkmale: tuple[str, ...] = ()
     training: dict = field(default_factory=dict)
+    halbwertszeiten: tuple[int, ...] = ()
 
 
 # Hier melden Tickets ihre Neuerung an. „keine“: das Bezugsmodell gegen sich selbst. Angemeldete Merkmalsgruppen fehlen im
 # Bezugsmodell, auch wenn eine andere Neuerung geprüft wird. Eine übernommene wird hier ausgetragen und gehört dann dazu
-NEUERUNGEN = {"keine": Neuerung()}
+NEUERUNGEN = {"keine": Neuerung(),
+              "Zeitverfall": Neuerung(halbwertszeiten=(365, 730))}     # #371
 # Teilmodelle der Power-Mischung, einzeln berichtet: Spalte der Siegchance -> Schlüssel im Vergleich
 TEILMODELLE = {"p_power": "regression", "p_sieg": "sieg"}
 
@@ -61,13 +66,32 @@ def _probelauf_gruende(einst: dict) -> list[str]:
     return g + [f"{k} = {v}" for k, v in einst.items() if k != "seeds" and (k not in soll or v != soll[k])]
 
 
-def _lernen(hist: pd.DataFrame, X: pd.DataFrame, einst: dict, ohne: tuple[str, ...] = ()) -> dict:
-    """Modell nur auf dem Lern-Abschnitt lernen: Siegchancen auf Validierung und Test, Abschnitte, Mischung, Spalten."""
+def _lernen(hist: pd.DataFrame, X: pd.DataFrame, einst: dict, ohne: tuple[str, ...] = (), test_spaeter: bool = False) -> dict:
+    """Modell nur auf dem Lern-Abschnitt lernen: Siegchancen auf Validierung und Test, Abschnitte, Mischung, Spalten.
+    test_spaeter: Statt der Siegchancen im Test gibt es „test_rechnen“, das sie erst beim Aufruf rechnet."""
     m: dict = {}
     einst = {**einst, "params": {**RECHENWEISE, **(einst.get("params") or {})}}
+    if test_spaeter:
+        einst["test_spaeter"] = True
     b = pm.trainieren(hist=hist, X=X, art="regression", catboost=False, speichern=False, behalten=m, ohne=list(ohne),
                       log=lambda *a, **k: None, **einst)
-    return {"abschnitte": b["aufteilung"], **{k: m[k] for k in ("siegchance", "mix", "spalten")}}
+    return {"abschnitte": b["aufteilung"], **{k: m[k] for k in ("siegchance", "mix", "spalten", "test_rechnen") if k in m}}
+
+
+def halbwertszeit_text(tage: int | None) -> str:
+    return "ohne" if tage is None else f"{tage} Tage"
+
+
+def halbwertszeit_waehlen(valid: dict[int | None, pd.DataFrame]) -> tuple[int | None, dict[int | None, float]]:
+    """Kleinster Log-Loss der Power-Mischung auf der Validierung; bei Gleichstand „ohne“ (None).
+    valid: je Halbwertszeit die Starter der Validierung (race_id, won, p). Rückgabe: Wahl und Log-Loss je Halbwertszeit."""
+    je = {h: pm._ll_je_rennen(d["p"], d["race_id"], d["won"]) for h, d in valid.items()}
+    if len({frozenset(x) for x in je.values()}) != 1:
+        raise RuntimeError("Die Modelle bewerten verschiedene Rennen – die Wahl wäre falsch.")
+    if not je[None]:
+        raise ValueError("Keine Rennen mit genau einem Sieger auf der Validierung")
+    ll = {h: float(np.mean(list(x.values()))) for h, x in je.items()}
+    return min(ll, key=lambda h: (ll[h], h is not None)), ll
 
 
 def _gepaart(neu: pd.DataFrame, bezug: pd.DataFrame, spalte: str) -> dict:
@@ -94,9 +118,41 @@ def vergleichen(neu: pd.DataFrame, bezug: pd.DataFrame) -> dict:
     return aus
 
 
+def _rahmen(*, bis: str, abschnitte: dict, einstellungen: dict) -> list[str]:
+    """Angaben, die in jedem Kommentar stehen."""
+    return [f"- Enddatum (`bis`): {bis}",
+            *(f"- {k.capitalize()}: {abschnitte[k]}" for k in ("lernen", "validieren", "testen")),
+            "- Bezugsmodell: Regression und Sieg-Modell als Power-Mischung, ohne CatBoost; "
+            + ", ".join(f"{k} = {w}" for k, w in {**einstellungen, "Rechenweise": ", ".join(RECHENWEISE)}.items())]
+
+
+def _schluss(laufzeit: float, vorbereitung: float) -> list[str]:
+    dauer = modelltests.dauer
+    return [f"- Code-Stand: {modelltests.code_stand()}",
+            f"- Datum: {pd.Timestamp.now():%d.%m.%Y %H:%M} · Laufzeit: {dauer(laufzeit)}, davon Daten und Merkmale {dauer(vorbereitung)}"]
+
+
+def kommentar_wahl(name: str, wahl: int | None, logloss: dict[int | None, float], *, probelauf: list[str], bis: str,
+                   abschnitte: dict, einstellungen: dict, laufzeit: float, vorbereitung: float) -> str:
+    """Kommentar zur Wahl der Halbwertszeit; steht vor dem Testlauf fest und enthält nur Werte der Validierung."""
+    if probelauf:
+        folge = f"**{PROBELAUF}** ({', '.join(probelauf)}). Auch die Wahl zählt nicht."
+    elif wahl is None:
+        folge = "Der Testlauf entfällt. Die Neuerung ist damit erledigt, ihr Code wird entfernt."
+    else:
+        folge = "Es folgt genau ein Testlauf mit dieser Halbwertszeit gegen das Bezugsmodell („ohne“)."
+    return "\n".join([
+        f"## Neuerung „{name}“: Halbwertszeit {halbwertszeit_text(wahl)}" + (f" ({PROBELAUF})" if probelauf else ""), "",
+        folge + " Testwerte wurden bis hierher nicht berechnet.", "",
+        "| Halbwertszeit | Log-Loss auf der Validierung | Wahl |", "|---|---|---|",
+        *(f"| {halbwertszeit_text(h)} | {modelltests.zahl(x, 5)} | {'gewählt' if h == wahl else ''} |" for h, x in logloss.items()), "",
+        "Log-Loss der Siegchance aus der Power-Mischung; der kleinste gewinnt, bei Gleichstand „ohne“.", "",
+        *_rahmen(bis=bis, abschnitte=abschnitte, einstellungen=einstellungen), *_schluss(laufzeit, vorbereitung)])
+
+
 def kommentar(name: str, v: dict, u: str | None, *, probelauf: list[str], bis: str, abschnitte: dict, einstellungen: dict,
               neuerung: Neuerung, mix: dict[str, dict | None], laufzeit: float, vorbereitung: float) -> str:
-    zahl, dauer = modelltests.zahl, modelltests.dauer
+    zahl = modelltests.zahl
     zeile = lambda titel, n, rest: (f"| {titel} | {zahl(v[f'logloss_{n}'], 4)} | {rest} | {zahl(v[f'zusatz_{n}']['exponent'], 2)} "
                                     f"(z {zahl(v[f'zusatz_{n}']['z'], 1)}) |")
     regel = f"z ≤ {zahl(Z_UEBERNEHMEN, 1)} übernehmen, bis {zahl(Z_UNKLAR, 1)} unklar, sonst verwerfen"
@@ -127,13 +183,9 @@ def kommentar(name: str, v: dict, u: str | None, *, probelauf: list[str], bis: s
            *(f"| {teil_name[k]} | {zahl(t['logloss_bezug'], 4)} | {zahl(t['logloss_neu'], 4)} | {zahl(t['differenz'], 5)} | "
              f"{zahl(t['se'], 5)} | {zahl(t['z'], 2)} |" for k, t in v["teile"].items()), ""] if v["teile"] else []),
         f"- Neuerung: {name}" + (f" ({'; '.join(was)})" if was else ""),
-        f"- Enddatum (`bis`): {bis}",
-        *(f"- {k.capitalize()}: {abschnitte[k]}" for k in ("lernen", "validieren", "testen")),
-        "- Bezugsmodell: Regression und Sieg-Modell als Power-Mischung, ohne CatBoost; "
-        + ", ".join(f"{k} = {w}" for k, w in {**einstellungen, "Rechenweise": ", ".join(RECHENWEISE)}.items()),
+        *_rahmen(bis=bis, abschnitte=abschnitte, einstellungen=einstellungen),
         f"- Power-Mischung: Bezugsmodell {mischung(mix['bezug'])}; mit Neuerung {mischung(mix['neu'])}",
-        f"- Code-Stand: {modelltests.code_stand()}",
-        f"- Datum: {pd.Timestamp.now():%d.%m.%Y %H:%M} · Laufzeit: {dauer(laufzeit)}, davon Daten und Merkmale {dauer(vorbereitung)}"])
+        *_schluss(laufzeit, vorbereitung)])
 
 
 def testen(base: Path, *, neuerung: str, bis: str, issue: int | None = None, token: str | None = None,
@@ -146,7 +198,9 @@ def testen(base: Path, *, neuerung: str, bis: str, issue: int | None = None, tok
     einstellungen: abweichende Argumente für power_modell.trainieren, z. B. {"runden": 200} oder {"ab": "2025-06-01"}; macht
         den Aufruf zum Probelauf und gilt für beide Modelle.
     Rückgabe: neuerung, probelauf, urteil (None bei „keine“ und im Probelauf), abschnitt („test“, im Probelauf
-    „validierung“), vergleich (Log-Loss, Differenz, se, z, teile …, nur aus diesem Abschnitt), kommentar, gepostet."""
+    „validierung“), vergleich (Log-Loss, Differenz, se, z, teile …, nur aus diesem Abschnitt), kommentar, gepostet.
+    Mit Halbwertszeiten zur Wahl zusätzlich wahl: halbwertszeit (None = „ohne“), logloss_valid, kommentar, gepostet. Gewinnt
+    „ohne“, gibt es keinen Testlauf: vergleich ist None, kommentar und gepostet sind die der Wahl."""
     t0 = time.time()
     if neuerung not in NEUERUNGEN:
         raise ValueError(f"Unbekannte Neuerung „{neuerung}“. Bekannt: {', '.join(NEUERUNGEN)}")
@@ -155,6 +209,8 @@ def testen(base: Path, *, neuerung: str, bis: str, issue: int | None = None, tok
     if einst["seeds"] < 1:
         raise ValueError("seeds: mindestens 1")
     base, ende = Path(base), pd.to_datetime(bis, format="%Y-%m-%d")     # streng: 03.05.2026 würde sonst zum 5. März
+    if n.halbwertszeiten and "halbwertszeit" in einst:
+        raise ValueError(f"halbwertszeit wird bei „{neuerung}“ gewählt und gehört nicht in die Einstellungen")
     andere = tuple(p for name, a in NEUERUNGEN.items() if name != neuerung for p in a.merkmale)
     probelauf = _probelauf_gruende(einst)
     if probelauf:
@@ -170,9 +226,34 @@ def testen(base: Path, *, neuerung: str, bis: str, issue: int | None = None, tok
     del roh
     vorbereitung = time.time() - t0
     log(f"Bezugsmodell lernen … (Daten und Merkmale: {modelltests.dauer(vorbereitung)})")
-    bezug = _lernen(hist, X, einst, andere + n.merkmale)
-    log(f"Bezugsmodell mit Neuerung „{neuerung}“ lernen …")
-    neu = _lernen(hist, X, {**einst, **n.training}, andere)
+    bezug = _lernen(hist, X, einst, andere + n.merkmale, bool(n.halbwertszeiten))
+    ablage = f"{'probelauf_' if probelauf else ''}neuerung_{neuerung.replace('/', '-')}"
+    wahl = None
+    if n.halbwertszeiten:
+        laeufe = {None: bezug}
+        for h in n.halbwertszeiten:
+            log(f"Bezugsmodell mit Halbwertszeit {halbwertszeit_text(h)} lernen …")
+            laeufe[h] = _lernen(hist, X, {**einst, **n.training, "halbwertszeit": h}, andere, True)
+        beste, logloss = halbwertszeit_waehlen({h: x["siegchance"]["valid"] for h, x in laeufe.items()})
+        text = kommentar_wahl(neuerung, beste, logloss, probelauf=probelauf, bis=bis, abschnitte=bezug["abschnitte"],
+                              einstellungen=einst, laufzeit=time.time() - t0, vorbereitung=vorbereitung)
+        log("Log-Loss auf der Validierung: " + ", ".join(f"{halbwertszeit_text(h)} {x:.5f}" for h, x in logloss.items())
+            + f". Gewählt: {halbwertszeit_text(beste)}")
+        gepostet = modelltests.festhalten(base, f"{ablage}_wahl_{bis}", text, issue=issue, token=token, log=log)
+        wahl = {"halbwertszeit": beste, "logloss_valid": logloss, "kommentar": text, "gepostet": gepostet}
+        if beste is None:
+            log("Kein Testlauf: „ohne“ hat gewonnen.")
+            return {"neuerung": neuerung, "probelauf": bool(probelauf), "urteil": None, "abschnitt": "validierung",
+                    "vergleich": None, "kommentar": text, "gepostet": gepostet, "wahl": wahl}
+        neu = laeufe[beste]
+        del laeufe
+        n = replace(n, training={**n.training, "halbwertszeit": beste})
+        if not probelauf:                                # erst jetzt: Testwerte beider Modelle
+            for x in (bezug, neu):
+                x["siegchance"]["test"] = x["test_rechnen"]()
+    else:
+        log(f"Bezugsmodell mit Neuerung „{neuerung}“ lernen …")
+        neu = _lernen(hist, X, {**einst, **n.training}, andere)
     if n.merkmale and neu["spalten"] == bezug["spalten"]:
         raise RuntimeError(f"Keine Merkmale mit {', '.join(n.merkmale)} gefunden – beide Modelle sind gleich.")
 
@@ -185,7 +266,6 @@ def testen(base: Path, *, neuerung: str, bis: str, issue: int | None = None, tok
     log(f"{PROBELAUF + ', Validierung' if probelauf else 'Test'}: Log-Loss {v['logloss_neu']:.4f} mit Neuerung, "
         f"{v['logloss_bezug']:.4f} ohne; Differenz {v['differenz']:.5f}, z {v['z']:.2f} ({v['rennen']} Rennen)")
     log(f"Urteil: {u or 'keins'}")
-    gepostet = modelltests.festhalten(base, f"{'probelauf_' if probelauf else ''}neuerung_{neuerung.replace('/', '-')}_{bis}", text,
-                                      issue=issue, token=token, log=log)
+    gepostet = modelltests.festhalten(base, f"{ablage}_{bis}", text, issue=issue, token=token, log=log)
     return {"neuerung": neuerung, "probelauf": bool(probelauf), "urteil": u, "abschnitt": "validierung" if probelauf else "test",
-            "vergleich": v, "kommentar": text, "gepostet": gepostet}
+            "vergleich": v, "kommentar": text, "gepostet": gepostet, **({"wahl": wahl} if wahl else {})}
