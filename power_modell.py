@@ -49,6 +49,7 @@ import pandas as pd
 
 import bahn_orte
 import bahn_profil
+import historie_merkmale
 import kommentare as km
 import prognose_basis as pb_prog
 import racecard as rc
@@ -1401,15 +1402,15 @@ def _rang_im_feld(X: pd.DataFrame, c: str, r: pd.Series) -> None:
     X[f"{c}_dz"] = v - g.transform("mean")
 
 
-def feld_relativ(X: pd.DataFrame, rennen: pd.Series, datum: pd.Series | None = None) -> pd.DataFrame:
-    """Je Merkmal aus RELATIV: Rang im Feld (0 = kleinster … 1 = größter Wert, Gleichstand gemittelt) und Abstand zum
+def feld_relativ(X: pd.DataFrame, rennen: pd.Series, datum: pd.Series | None = None, weitere=()) -> pd.DataFrame:
+    """Je Merkmal aus RELATIV und weitere: Rang im Feld (0 = kleinster … 1 = größter Wert, Gleichstand gemittelt) und Abstand zum
     Feldschnitt. Fehlende Werte bleiben NaN und zählen beim Rang und Schnitt nicht mit. rennen: race_id je Zeile von X.
     Dazu Erfahrung im Feld – Anteil der Gegner, die älter sind (feld_aelter) bzw. mehr Starts haben (feld_erfahrener) –
     und mit datum die Jahreszeit (season_doy = Tag im Jahr; z. B. reifen Dreijährige im Lauf der Saison).
     Schnell (Sekunden) – läuft deshalb nach dem Zwischenspeicher, im Training wie in der Karte."""
     X = X.copy()
     r = pd.Series(rennen.to_numpy(), index=X.index).astype(str)
-    for c in RELATIV:
+    for c in (*RELATIV, *weitere):
         if c in X:
             _rang_im_feld(X, c, r)
     X = X.copy()                                          # viele einzeln angehängte Spalten wieder zusammenlegen
@@ -2280,7 +2281,7 @@ def trainieren(base: Path | None = None, *, hist: pd.DataFrame | None = None, ou
                segmente: str | None = None, speichern: bool = True, ohne: list[str] | str | None = None,
                abbruch: str = "standard", tracking: bool = False, zweitmodell: bool = True, catboost: bool = True,
                seeds: int | None = None, sieg_varianten: list | None = None, behalten: dict | None = None,
-               log=print) -> dict:
+               historie: list[str] | tuple[str, ...] | None = None, log=print) -> dict:
     """Einmal trainieren: Merkmale über die ganze Historie; das erste Jahr (AUFWAERM_TAGE) dient nur als Vorgeschichte,
     die übrigen Renntage zeitlich 60/20/20 (ANTEILE): lernen, validieren (Abbruch, Wahl Regression/Rang, Siegchance-a),
     testen (nur Bericht, gegen den Marktfavoriten und das Rating). Danach auf allen Tagen nach dem Aufwärmen neu lernen
@@ -2318,7 +2319,10 @@ def trainieren(base: Path | None = None, *, hist: pd.DataFrame | None = None, ou
          Bericht („sieg_varianten“) zeigt alle, auch im Test. [("sieg", 63)] = Stand vor Version 24, ohne Vergleich.
     behalten: Dict, das die nur auf dem Lern-Abschnitt gelernten Modelle aufnimmt (für vorgriff_messen; ohne CatBoost und
          Segment-Modelle), dazu unter „siegchance“ je Starter die Siegchance auf Validierung und Test (neuerungen_testen):
-         p aus der Power-Mischung, p_power und p_sieg aus den beiden Modellen einzeln."""
+         p aus der Power-Mischung, p_power und p_sieg aus den beiden Modellen einzeln.
+    historie: Merkmalsgruppen aus historie_merkmale.GRUPPEN (Vorgabe historie_merkmale.VORGABE), nach dem Zwischenspeicher
+         ergänzt. Ihre Einstellungen werden auf dem Lern-Abschnitt geschätzt, stehen im Bericht und in der Meta-Datei
+         („historie“) und gelten unverändert für das endgültige Modell und die Karte. Nur Power, nicht Value."""
     import lightgbm as lgb
     seeds = ENSEMBLE_SEEDS if seeds is None else int(seeds)
     if seeds < 1:
@@ -2330,12 +2334,20 @@ def trainieren(base: Path | None = None, *, hist: pd.DataFrame | None = None, ou
         raise ValueError(f"abbruch: eins von {ABBRUCH}")
     if segmente is not None and segmente not in SEGMENT_SPALTEN:
         raise ValueError(f"segmente: eins von {SEGMENT_SPALTEN}")
+    historie = historie_merkmale.VORGABE if historie is None else historie
+    historie_merkmale.pruefen(historie)
     m_datei, m_meta = MODELL_DATEI, META_DATEI
     hist, X, ordner = _merkmale_holen(base, hist, out, X, neu, log)
     y = ziel(hist).reindex(X.index)
     ok = y.notna()
     X, y = X[ok], y[ok]
-    X = feld_relativ(X, hist.loc[X.index, "race_id"], hist.loc[X.index, "date"])
+    gruppen = {}
+    if historie:
+        lern_ = aufteilung(hist.loc[X.index, "date"], rc.historie_beginn(hist), ab, aufwaermen)["lern"]
+        gruppen = historie_merkmale.festlegen(historie, hist, X.index[lern_])
+        log(f"Merkmale aus der Historie: {gruppen}")
+        X = historie_merkmale.ergaenzen(X, hist, gruppen)
+    X = feld_relativ(X, hist.loc[X.index, "race_id"], hist.loc[X.index, "date"], historie_merkmale.relativ(gruppen))
     X = weglassen(X, ohne, log)
     trk = None
     if tracking:
@@ -2643,7 +2655,7 @@ def trainieren(base: Path | None = None, *, hist: pd.DataFrame | None = None, ou
                       "anteil_sieger": round(float(rot[w_t].mean()), 3) if w_t.any() else None,
                       "anteil_platz": round(float(rot[p_t].mean()), 3) if p_t.any() else None}
     bericht.update({"gewaehlt": sieger, "test_ab": auf["test_ab"], "aufteilung": gr, "ab": ab, "abbruch": abbruch,
-                    "tracking": bool(trk), "umrechnung": UMRECHNUNG, "validierung": validierung})
+                    "tracking": bool(trk), "umrechnung": UMRECHNUNG, "historie": gruppen, "validierung": validierung})
     log("Validierung (Abbruch, Modellwahl, Siegchance-a):")
     for k, v in validierung.items():
         log(f"  {k}: {v}")
@@ -2731,7 +2743,7 @@ def trainieren(base: Path | None = None, *, hist: pd.DataFrame | None = None, ou
     for alt in (MORGEN_ALT, MORGEN_META_ALT):            # früheres Kombi-Modell mit Morgenquote: nicht mehr genutzt
         (ordner / alt).unlink(missing_ok=True)
     meta = {"spalten": list(Xk.columns), "stufen": stufen, "art": sieger, "laeufe": laeufe_datei, "segmente": seg_meta, "zweit": zweit_meta,
-            "cat": cat_meta, "power_mix": mix_meta,
+            "cat": cat_meta, "power_mix": mix_meta, "historie": gruppen,
             "kommentar_schicht": kom.get("gewichte") if kom.get("uebernommen") else None,
             "prognose_schicht": prog.get("gewichte") if prog.get("uebernommen") else None,
             "bericht": {k: v for k, v in bericht.items() if k != "je_rennen"},
@@ -3164,11 +3176,13 @@ def vorhersage(hist: pd.DataFrame, heute_zeilen: pd.DataFrame, modell: dict, log
         alle = pd.concat([hist, hz], axis=0, sort=False)
     heute = pd.Series(alle.index.isin(hz.index), index=alle.index)
     X = merkmale(alle, ziel_maske=heute, heute=heute, log=log)
-    X = feld_relativ(X, alle.loc[X.index, "race_id"], alle.loc[X.index, "date"])
+    meta = modell["meta"]
+    gruppen = meta.get("historie")                   # Merkmalsgruppen aus der Historie, nur die dieses Modells
+    X = historie_merkmale.ergaenzen(X, alle, gruppen, heute)
+    X = feld_relativ(X, alle.loc[X.index, "race_id"], alle.loc[X.index, "date"], historie_merkmale.relativ(gruppen))
     X0 = X                                           # ohne Tracking-Wert (das Value-Modell hat sein eigenes Teilmodell)
     if modell.get("tracking"):                       # Tracking-Wert mit dem gespeicherten Teilmodell
         X = tracking_anwenden(X0, alle.loc[X.index, "race_id"], modell["tracking"])
-    meta = modell["meta"]
     Xk, _ = _kategorien(X.reindex(columns=[c for c in meta["spalten"]]), meta["stufen"])
     Xk = Xk[meta["spalten"]]
     korr = _seg_korrektur(modell, X, Xk)                                     # Rennart-Korrektur (Segment-Modelle)

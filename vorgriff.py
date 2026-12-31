@@ -27,6 +27,7 @@ import pandas as pd
 
 import code_kennung
 import einlauf
+import historie_merkmale
 import modelltests
 import pmu
 import power_modell as pm
@@ -370,6 +371,9 @@ def messen(base: Path, *, bis: str, alle_tage: bool = False, issue: int | None =
     einstellungen: abweichende Argumente für power_modell.trainieren; stehen im Kommentar.
     Rückgabe: urteil, tabelle, starter (je Starter der Testtage Ratings und Power-Siegchancen), kommentar, gepostet."""
     t0 = time.time()
+    if historie_merkmale.VORGABE:                           # fassungen rechnet sie nicht mit: Sie blieben still leer
+        raise NotImplementedError("vorgriff_messen kennt keine Merkmalsgruppen aus der Historie: "
+                                  + ", ".join(historie_merkmale.VORGABE))
     base, ende = Path(base), pd.Timestamp(bis).normalize()
     bis = f"{ende:%Y-%m-%d}"
     einst = {**BEZUG, **(einstellungen or {})}

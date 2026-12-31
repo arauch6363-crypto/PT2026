@@ -396,9 +396,12 @@ Trend und Klasse:
 - **Vergleichslauf einer Neuerung:** `pm.neuerungen_testen(BASE, neuerung=…, bis=…, issue=…, token=…)` prüft genau eine
   Merkmalsgruppe oder Trainingseinstellung gegen das Bezugsmodell. Es enthält alle Gruppen der Version 24 (Karriere,
   Halbwertszeiten, Markt-Rating) und die Einstellung der Karte (Regression und „top3“ mit 31 Blättern, 5 Seeds, ohne
-  CatBoost). Urteil nach ADR 0005: z ≤ −2,3 übernehmen, bis −1,6 unklar, sonst verwerfen. Das Ergebnis steht im Issue,
+  CatBoost). Urteil nach ADR 0005: Ist die Differenz auf der Validierung nicht < 0, „verwerfen“ ohne
+  Testlauf; sonst im Test z ≤ −2,7 übernehmen, bis −1,6 unklar, sonst verwerfen. Das Ergebnis steht im Issue,
   dazu – ohne Einfluss auf das Urteil – die Wirkung getrennt für Regression und Sieg-Modell. Verworfen: Gegner-Merkmale (#370),
   Zeitverfall der Trainingszeilen (#371: „ohne“ gewann auf der Validierung, kein Testlauf).
+- **Merkmale aus der Historie** (`historie_merkmale.py`): Gruppen, die Tag für Tag aus früheren Läufen entstehen und nach dem
+  Zwischenspeicher ergänzt werden, in Training, Vergleichslauf und Karte mit derselben Funktion. Zurzeit gibt es keine.
 - **Zwischenspeicher:** Einer Merkmalsdatei der Version 23 werden nur die neuen Spalten angehängt (Minuten); neue Renntage
   brauchen wie bisher `neu=True`.
 
