@@ -25,7 +25,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-import code_stand
+import code_kennung
 import einlauf
 import modelltests
 import pmu
@@ -93,7 +93,7 @@ def historie(roh: dict[str, pd.DataFrame]) -> pd.DataFrame:
     return h
 
 
-def _daten_kennung(roh: dict[str, pd.DataFrame]) -> str:
+def daten_kennung(roh: dict[str, pd.DataFrame]) -> str:
     """Prüfsumme der Rohdaten, unabhängig von Zeilenfolge und davon, ob eine Spalte als int oder float ankommt."""
     summe = hashlib.sha256()
     for name in sorted(roh):
@@ -317,11 +317,11 @@ def _stand_ordner(base: Path, stand: dict, log) -> Path:
 
 def merkmale_laden(base: Path, hist: pd.DataFrame, bis: str, daten: str, log=print) -> pd.DataFrame:
     """Merkmale aus dem Zwischenspeicher für Testläufe: je Enddatum einer, getrennt vom Live-Betrieb und gemeinsam für
-    vorgriff_messen und neuerungen_testen. Er gilt, solange die Rohdaten (daten: _daten_kennung) und der Code der
+    vorgriff_messen und neuerungen_testen. Er gilt, solange die Rohdaten (daten: daten_kennung) und der Code der
     Merkmal-Berechnung (MERKMAL_CODE) gleich sind; sonst wird er neu gebaut und der Grund genannt."""
     ordner = modelltests.ordner(base) / f"merkmale_{bis}"
     merk = ordner / "stand.json"
-    stand = {"merkmale": code_stand.kennung(MERKMAL_CODE), "daten": daten}
+    stand = {"merkmale": code_kennung.kennung(MERKMAL_CODE), "daten": daten}
     try:
         alt = json.loads(merk.read_text(encoding="utf-8"))
         alt = {"merkmale": alt["merkmale"] if "merkmale" in alt else MERKMALE_VOR_368.get(alt["code"]), "daten": alt["daten"]}
@@ -378,7 +378,7 @@ def messen(base: Path, *, bis: str, alle_tage: bool = False, issue: int | None =
     hist = historie(roh)
     if hist.empty:
         raise ValueError(f"Keine Rennen bis {bis} gefunden")
-    daten = _daten_kennung(roh)
+    daten = daten_kennung(roh)
     ordner = _stand_ordner(base, {"enddatum": bis, "einstellungen": json.loads(json.dumps(einst)),
                                   "code": _code_kennung(), "daten": daten}, log)
     X = merkmale_laden(base, hist, bis, daten, log)

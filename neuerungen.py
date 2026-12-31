@@ -43,7 +43,8 @@ class Neuerung:
     training: dict = field(default_factory=dict)
 
 
-# Hier melden Tickets ihre Neuerung an. „keine“: das Bezugsmodell gegen sich selbst
+# Hier melden Tickets ihre Neuerung an. „keine“: das Bezugsmodell gegen sich selbst. Angemeldete Merkmalsgruppen fehlen im
+# Bezugsmodell, auch wenn eine andere Neuerung geprüft wird. Eine übernommene wird hier ausgetragen und gehört dann dazu
 NEUERUNGEN = {"keine": Neuerung()}
 
 
@@ -55,7 +56,7 @@ def urteil(z: float) -> str:
 def _probelauf_gruende(einst: dict) -> list[str]:
     soll = vorgriff.BEZUG
     g = [f"{einst['seeds']} statt {soll['seeds']} Seeds"] if einst["seeds"] < soll["seeds"] else []
-    return g + [f"{k} = {v}" for k, v in einst.items() if k != "seeds" and v != soll.get(k)]
+    return g + [f"{k} = {v}" for k, v in einst.items() if k != "seeds" and (k not in soll or v != soll[k])]
 
 
 def _lernen(hist: pd.DataFrame, X: pd.DataFrame, einst: dict, ohne: tuple[str, ...] = ()) -> dict:
@@ -114,7 +115,7 @@ def kommentar(name: str, v: dict, u: str | None, *, probelauf: list[str], bis: s
         f"- Enddatum (`bis`): {bis}",
         *(f"- {k.capitalize()}: {abschnitte[k]}" for k in ("lernen", "validieren", "testen")),
         "- Bezugsmodell: Regression und Sieg-Modell als Power-Mischung, ohne CatBoost; "
-        + ", ".join(f"{k} = {w}" for k, w in einstellungen.items()),
+        + ", ".join(f"{k} = {w}" for k, w in {**einstellungen, "Rechenweise": ", ".join(RECHENWEISE)}.items()),
         f"- Power-Mischung: Bezugsmodell {mischung(mix['bezug'])}; mit Neuerung {mischung(mix['neu'])}",
         f"- Code-Stand: {modelltests.code_stand()}",
         f"- Datum: {pd.Timestamp.now():%d.%m.%Y %H:%M} · Laufzeit: {dauer(laufzeit)}, davon Daten und Merkmale {dauer(vorbereitung)}"])
@@ -138,23 +139,25 @@ def testen(base: Path, *, neuerung: str, bis: str, issue: int | None = None, tok
     einst = {**vorgriff.BEZUG, **(einstellungen or {}), "seeds": int(seeds)}
     if einst["seeds"] < 1:
         raise ValueError("seeds: mindestens 1")
-    base, ende = Path(base), pd.Timestamp(bis).normalize()
-    bis = f"{ende:%Y-%m-%d}"
+    base, ende = Path(base), pd.to_datetime(bis, format="%Y-%m-%d")     # streng: 03.05.2026 würde sonst zum 5. März
+    andere = tuple(p for name, a in NEUERUNGEN.items() if name != neuerung for p in a.merkmale)
     probelauf = _probelauf_gruende(einst)
     if probelauf:
         log(f"{PROBELAUF} ({', '.join(probelauf)}) – gezeigt werden nur Werte der Validierung.")
+    if issue is None or not (token or "").strip():
+        log("Achtung: ohne issue und token wird das Ergebnis nur abgelegt und gedruckt, nicht gepostet.")
     log(f"Historie bis {bis} laden, Standardzeiten neu rechnen …")
     roh = vorgriff.rohdaten(base, ende)
     hist = vorgriff.historie(roh)
     if hist.empty:
         raise ValueError(f"Keine Rennen bis {bis} gefunden")
-    X = vorgriff.merkmale_laden(base, hist, bis, vorgriff._daten_kennung(roh), log)
+    X = vorgriff.merkmale_laden(base, hist, bis, vorgriff.daten_kennung(roh), log)
     del roh
     vorbereitung = time.time() - t0
     log(f"Bezugsmodell lernen … (Daten und Merkmale: {modelltests.dauer(vorbereitung)})")
-    bezug = _lernen(hist, X, einst, n.merkmale)
+    bezug = _lernen(hist, X, einst, andere + n.merkmale)
     log(f"Bezugsmodell mit Neuerung „{neuerung}“ lernen …")
-    neu = _lernen(hist, X, {**einst, **n.training})
+    neu = _lernen(hist, X, {**einst, **n.training}, andere)
     if n.merkmale and neu["spalten"] == bezug["spalten"]:
         raise RuntimeError(f"Keine Merkmale mit {', '.join(n.merkmale)} gefunden – beide Modelle sind gleich.")
 
@@ -167,7 +170,7 @@ def testen(base: Path, *, neuerung: str, bis: str, issue: int | None = None, tok
     log(f"{PROBELAUF + ', Validierung' if probelauf else 'Test'}: Log-Loss {v['logloss_neu']:.4f} mit Neuerung, "
         f"{v['logloss_bezug']:.4f} ohne; Differenz {v['differenz']:.5f}, z {v['z']:.2f} ({v['rennen']} Rennen)")
     log(f"Urteil: {u or 'keins'}")
-    gepostet = modelltests.festhalten(base, f"{'probelauf_' if probelauf else ''}neuerung_{neuerung}_{bis}", text,
+    gepostet = modelltests.festhalten(base, f"{'probelauf_' if probelauf else ''}neuerung_{neuerung.replace('/', '-')}_{bis}", text,
                                       issue=issue, token=token, log=log)
     return {"neuerung": neuerung, "probelauf": bool(probelauf), "urteil": u, "abschnitt": "validierung" if probelauf else "test",
             "vergleich": v, "kommentar": text, "gepostet": gepostet}

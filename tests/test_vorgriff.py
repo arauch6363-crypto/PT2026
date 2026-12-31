@@ -283,7 +283,7 @@ def test_datenkennung_haengt_nicht_am_spaltentyp(daten):
     roh, _ = daten
     anders = {n: d.sample(frac=1, random_state=1) for n, d in roh.items()}
     anders["pmu_races"] = anders["pmu_races"].assign(distance_m=lambda d: d["distance_m"].astype(float), neu=None)
-    assert vorgriff._daten_kennung(anders) == vorgriff._daten_kennung(roh)
+    assert vorgriff.daten_kennung(anders) == vorgriff.daten_kennung(roh)
 
 
 def test_datenkennung_sieht_vertauschte_werte(daten):
@@ -291,7 +291,7 @@ def test_datenkennung_sieht_vertauschte_werte(daten):
     r = roh["pmu_runners"].reset_index(drop=True)
     getauscht = r.assign(weight_kg=r["weight_kg"].to_numpy()[::-1])
     assert not getauscht["weight_kg"].equals(r["weight_kg"])
-    assert vorgriff._daten_kennung({**roh, "pmu_runners": getauscht}) != vorgriff._daten_kennung(roh)
+    assert vorgriff.daten_kennung({**roh, "pmu_runners": getauscht}) != vorgriff.daten_kennung(roh)
 
 
 def test_schaetzung_nach_dem_ersten_testtag(lauf):

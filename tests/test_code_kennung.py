@@ -10,14 +10,14 @@ import pytest
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import code_stand  # noqa: E402
+import code_kennung  # noqa: E402
 import modelltests  # noqa: E402
 import power_modell as pm  # noqa: E402
 import vorgriff  # noqa: E402
 import vorhersage_fall as vf  # noqa: E402
 
 BIS = "2025-10-04"
-STAND = code_stand.kennung(vorgriff.MERKMAL_CODE)
+STAND = code_kennung.kennung(vorgriff.MERKMAL_CODE)
 
 
 @pytest.fixture
@@ -31,7 +31,7 @@ def code(tmp_path):
         text = f.read_text(encoding="utf-8")
         assert text.count(alt) >= 1, f"{alt!r} steht nicht mehr in {datei}: Test anpassen"
         f.write_text(text.replace(alt, neu, 1), encoding="utf-8")
-        return code_stand.kennung(vorgriff.MERKMAL_CODE, tmp_path)
+        return code_kennung.kennung(vorgriff.MERKMAL_CODE, tmp_path)
     return aendern
 
 
@@ -66,14 +66,14 @@ def test_aenderung_an_den_merkmalen_zaehlt(code, datei, alt, neu):
 
 def test_unbekannte_wurzel():
     with pytest.raises(ValueError, match="gibtesnicht"):
-        code_stand.kennung(["power_modell.gibtesnicht"])
+        code_kennung.kennung(["power_modell.gibtesnicht"])
 
 
 def test_lokale_variable_ist_keine_abhaengigkeit(tmp_path):
     (tmp_path / "a.py").write_text("import b as x\nK = 1\n@K\ndef f():\n    run = 2\n    def g():\n        return x.h(run)\n"
                                    "    return g\ndef run():\n    pass\n")
     (tmp_path / "b.py").write_text("L = []\nL.append(1)\ndef h(n):\n    return C\nclass C:\n    m = L\ndef fremd():\n    pass\n")
-    assert set(code_stand.abhaengig(["a.f"], tmp_path)) == {"a.f", "a.*", "a.K", "a.x", "b.*", "b.h", "b.C", "b.L"}
+    assert set(code_kennung.abhaengig(["a.f"], tmp_path)) == {"a.f", "a.*", "a.K", "a.x", "b.*", "b.h", "b.C", "b.L"}
 
 
 def test_alle_wirklich_gelaufenen_funktionen_sind_erfasst(tmp_path):
@@ -97,7 +97,7 @@ def test_alle_wirklich_gelaufenen_funktionen_sind_erfasst(tmp_path):
         mon.free_tool_id(nr)
     gelaufen = {g for g in gelaufen if "<" not in g}
     assert {"power_modell.merkmale", "timeform_ratings.berechnen", "hypothesen_backtest.duell_merkmale"} <= gelaufen
-    assert gelaufen <= set(code_stand.abhaengig(vorgriff.MERKMAL_CODE))
+    assert gelaufen <= set(code_kennung.abhaengig(vorgriff.MERKMAL_CODE))
 
 
 # ---- Zwischenspeicher -----------------------------------------------------------------------------------------------
@@ -131,21 +131,21 @@ def test_speicher_haengt_an_rohdaten_und_merkmal_code(laden, monkeypatch):
     neu, log = laden(daten="anders")
     assert neu and "Rohdaten geändert" in log and "Berechnung" not in log
     assert laden(daten="anders") == (False, "")
-    monkeypatch.setattr(code_stand, "kennung", lambda *a: "anders")
+    monkeypatch.setattr(code_kennung, "kennung", lambda *a: "anders")
     neu, log = laden(daten="anders")
     assert neu and "Berechnung der Merkmale geändert" in log and "Rohdaten" not in log
 
 
 def test_speicher_aus_369_wird_uebernommen(laden, monkeypatch):
     alt = next(iter(vorgriff.MERKMALE_VOR_368))
-    monkeypatch.setattr(code_stand, "kennung", lambda *a: vorgriff.MERKMALE_VOR_368[alt])
+    monkeypatch.setattr(code_kennung, "kennung", lambda *a: vorgriff.MERKMALE_VOR_368[alt])
     assert laden(stand={"code": alt, "daten": "d"}) == (False, "")
     assert json.loads(laden.datei.read_text()) == {"merkmale": vorgriff.MERKMALE_VOR_368[alt], "daten": "d"}
     neu, log = laden(stand={"code": alt, "daten": "andere"})
     assert neu and "Rohdaten geändert" in log
     neu, log = laden(stand={"code": "unbekannt", "daten": "d"})
     assert neu and "Berechnung der Merkmale geändert" in log
-    monkeypatch.setattr(code_stand, "kennung", lambda *a: "inzwischen geändert")
+    monkeypatch.setattr(code_kennung, "kennung", lambda *a: "inzwischen geändert")
     assert laden(stand={"code": alt, "daten": "d"})[0]
 
 

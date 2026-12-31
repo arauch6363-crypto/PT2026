@@ -37,7 +37,7 @@ def nachbau(monkeypatch, tmp_path):
     monkeypatch.setitem(neuerungen.NEUERUNGEN, "Einstellung", neuerungen.Neuerung(training={"abbruch": "sieg"}))
     monkeypatch.setattr(vorgriff, "rohdaten", lambda base, ende: {})
     monkeypatch.setattr(vorgriff, "historie", lambda roh: pd.DataFrame({"a": [1]}))
-    monkeypatch.setattr(vorgriff, "_daten_kennung", lambda roh: "d")
+    monkeypatch.setattr(vorgriff, "daten_kennung", lambda roh: "d")
     monkeypatch.setattr(vorgriff, "merkmale_laden", lambda *a: None)
 
     def trainieren(*, behalten, log, hist, X, **k):
@@ -62,9 +62,10 @@ def nachbau(monkeypatch, tmp_path):
 
 def test_bezugsmodell_wie_die_karte(nachbau, github):
     """Alle Gruppen der Version 24, Regression und „top3“ mit 31 Blättern, 5 Seeds, ohne CatBoost."""
+    del neuerungen.NEUERUNGEN["Gruppe"]                       # nur für den Nachbau angemeldet
     nachbau["testen"]("keine")
     a, b = nachbau["aufrufe"]
-    assert a == b and a["ohne"] == []
+    assert a == b and not any(p.startswith(("karr_", "formz", "markt_rating")) for p in a["ohne"])
     assert {k: a[k] for k in ("seeds", "sieg_varianten", "runden", "art", "catboost", "speichern")} == {
         "seeds": 5, "sieg_varianten": [("top3", 31)], "runden": 3000, "art": "regression", "catboost": False, "speichern": False}
 
@@ -76,6 +77,7 @@ def test_laeufe_unterscheiden_sich_nur_durch_die_neuerung(nachbau, github):
     nachbau["testen"]("Einstellung")
     a, b = nachbau["aufrufe"]
     assert b.pop("abbruch") == "sieg" and a == b
+    assert a["ohne"] == ["markt_rating"]                     # noch nicht übernommen: fehlt in beiden Läufen
 
 
 def test_unbekannte_neuerung_nennt_die_bekannten(tmp_path):
@@ -120,6 +122,17 @@ def test_zusatznutzen_ist_der_exponent_neben_dem_markt():
     assert abs(v["zusatz_bezug"]["exponent"]) < .12
 
 
+def test_enddatum_nur_eindeutig(nachbau, github):
+    with pytest.raises(ValueError, match="03.05.2026"):
+        pm.neuerungen_testen(Path("."), neuerung="keine", bis="03.05.2026")
+
+
+def test_name_mit_schraegstrich(nachbau, github, monkeypatch):
+    monkeypatch.setitem(neuerungen.NEUERUNGEN, "Verfall 30/365", neuerungen.Neuerung(training={"abbruch": "sieg"}))
+    assert nachbau["testen"]("Verfall 30/365")["gepostet"]
+    assert next(iter(nachbau["dateien"]())).startswith("neuerung_Verfall 30-365_")
+
+
 def test_kommentar_und_datei(nachbau, github):
     erg = nachbau["testen"]()
     (url, inhalt, _), = github["anfragen"]
@@ -145,6 +158,7 @@ def test_keine_neuerung_bekommt_kein_urteil(nachbau, github):
 
 
 @pytest.mark.parametrize("k", [{"seeds": 1}, {"seeds": 4}, {"einstellungen": {"runden": 200}},
+                               {"einstellungen": {"zweitmodell": None}},
                                {"einstellungen": {"ab": "2025-06-01"}}, {"einstellungen": {"params": {"num_leaves": 7}}}])
 def test_probelauf_zeigt_nur_die_validierung(nachbau, github, k):
     nachbau["ohne_test"] = True

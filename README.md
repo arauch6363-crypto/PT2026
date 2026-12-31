@@ -351,7 +351,7 @@ Ergebnis liegt in `auswertung/modelltests/` und geht als Kommentar ins Issue. Da
 
 Die Merkmale für Testläufe liegen je Enddatum in `auswertung/modelltests/merkmale_<bis>/`, gemeinsam mit `vorgriff_messen`.
 Neu gebaut werden sie (etwa 30 min), wenn sich die Rohdaten bis zum Enddatum oder der Code der Merkmal-Berechnung ändern;
-die Ausgabe nennt den Grund. Änderungen an Training, Vergleich oder Ausgabe zählen nicht (`code_stand.py`).
+die Ausgabe nennt den Grund. Änderungen an Training, Vergleich oder Ausgabe zählen nicht (`code_kennung.py`).
 
 **Vorgriff in TR und ARR messen** (#369): Beide Ratings werden in der Historie mit späteren Rennen gerechnet. Der Aufruf
 zeigt, wie viel schlechter das Bezugsmodell auf den Testtagen ist, wenn sie nur Daten bis zum Vortag enthalten:

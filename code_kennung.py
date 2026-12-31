@@ -1,6 +1,6 @@
 """Kennung einer Berechnung: Prüfsumme über genau den Code, von dem ihr Ergebnis abhängt.
 
-    code_stand.kennung(["power_modell.merkmale", "vorgriff.historie"])
+    code_kennung.kennung(["power_modell.merkmale", "vorgriff.historie"])
 
 Ausgehend von den genannten Funktionen wird im Quelltext verfolgt, welche Funktionen, Klassen und Konstanten des Repos sie
 benutzen, auch über andere Dateien hinweg. Änderungen an allem anderen – Training, Vergleich, Ausgabe – lassen die Kennung
@@ -22,11 +22,11 @@ class _Datei:
     """Eine Quelldatei, zerlegt in ihre Definitionen auf oberster Ebene."""
 
     def __init__(self, pfad: Path):
-        self.text = pfad.read_text(encoding="utf-8")
-        self.zeilen = self.text.splitlines()
+        text = pfad.read_text(encoding="utf-8")
+        self.zeilen, baum = text.splitlines(), ast.parse(text)
         self.teile: dict[str, list[ast.stmt]] = {}        # Name -> Anweisungen, die ihn festlegen
         self.immer: list[ast.stmt] = []                   # läuft beim Import und legt keinen Namen fest
-        for k in ast.parse(self.text).body:
+        for k in baum.body:
             if isinstance(k, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                 namen = {k.name}
             elif isinstance(k, (ast.Import, ast.ImportFrom)):
@@ -39,6 +39,11 @@ class _Datei:
                 self.teile.setdefault(n, []).append(k)
             if not namen:
                 self.immer.append(k)
+        self.importe: dict[str, set[str]] = {}            # import x as name, irgendwo in der Datei: name -> {x}
+        for k in ast.walk(baum):
+            if isinstance(k, ast.Import):
+                for a in k.names:
+                    self.importe.setdefault(a.asname or a.name, set()).add(a.name)
 
     def quelltext(self, k: ast.stmt) -> str:
         ab = min([k.lineno, *(d.lineno for d in getattr(k, "decorator_list", []))])
@@ -75,7 +80,7 @@ def abhaengig(wurzeln, ordner: Path = HIER) -> dict[str, str]:
             elif isinstance(k, ast.ImportFrom) and k.module:
                 offen += [(k.module, a.name) for a in k.names]
             elif isinstance(k, ast.Attribute) and isinstance(k.value, ast.Name):
-                offen += [(m, k.attr) for m in _module(d, k.value.id)]
+                offen += [(m, k.attr) for m in d.importe.get(k.value.id, ())]
             elif isinstance(k, ast.Constant) and isinstance(k.value, str) and 0 < len(k.value) < 100:
                 f = ordner / k.value
                 if "." in k.value and f.parent == ordner and f.suffix != ".py" and f.is_file():
@@ -91,17 +96,6 @@ def _globale(quelltext: str) -> set[str]:
         aus |= {s.get_name() for s in t.get_symbols() if s.is_global() or t.get_type() == "module"}
         offen += t.get_children()
     return aus
-
-
-def _module(d: _Datei, name: str) -> set[str]:
-    """Module, für die `name` irgendwo in der Datei steht (import x as name)."""
-    if not hasattr(d, "importe"):
-        d.importe = {}
-        for k in ast.walk(ast.parse(d.text)):
-            if isinstance(k, ast.Import):
-                for a in k.names:
-                    d.importe.setdefault(a.asname or a.name, set()).add(a.name)
-    return d.importe.get(name, set())
 
 
 def kennung(wurzeln, ordner: Path = HIER) -> str:
