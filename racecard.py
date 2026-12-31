@@ -2497,7 +2497,8 @@ def heute_zeilen(rh: pd.DataFrame, ru: pd.DataFrame, heute: pd.Timestamp) -> pd.
     z["racetype"] = z["categorie"].map(kategorie) if "categorie" in z else None
     z["course_key"] = norm_name(z["hippodrome"]) if "hippodrome" in z else None
     z["n_runners"] = z.groupby("race_id")["saddle_no"].transform("count")
-    return z
+    z["feld_klasse"] = z["n_runners"].map(feld_klasse)          # wie in vorbereiten, sonst fehlen die Merkmale nur heute
+    return bahn_layout_spalten(z)
 
 
 def baue_daten(hist: pd.DataFrame, races_heute: pd.DataFrame, runners_heute: pd.DataFrame,

@@ -69,6 +69,7 @@ Zuordnung über den Bahnnamen, auch mit Zusatz wie ANGERS EVENTARD → ANGERS; f
   normal 8–12, groß 13+ Starter). Maßstab für Pos+ und €/Lauf ist dabei der Schnitt derselben Kategorie (ab Version
   22): in kleinen Feldern gibt es mehr Preisgeld je Starter, auf engen Bahnen oft kleinere Felder – sonst sähe ein
   Jockey dort automatisch besser aus. A/E Platz ist ohnehin über die Quoten des Rennens bereinigt.
+- Bis 31.12.2026 waren diese Merkmale auf der Karte bei allen Startern leer (#373), im Training aber gefüllt.
 - Auf der Karte (Vorlieben): beim Jockey „Bahn eng/normal/weit“, „Rechts-/Linkskurs“, „Feld klein/normal/groß“
   (2 Jahre, antippen: alle Gruppen), beim Pferd „nach Bahn-Layout“ und „nach Laufrichtung“.
 
