@@ -61,8 +61,8 @@ def vorbereiten(h: pd.DataFrame, heute: pd.Series) -> _Laeufe:
     h = h.assign(date=pd.to_datetime(h["date"]), race_id=h["race_id"].astype(str),
                  _heute=heute.reindex(h.index).fillna(False).astype(bool))
     h = h.sort_values(["date", "race_id", "saddle_no"], kind="stable")
-    zahl = lambda c: pd.to_numeric(h[c], errors="coerce") if c in h else pd.Series(np.nan, index=h.index)
-    ja = lambda c: h[c].eq(True).to_numpy() if c in h else np.zeros(len(h), dtype=bool)
+    zahl = lambda c: pd.to_numeric(h[c], errors="coerce").astype(float) if c in h else pd.Series(np.nan, index=h.index)
+    ja = lambda c: h[c].eq(True).to_numpy(dtype=bool, na_value=False) if c in h else np.zeros(len(h), dtype=bool)
     r = h["race_id"]
     platz, alter = zahl("finish_pos"), zahl("age").groupby(r)
     bekannt = zahl("lengths_behind").clip(lower=0).mask(platz == 1, 0.0).where(platz.notna())
@@ -118,10 +118,10 @@ def filtern(d: _Laeufe, *, gamma, deckel: float, start_varianz: float, zuwachs_j
         effekt = np.add.reduceat((y[a:b] - mu[i]) / S[:, None], ab) / gewicht[:, None]
         v, K = y[a:b] - mu[i] - effekt[je], varianz[i] / S
         rest[a:b], streuung[a:b] = v, S
-        p = d.pferd[i]
-        m[p] = nachher = mu[i] + K[:, None] * v
-        P[p] = varianz[i] * (1 - K) + K ** 2 / gewicht[je]
-        zuletzt[p], da[p] = d.tag[i], True
+        gelaufen = d.pferd[i]
+        m[gelaufen] = nachher = mu[i] + K[:, None] * v
+        P[gelaufen] = varianz[i] * (1 - K) + K ** 2 / gewicht[je]
+        zuletzt[gelaufen], da[gelaufen] = d.tag[i], True
         np.add.at(summe, d.klasse[i], nachher)
         np.add.at(anzahl, d.klasse[i], 1)
     return Stand(mu, varianz, rest, streuung)

@@ -163,6 +163,13 @@ def test_zeilenfolge_egal():
     pd.testing.assert_frame_equal(rechnen(h), rechnen(h.sample(frac=1, random_state=1)).loc[h.index])
 
 
+def test_nullable_spalten_rechnen_gleich():
+    h = historie((0, {"A": 0, "B": 1, "C": None}), (3, {"A": 0, "C": 1}, {"extern": True}), (8, {"A": 0, "B": 1, "C": 2}))
+    n = h.astype({"lengths_behind": "Int64", "finish_pos": "Int64", "extern": "boolean", "ausgeritten": "boolean"})
+    n["extern"] = n["extern"].where(n["extern"])               # unbekannt statt False
+    pd.testing.assert_frame_equal(rechnen(h), rechnen(n))
+
+
 # ---- Einstellungen ----------------------------------------------------------------------------------------------------
 def gezogen(gamma, deckel=1e9, tage=400, pferde=150, seed=0):
     """Rennen aus dem Modell des Filters: Startwert N(0, 0,5), Zuwachs 0,0015 je Tag, Messrauschen 0,8."""
