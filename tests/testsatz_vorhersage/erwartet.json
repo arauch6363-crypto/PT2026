@@ -1,0 +1,1677 @@
+{
+ "20251005R1C1|1": {
+  "vorhersage": 0.7089939957229097,
+  "power": 107,
+  "power_genau": 106.8456929722239,
+  "siegchance": 0.05411158491483878,
+  "value_faktor": 1.737995423994755,
+  "treiber": [
+   [
+    "Markt-Rating (frühere Endquoten)",
+    5.579025469792359
+   ],
+   [
+    "Form zeitgewichtet",
+    1.5693399658082379
+   ],
+   [
+    "vorletzter Lauf",
+    1.1315035744708777
+   ],
+   [
+    "Rating",
+    -0.7245661587274151
+   ]
+  ]
+ },
+ "20251005R1C1|3": {
+  "vorhersage": 0.5530401790381558,
+  "power": 101,
+  "power_genau": 100.71209941089441,
+  "siegchance": 0.01815246992643842,
+  "value_faktor": 1.008186087943989,
+  "treiber": [
+   [
+    "letzter Lauf auf heutiger Distanz",
+    1.3736578361859357
+   ],
+   [
+    "Form zeitgewichtet",
+    0.8084576880396049
+   ],
+   [
+    "vorletzter Lauf",
+    -0.6749100116582833
+   ],
+   [
+    "RTR",
+    0.6220686050241334
+   ]
+  ]
+ },
+ "20251005R1C1|4": {
+  "vorhersage": 0.252542319306193,
+  "power": 89,
+  "power_genau": 89.21791252742486,
+  "siegchance": 0.0023442735608178475,
+  "value_faktor": 0.3441946796931163,
+  "treiber": [
+   [
+    "Markt-Rating (frühere Endquoten)",
+    -5.360177493308196
+   ],
+   [
+    "Form zeitgewichtet",
+    -1.9074318803122563
+   ],
+   [
+    "Form letzte 5",
+    -1.2685930355898458
+   ],
+   [
+    "letzter Lauf",
+    -0.5770316552266392
+   ]
+  ]
+ },
+ "20251005R1C1|5": {
+  "vorhersage": 0.6000603216621119,
+  "power": 106,
+  "power_genau": 105.6950709131109,
+  "siegchance": 0.04408638059954742,
+  "value_faktor": 1.071182593306036,
+  "treiber": [
+   [
+    "Form zeitgewichtet",
+    1.5146883635816129
+   ],
+   [
+    "Markt-Rating (frühere Endquoten)",
+    1.3737100226297372
+   ],
+   [
+    "Rating",
+    1.27981676460852
+   ],
+   [
+    "Lauf davor",
+    0.8355812456036501
+   ]
+  ]
+ },
+ "20251005R1C1|6": {
+  "vorhersage": 0.3709726363313227,
+  "power": 96,
+  "power_genau": 95.5050339827178,
+  "siegchance": 0.007181848258981267,
+  "value_faktor": 0.4542304453791238,
+  "treiber": [
+   [
+    "Markt-Rating (frühere Endquoten)",
+    -2.1154057097409575
+   ],
+   [
+    "Form zeitgewichtet",
+    -0.9891583779486024
+   ],
+   [
+    "vorletzter Lauf",
+    -0.5607834906933805
+   ],
+   [
+    "RTR",
+    -0.43984000778246557
+   ]
+  ]
+ },
+ "20251005R1C1|7": {
+  "vorhersage": 0.2662972628436992,
+  "power": 89,
+  "power_genau": 88.94792121931252,
+  "siegchance": 0.0022342302952197512,
+  "value_faktor": 0.3358555708254912,
+  "treiber": [
+   [
+    "Markt-Rating (frühere Endquoten)",
+    -6.776182483885368
+   ],
+   [
+    "Form zeitgewichtet",
+    -1.5069510232768921
+   ],
+   [
+    "letzter Lauf auf heutigem Boden",
+    -0.6711706865504291
+   ],
+   [
+    "Lauf davor",
+    -0.5754929469934966
+   ]
+  ]
+ },
+ "20251005R1C1|8": {
+  "vorhersage": 0.2560875833328745,
+  "power": 88,
+  "power_genau": 87.9869129533471,
+  "siegchance": 0.0018828092108299093,
+  "value_faktor": 0.5497882207612327,
+  "treiber": [
+   [
+    "Markt-Rating (frühere Endquoten)",
+    -7.283440623877015
+   ],
+   [
+    "Form zeitgewichtet",
+    -2.5276688517280403
+   ],
+   [
+    "vorletzter Lauf",
+    -0.9267747323286536
+   ],
+   [
+    "letzter Lauf",
+    -0.8052044582217304
+   ]
+  ]
+ },
+ "20251005R1C1|9": {
+  "vorhersage": 0.8338112472512248,
+  "power": 122,
+  "power_genau": 122.11138423215547,
+  "siegchance": 0.8201532662680612,
+  "value_faktor": 3.070974470370884,
+  "treiber": [
+   [
+    "Markt-Rating (frühere Endquoten)",
+    10.014612096973547
+   ],
+   [
+    "Form zeitgewichtet",
+    2.554192563204578
+   ],
+   [
+    "vorletzter Lauf",
+    1.6457062244439855
+   ],
+   [
+    "Rating",
+    1.2490990018667245
+   ]
+  ]
+ },
+ "20251005R1C1|10": {
+  "vorhersage": 0.6790306696475525,
+  "power": 105,
+  "power_genau": 104.94783420536379,
+  "siegchance": 0.038593600991206976,
+  "value_faktor": 1.8877045867149187,
+  "treiber": [
+   [
+    "Markt-Rating (frühere Endquoten)",
+    5.060671042582173
+   ],
+   [
+    "Form auf heutigem Belag",
+    -0.9286723139324675
+   ],
+   [
+    "Mutter (Geschwister)",
+    0.833790495077607
+   ],
+   [
+    "letzter Lauf auf heutigem Boden",
+    -0.563784487179858
+   ]
+  ]
+ },
+ "20251005R1C1|11": {
+  "vorhersage": 0.46030249773396475,
+  "power": 98,
+  "power_genau": 98.03013758344923,
+  "siegchance": 0.011259535974058373,
+  "value_faktor": 0.5066322011144487,
+  "treiber": [
+   [
+    "Gewichtserlaubnis",
+    0.6453977129782781
+   ],
+   [
+    "Karriere",
+    -0.5665546152411494
+   ],
+   [
+    "Markt-Rating (frühere Endquoten)",
+    -0.4712506852738409
+   ],
+   [
+    "Rating",
+    -0.4296538421270505
+   ]
+  ]
+ },
+ "20251005R1C2|1": {
+  "vorhersage": 0.45129045968575565,
+  "power": 97,
+  "power_genau": 97.49057734790699,
+  "siegchance": 0.010812953879158869,
+  "value_faktor": 0.4865229316110994,
+  "treiber": [
+   [
+    "Form letzte 5",
+    -0.44223558095189053
+   ],
+   [
+    "vorletzter Lauf",
+    -0.4018219750256815
+   ],
+   [
+    "RTR",
+    -0.38391670753372287
+   ],
+   [
+    "Lauf davor",
+    0.3793416871215963
+   ]
+  ]
+ },
+ "20251005R1C2|2": {
+  "vorhersage": 0.1444056931517445,
+  "power": 86,
+  "power_genau": 86.19768817964379,
+  "siegchance": 0.001264764860217879,
+  "value_faktor": 0.22574991730557734,
+  "treiber": [
+   [
+    "Markt-Rating (frühere Endquoten)",
+    -7.487368852240706
+   ],
+   [
+    "Form zeitgewichtet",
+    -3.5119634398582
+   ],
+   [
+    "Form letzte 5",
+    -0.8059960383719772
+   ],
+   [
+    "vorletzter Lauf",
+    -0.6529769253180621
+   ]
+  ]
+ },
+ "20251005R1C2|3": {
+  "vorhersage": 0.6143814583179756,
+  "power": 103,
+  "power_genau": 102.94928793296644,
+  "siegchance": 0.030508374372677054,
+  "value_faktor": 1.296839122280008,
+  "treiber": [
+   [
+    "Markt-Rating (frühere Endquoten)",
+    1.0112766460013423
+   ],
+   [
+    "Form zeitgewichtet",
+    0.8042321596668768
+   ],
+   [
+    "vorletzter Lauf",
+    0.7416201107589189
+   ],
+   [
+    "letzter Lauf",
+    0.6501731349188955
+   ]
+  ]
+ },
+ "20251005R1C2|4": {
+  "vorhersage": 0.8949681045845665,
+  "power": 120,
+  "power_genau": 119.71289825454195,
+  "siegchance": 0.7375976146995782,
+  "value_faktor": 3.1231586733345966,
+  "treiber": [
+   [
+    "Markt-Rating (frühere Endquoten)",
+    10.168901085243188
+   ],
+   [
+    "Form zeitgewichtet",
+    3.092163904255667
+   ],
+   [
+    "Form auf heutigem Belag",
+    0.886383695677037
+   ],
+   [
+    "Rating",
+    0.8636748792731774
+   ]
+  ]
+ },
+ "20251005R1C2|5": {
+  "vorhersage": 0.7274040468934128,
+  "power": 110,
+  "power_genau": 110.07219859910948,
+  "siegchance": 0.11809465904594364,
+  "value_faktor": 1.432013921273184,
+  "treiber": [
+   [
+    "Markt-Rating (frühere Endquoten)",
+    5.267628103496352
+   ],
+   [
+    "Form zeitgewichtet",
+    1.9078589068676461
+   ],
+   [
+    "Rating",
+    1.0055595726098165
+   ],
+   [
+    "vorletzter Lauf",
+    0.6081153743065387
+   ]
+  ]
+ },
+ "20251005R1C2|6": {
+  "vorhersage": 0.427975075875084,
+  "power": 96,
+  "power_genau": 96.1771467445227,
+  "siegchance": 0.008424706565465335,
+  "value_faktor": 0.41091173640383977,
+  "treiber": [
+   [
+    "Markt-Rating (frühere Endquoten)",
+    -3.8747150987297383
+   ],
+   [
+    "Rating",
+    -0.4433962025718811
+   ],
+   [
+    "Jockey",
+    -0.41709374077209954
+   ],
+   [
+    "Form in gleicher/höherer Klasse",
+    0.3593956010215747
+   ]
+  ]
+ },
+ "20251005R1C2|7": {
+  "vorhersage": 0.6208741179717934,
+  "power": 107,
+  "power_genau": 106.89856251427767,
+  "siegchance": 0.06461436244397191,
+  "value_faktor": 1.2390141057604869,
+  "treiber": [
+   [
+    "Markt-Rating (frühere Endquoten)",
+    6.520293532507741
+   ],
+   [
+    "Form letzte 5",
+    0.7342866033838884
+   ],
+   [
+    "Klassenwechsel",
+    0.6309007678932509
+   ],
+   [
+    "Form zeitgewichtet",
+    0.608418126609068
+   ]
+  ]
+ },
+ "20251005R1C2|8": {
+  "vorhersage": 0.5394575312153966,
+  "power": 101,
+  "power_genau": 101.47096168854361,
+  "siegchance": 0.023036773338725242,
+  "value_faktor": 0.7579134506611677,
+  "treiber": [
+   [
+    "Form zeitgewichtet",
+    0.5918411806136785
+   ],
+   [
+    "Form auf heutigem Belag",
+    -0.3510988967958914
+   ],
+   [
+    "RTR",
+    0.34004047967564544
+   ],
+   [
+    "Form letzte 5",
+    0.31939430446504835
+   ]
+  ]
+ },
+ "20251005R1C2|9": {
+  "vorhersage": 0.17877546362935326,
+  "power": 86,
+  "power_genau": 86.33502274257634,
+  "siegchance": 0.0012982047397084896,
+  "value_faktor": 0.2511998278925262,
+  "treiber": [
+   [
+    "Markt-Rating (frühere Endquoten)",
+    -7.172181597727788
+   ],
+   [
+    "Form zeitgewichtet",
+    -2.8290439162060523
+   ],
+   [
+    "vorletzter Lauf",
+    -0.4981588282912349
+   ],
+   [
+    "Formtrend",
+    -0.3768253928319042
+   ]
+  ]
+ },
+ "20251005R1C2|10": {
+  "vorhersage": 0.3286272509391291,
+  "power": 93,
+  "power_genau": 92.69565599591103,
+  "siegchance": 0.004347586054553587,
+  "value_faktor": 0.6426057464940476,
+  "treiber": [
+   [
+    "Markt-Rating (frühere Endquoten)",
+    -3.9417991096503586
+   ],
+   [
+    "Form zeitgewichtet",
+    -0.9098229760334215
+   ],
+   [
+    "letzter Lauf auf heutigem Boden",
+    -0.6479562852866038
+   ],
+   [
+    "Formtrend",
+    0.563231684285135
+   ]
+  ]
+ },
+ "20251005R1C3|1": {
+  "vorhersage": 0.38154237451475237,
+  "power": 90,
+  "power_genau": 89.6200240488521,
+  "siegchance": 0.01927907709846493,
+  "value_faktor": 0.47431767099238,
+  "treiber": [
+   [
+    "Markt-Rating (frühere Endquoten)",
+    -1.8915356972160204
+   ],
+   [
+    "Form letzte 5",
+    -1.5859720306353287
+   ],
+   [
+    "Form zeitgewichtet",
+    -1.393866352770707
+   ],
+   [
+    "letzter Lauf",
+    -1.3444192653454738
+   ]
+  ]
+ },
+ "20251005R1C3|2": {
+  "vorhersage": 0.8005184086440202,
+  "power": 120,
+  "power_genau": 119.90175538763899,
+  "siegchance": 0.6701933360990904,
+  "value_faktor": 2.333151186183094,
+  "treiber": [
+   [
+    "Markt-Rating (frühere Endquoten)",
+    8.423790821765579
+   ],
+   [
+    "Rating",
+    1.9229829474818243
+   ],
+   [
+    "vorletzter Lauf",
+    1.705057945314048
+   ],
+   [
+    "Form auf heutigem Belag",
+    1.6258391682596258
+   ]
+  ]
+ },
+ "20251005R1C3|3": {
+  "vorhersage": 0.47747240038609357,
+  "power": 100,
+  "power_genau": 99.84979773291148,
+  "siegchance": 0.06393008553155272,
+  "value_faktor": 1.5604362701015684,
+  "treiber": [
+   [
+    "Form letzte 5",
+    1.079116693975501
+   ],
+   [
+    "Klassenwechsel",
+    0.9563054240139748
+   ],
+   [
+    "RTR",
+    0.7862197176102663
+   ],
+   [
+    "Mutter (Geschwister)",
+    -0.7817206440856508
+   ]
+  ]
+ },
+ "20251005R1C3|4": {
+  "vorhersage": 0.5379353432525272,
+  "power": 99,
+  "power_genau": 99.32432644895738,
+  "siegchance": 0.06011221393627499,
+  "value_faktor": 0.5519631599220858,
+  "treiber": [
+   [
+    "Mutter (Geschwister)",
+    1.996643021821397
+   ],
+   [
+    "Klassenwechsel",
+    -0.5053952406158962
+   ],
+   [
+    "Jockey",
+    -0.4305461410181041
+   ],
+   [
+    "Form zeitgewichtet",
+    0.4297264981617716
+   ]
+  ]
+ },
+ "20251005R1C3|5": {
+  "vorhersage": 0.5786277910937027,
+  "power": 103,
+  "power_genau": 102.92470493145201,
+  "siegchance": 0.09166321522052429,
+  "value_faktor": 0.6971049898626228,
+  "treiber": [
+   [
+    "Trainer",
+    1.456862881182432
+   ],
+   [
+    "Mutter (Geschwister)",
+    -1.300179316665767
+   ],
+   [
+    "Muttervater",
+    0.6391984333113254
+   ],
+   [
+    "Form letzte 5",
+    0.47934651552055363
+   ]
+  ]
+ },
+ "20251005R1C3|6": {
+  "vorhersage": 0.35666909438486166,
+  "power": 86,
+  "power_genau": 86.45587500679716,
+  "siegchance": 0.013306219884714967,
+  "value_faktor": 0.4024860222117404,
+  "treiber": [
+   [
+    "Markt-Rating (frühere Endquoten)",
+    -7.392613831612212
+   ],
+   [
+    "Form zeitgewichtet",
+    -1.1739972757038428
+   ],
+   [
+    "letzter Lauf",
+    -0.7900837280151616
+   ],
+   [
+    "Form auf heutigem Belag",
+    -0.6784889757891419
+   ]
+  ]
+ },
+ "20251005R1C3|7": {
+  "vorhersage": 0.4757155529342749,
+  "power": 102,
+  "power_genau": 101.9235164433909,
+  "siegchance": 0.0815158522293778,
+  "value_faktor": 0.5941077752860503,
+  "treiber": [
+   [
+    "Klassenwechsel",
+    1.040455154223978
+   ],
+   [
+    "Form zeitgewichtet",
+    0.6635244626667269
+   ],
+   [
+    "Mutter (Geschwister)",
+    -0.5619336221488617
+   ],
+   [
+    "vorletzter Lauf",
+    -0.4491629101237672
+   ]
+  ]
+ },
+ "20251005R1C4|1": {
+  "vorhersage": 0.49226187061357635,
+  "power": 102,
+  "power_genau": 102.4202009848213,
+  "siegchance": 0.03647518024295601,
+  "value_faktor": 0.6228983377883877,
+  "treiber": [
+   [
+    "Mutter (Geschwister)",
+    0.8737678374334259
+   ],
+   [
+    "Form zeitgewichtet",
+    0.7747714586704775
+   ],
+   [
+    "letzter Lauf",
+    0.43477288599684333
+   ],
+   [
+    "Form letzte 5",
+    0.37503696200698955
+   ]
+  ]
+ },
+ "20251005R1C4|2": {
+  "vorhersage": 0.7287737021301017,
+  "power": 106,
+  "power_genau": 105.59161679351477,
+  "siegchance": 0.07206876073878363,
+  "value_faktor": 2.0180131706683104,
+  "treiber": [
+   [
+    "Markt-Rating (frühere Endquoten)",
+    3.6578434291638566
+   ],
+   [
+    "Form zeitgewichtet",
+    1.8170605770122945
+   ],
+   [
+    "TR",
+    0.5186098218363671
+   ],
+   [
+    "Formtrend",
+    -0.36998515930133996
+   ]
+  ]
+ },
+ "20251005R1C4|3": {
+  "vorhersage": 0.6295560226633525,
+  "power": 104,
+  "power_genau": 103.95374830114167,
+  "siegchance": 0.05070000795901933,
+  "value_faktor": 1.3617927377670336,
+  "treiber": [
+   [
+    "Markt-Rating (frühere Endquoten)",
+    4.286980329068439
+   ],
+   [
+    "vorletzter Lauf",
+    0.4918466518443798
+   ],
+   [
+    "TR",
+    -0.48543444437152033
+   ],
+   [
+    "Mutter (Geschwister)",
+    -0.4202328924957193
+   ]
+  ]
+ },
+ "20251005R1C4|4": {
+  "vorhersage": 0.4487464851875612,
+  "power": 98,
+  "power_genau": 97.72956866379211,
+  "siegchance": 0.013322130202194643,
+  "value_faktor": 0.8821710313875192,
+  "treiber": [
+   [
+    "Markt-Rating (frühere Endquoten)",
+    -2.8729210822729
+   ],
+   [
+    "RTR",
+    0.5384037051055302
+   ],
+   [
+    "letzter Lauf",
+    0.45909346926944267
+   ],
+   [
+    "Form zeitgewichtet",
+    0.4153099178273042
+   ]
+  ]
+ },
+ "20251005R1C4|5": {
+  "vorhersage": 0.12217335805065677,
+  "power": 86,
+  "power_genau": 86.39808908286676,
+  "siegchance": 0.0011691205920933423,
+  "value_faktor": 0.2132067591523365,
+  "treiber": [
+   [
+    "Markt-Rating (frühere Endquoten)",
+    -6.898743306534007
+   ],
+   [
+    "Form zeitgewichtet",
+    -2.5328613916843334
+   ],
+   [
+    "Form letzte 5",
+    -0.6042363828296177
+   ],
+   [
+    "letzter Lauf auf heutigem Boden",
+    -0.6005627129084807
+   ]
+  ]
+ },
+ "20251005R1C4|6": {
+  "vorhersage": 0.8639606362249865,
+  "power": 117,
+  "power_genau": 116.94415247892279,
+  "siegchance": 0.8249450102222018,
+  "value_faktor": 3.1996627059124294,
+  "treiber": [
+   [
+    "Markt-Rating (frühere Endquoten)",
+    8.970739322091605
+   ],
+   [
+    "Form zeitgewichtet",
+    2.1839086920089237
+   ],
+   [
+    "Form letzte 5",
+    1.1909397008365405
+   ],
+   [
+    "Rating",
+    1.0499110934704885
+   ]
+  ]
+ },
+ "20251005R1C4|7": {
+  "vorhersage": 0.09369249281492223,
+  "power": 87,
+  "power_genau": 86.96262369494059,
+  "siegchance": 0.0013197900427510986,
+  "value_faktor": 0.3446975256852509,
+  "treiber": [
+   [
+    "Markt-Rating (frühere Endquoten)",
+    -7.074809698448182
+   ],
+   [
+    "Form zeitgewichtet",
+    -2.8855231778305823
+   ],
+   [
+    "letzter Lauf",
+    -0.44350008377348066
+   ],
+   [
+    "Rating",
+    -0.39141759311628854
+   ]
+  ]
+ },
+ "20251005R1C5|1": {
+  "vorhersage": 0.48539178739496863,
+  "power": 106,
+  "power_genau": 105.70721433088826,
+  "siegchance": 0.12692102157182697,
+  "value_faktor": 0.6957047449261009,
+  "treiber": [
+   [
+    "Jockey",
+    1.8957048781564663
+   ],
+   [
+    "Besitzer",
+    1.0510869928799143
+   ],
+   [
+    "Markt-Rating (frühere Endquoten)",
+    0.911066856363748
+   ],
+   [
+    "Form zeitgewichtet",
+    0.866411727602272
+   ]
+  ]
+ },
+ "20251005R1C5|2": {
+  "vorhersage": 0.4656684144359182,
+  "power": 101,
+  "power_genau": 100.95850249839526,
+  "siegchance": 0.08382160679761845,
+  "value_faktor": 0.7054847279830913,
+  "treiber": [
+   [
+    "Form auf heutigem Belag",
+    1.7446192968421048
+   ],
+   [
+    "RTR",
+    1.43716065420666
+   ],
+   [
+    "Lauf davor",
+    1.1237440663821214
+   ],
+   [
+    "Form letzte 5",
+    -0.9985202531590284
+   ]
+  ]
+ },
+ "20251005R1C5|3": {
+  "vorhersage": 0.6279982889033431,
+  "power": 103,
+  "power_genau": 102.65945847418672,
+  "siegchance": 0.09725106205849832,
+  "value_faktor": 0.7413295594303053,
+  "treiber": [
+   [
+    "Mutter (Geschwister)",
+    1.6646613013732665
+   ],
+   [
+    "Trainer",
+    1.5188893130433805
+   ],
+   [
+    "Markt-Rating (frühere Endquoten)",
+    1.109338316500818
+   ],
+   [
+    "Besitzer",
+    -0.9734149820116251
+   ]
+  ]
+ },
+ "20251005R1C5|4": {
+  "vorhersage": 0.6342458330487033,
+  "power": 107,
+  "power_genau": 107.03194005646084,
+  "siegchance": 0.14249408840720712,
+  "value_faktor": 1.6823626662266422,
+  "treiber": [
+   [
+    "Markt-Rating (frühere Endquoten)",
+    3.828256006352786
+   ],
+   [
+    "Rating",
+    1.5738421753373322
+   ],
+   [
+    "TR",
+    1.4052479825175914
+   ],
+   [
+    "Mutter (Geschwister)",
+    -1.1094777147206312
+   ]
+  ]
+ },
+ "20251005R1C5|5": {
+  "vorhersage": 0.7035638971289899,
+  "power": 118,
+  "power_genau": 118.22394840758037,
+  "siegchance": 0.37883372217608846,
+  "value_faktor": 1.9728585968621015,
+  "treiber": [
+   [
+    "Form zeitgewichtet",
+    5.252726669935753
+   ],
+   [
+    "Markt-Rating (frühere Endquoten)",
+    2.3686701292942596
+   ],
+   [
+    "Form letzte 5",
+    1.9892080558896845
+   ],
+   [
+    "letzter Lauf",
+    1.226830845071726
+   ]
+  ]
+ },
+ "20251005R1C5|6": {
+  "vorhersage": 0.30877832730267796,
+  "power": 91,
+  "power_genau": 91.37504684964773,
+  "siegchance": 0.03628578860170977,
+  "value_faktor": 0.5233330507064602,
+  "treiber": [
+   [
+    "Markt-Rating (frühere Endquoten)",
+    -2.7820845591261
+   ],
+   [
+    "vorletzter Lauf",
+    -1.9685297133158328
+   ],
+   [
+    "Form letzte 5",
+    -1.6734712497910302
+   ],
+   [
+    "Form zeitgewichtet",
+    1.5723478498842902
+   ]
+  ]
+ },
+ "20251005R1C5|7": {
+  "vorhersage": 0.42549029684133116,
+  "power": 92,
+  "power_genau": 91.66653457664314,
+  "siegchance": 0.037221709326848276,
+  "value_faktor": 0.9984516171137522,
+  "treiber": [
+   [
+    "Form zeitgewichtet",
+    -2.7850264198942107
+   ],
+   [
+    "Lauf davor",
+    -1.2508338836927109
+   ],
+   [
+    "RTR",
+    -1.1762876187399556
+   ],
+   [
+    "Form auf heutigem Belag",
+    -1.151824175127766
+   ]
+  ]
+ },
+ "20251005R1C5|8": {
+  "vorhersage": 0.40755169381916717,
+  "power": 82,
+  "power_genau": 81.73456435573254,
+  "siegchance": 0.01562979977197924,
+  "value_faktor": 0.4645023570117594,
+  "treiber": [
+   [
+    "Markt-Rating (frühere Endquoten)",
+    -6.302189720996267
+   ],
+   [
+    "Form zeitgewichtet",
+    -6.21699924318459
+   ],
+   [
+    "Mutter (Geschwister)",
+    -1.7719719573015775
+   ],
+   [
+    "vorletzter Lauf",
+    1.3825531555088806
+   ]
+  ]
+ },
+ "20251005R1C5|9": {
+  "vorhersage": 0.5662679606426748,
+  "power": 101,
+  "power_genau": 100.64279045046513,
+  "siegchance": 0.08154120128822323,
+  "value_faktor": 0.6431995738483713,
+  "treiber": [
+   [
+    "Mutter (Geschwister)",
+    0.9252409595972302
+   ],
+   [
+    "Besitzer",
+    -0.9070005667907486
+   ],
+   [
+    "Markt-Rating (frühere Endquoten)",
+    0.7742114828395442
+   ],
+   [
+    "letzter Lauf",
+    0.755818905995104
+   ]
+  ]
+ },
+ "20251005R1C6|1": {
+  "vorhersage": 0.36106310030105254,
+  "power": 92,
+  "power_genau": 92.17538037094637,
+  "siegchance": 0.012709881378526714,
+  "value_faktor": 0.37462758340639585,
+  "treiber": [
+   [
+    "Markt-Rating (frühere Endquoten)",
+    -1.6071864518546422
+   ],
+   [
+    "letzter Lauf",
+    -0.9364986031838262
+   ],
+   [
+    "Form zeitgewichtet",
+    -0.9078481941792806
+   ],
+   [
+    "Rating",
+    -0.5228722661503565
+   ]
+  ]
+ },
+ "20251005R1C6|2": {
+  "vorhersage": 0.4240912104830197,
+  "power": 98,
+  "power_genau": 98.13834179414833,
+  "siegchance": 0.03272369712147817,
+  "value_faktor": 0.6904112288596442,
+  "treiber": [
+   [
+    "Markt-Rating (frühere Endquoten)",
+    -1.3469753243750922
+   ],
+   [
+    "Form letzte 5",
+    -0.5879797856212253
+   ],
+   [
+    "Lauf davor",
+    -0.4617959144252874
+   ],
+   [
+    "Mutter (Geschwister)",
+    0.44279958057897306
+   ]
+  ]
+ },
+ "20251005R1C6|3": {
+  "vorhersage": 0.48825390127407564,
+  "power": 99,
+  "power_genau": 98.96623790741938,
+  "siegchance": 0.037315283852750535,
+  "value_faktor": 0.6253473336379737,
+  "treiber": [
+   [
+    "Besitzer",
+    0.40308189895525126
+   ],
+   [
+    "Rating",
+    -0.39807618715393966
+   ],
+   [
+    "Markt-Rating (frühere Endquoten)",
+    -0.3900442861608995
+   ],
+   [
+    "vorletzter Lauf",
+    0.38705700988411373
+   ]
+  ]
+ },
+ "20251005R1C6|4": {
+  "vorhersage": 0.26517733894529627,
+  "power": 87,
+  "power_genau": 87.01921027779262,
+  "siegchance": 0.00561036796460059,
+  "value_faktor": 0.48917026059032415,
+  "treiber": [
+   [
+    "Markt-Rating (frühere Endquoten)",
+    -9.317262000939584
+   ],
+   [
+    "Form zeitgewichtet",
+    -1.92645221243358
+   ],
+   [
+    "vorletzter Lauf",
+    -0.6689634678568966
+   ],
+   [
+    "RTR",
+    0.5834149238912497
+   ]
+  ]
+ },
+ "20251005R1C6|5": {
+  "vorhersage": 0.591551087295219,
+  "power": 105,
+  "power_genau": 105.33599514742706,
+  "siegchance": 0.10247718156461752,
+  "value_faktor": 1.0279496381951112,
+  "treiber": [
+   [
+    "Markt-Rating (frühere Endquoten)",
+    3.817268844105133
+   ],
+   [
+    "Lauf davor",
+    0.9054489265500838
+   ],
+   [
+    "TR",
+    -0.6900584555776091
+   ],
+   [
+    "Mutter (Geschwister)",
+    -0.5279828084355027
+   ]
+  ]
+ },
+ "20251005R1C6|6": {
+  "vorhersage": 0.7398671548816074,
+  "power": 118,
+  "power_genau": 118.3648345022662,
+  "siegchance": 0.8091635881180266,
+  "value_faktor": 1.9512106060265926,
+  "treiber": [
+   [
+    "Markt-Rating (frühere Endquoten)",
+    8.844199219225086
+   ],
+   [
+    "Form zeitgewichtet",
+    2.6119309081502724
+   ],
+   [
+    "Form letzte 5",
+    1.2858491610405216
+   ],
+   [
+    "Rating",
+    1.1521862816141077
+   ]
+  ]
+ },
+ "20251005R1C7|1": {
+  "vorhersage": 0.31394631217027635,
+  "power": 90,
+  "power_genau": 90.07361884896797,
+  "siegchance": 0.004412958466104147,
+  "value_faktor": 0.32774386903282277,
+  "treiber": [
+   [
+    "Markt-Rating (frühere Endquoten)",
+    -7.309318436723578
+   ],
+   [
+    "Form zeitgewichtet",
+    -2.955401597800176
+   ],
+   [
+    "Form auf heutigem Belag",
+    0.5824017214782424
+   ],
+   [
+    "vorletzter Lauf",
+    -0.41231206896912576
+   ]
+  ]
+ },
+ "20251005R1C7|2": {
+  "vorhersage": 0.4089879224816032,
+  "power": 97,
+  "power_genau": 96.95947254974163,
+  "siegchance": 0.01398892312352082,
+  "value_faktor": 0.49466490843543803,
+  "treiber": [
+   [
+    "Markt-Rating (frühere Endquoten)",
+    -2.6605643204075338
+   ],
+   [
+    "Mutter (Geschwister)",
+    0.7842138649272825
+   ],
+   [
+    "vorletzter Lauf",
+    -0.6497655357077001
+   ],
+   [
+    "RTR",
+    -0.526596663732215
+   ]
+  ]
+ },
+ "20251005R1C7|3": {
+  "vorhersage": 0.543597191978598,
+  "power": 102,
+  "power_genau": 102.3618125607201,
+  "siegchance": 0.03458515383498094,
+  "value_faktor": 0.9991323901723802,
+  "treiber": [
+   [
+    "Rating",
+    1.2983260712940332
+   ],
+   [
+    "RTR",
+    -0.6997205895296891
+   ],
+   [
+    "Handicap-Spielraum",
+    0.6570222237798876
+   ],
+   [
+    "Form auf heutigem Belag",
+    0.40771931884153323
+   ]
+  ]
+ },
+ "20251005R1C7|4": {
+  "vorhersage": 0.29204064199598706,
+  "power": 88,
+  "power_genau": 87.50132217024382,
+  "siegchance": 0.002867838512522082,
+  "value_faktor": 0.20398161518533978,
+  "treiber": [
+   [
+    "Markt-Rating (frühere Endquoten)",
+    -7.514328720420035
+   ],
+   [
+    "Form zeitgewichtet",
+    -2.9285005811764733
+   ],
+   [
+    "letzter Lauf auf heutigem Boden",
+    -0.8154124506137591
+   ],
+   [
+    "vorletzter Lauf",
+    -0.5850046999523948
+   ]
+  ]
+ },
+ "20251005R1C7|5": {
+  "vorhersage": 0.728331562543868,
+  "power": 108,
+  "power_genau": 107.98484931494431,
+  "siegchance": 0.08872669575413603,
+  "value_faktor": 1.6904915375456526,
+  "treiber": [
+   [
+    "Markt-Rating (frühere Endquoten)",
+    7.2305538432814025
+   ],
+   [
+    "Form zeitgewichtet",
+    1.7463029873356062
+   ],
+   [
+    "letzter Lauf",
+    0.9099110892883358
+   ],
+   [
+    "Formtrend",
+    -0.715314198700838
+   ]
+  ]
+ },
+ "20251005R1C7|6": {
+  "vorhersage": 0.7556263292737546,
+  "power": 114,
+  "power_genau": 114.12908750183549,
+  "siegchance": 0.24839596016869264,
+  "value_faktor": 1.6838821133396527,
+  "treiber": [
+   [
+    "Markt-Rating (frühere Endquoten)",
+    8.649653479205309
+   ],
+   [
+    "Form zeitgewichtet",
+    4.219019846080148
+   ],
+   [
+    "vorletzter Lauf",
+    0.9990987487398756
+   ],
+   [
+    "letzter Lauf",
+    -0.677846614024745
+   ]
+  ]
+ },
+ "20251005R1C7|7": {
+  "vorhersage": 0.5735272720760467,
+  "power": 107,
+  "power_genau": 106.91754394956256,
+  "siegchance": 0.07419779721427736,
+  "value_faktor": 1.6934072843347034,
+  "treiber": [
+   [
+    "Markt-Rating (frühere Endquoten)",
+    5.513413710524514
+   ],
+   [
+    "Form zeitgewichtet",
+    2.367561068723067
+   ],
+   [
+    "Rating",
+    -0.6883319407197968
+   ],
+   [
+    "Jockey",
+    0.5519569273280873
+   ]
+  ]
+ },
+ "20251005R1C7|8": {
+  "vorhersage": 0.8026948011014112,
+  "power": 118,
+  "power_genau": 117.95697159260916,
+  "siegchance": 0.4717190985573961,
+  "value_faktor": 2.0640379937084337,
+  "treiber": [
+   [
+    "Markt-Rating (frühere Endquoten)",
+    9.275161877357467
+   ],
+   [
+    "Form zeitgewichtet",
+    3.2574134746376817
+   ],
+   [
+    "vorletzter Lauf",
+    1.78875768708074
+   ],
+   [
+    "Rating",
+    1.3858238207947806
+   ]
+  ]
+ },
+ "20251005R1C7|9": {
+  "vorhersage": 0.5293703233296192,
+  "power": 94,
+  "power_genau": 93.52201137466838,
+  "siegchance": 0.007864204092330676,
+  "value_faktor": 0.6242819932795008,
+  "treiber": [
+   [
+    "Form zeitgewichtet",
+    -2.454565774704169
+   ],
+   [
+    "Markt-Rating (frühere Endquoten)",
+    -2.0131169054107687
+   ],
+   [
+    "letzter Lauf auf heutigem Boden",
+    -0.794775848821617
+   ],
+   [
+    "vorletzter Lauf",
+    -0.6128960970845198
+   ]
+  ]
+ },
+ "20251005R1C7|10": {
+  "vorhersage": 0.24247907175512085,
+  "power": 87,
+  "power_genau": 86.82816047244503,
+  "siegchance": 0.0025619553919963077,
+  "value_faktor": 0.24472758928580987,
+  "treiber": [
+   [
+    "Markt-Rating (frühere Endquoten)",
+    -7.789618756303441
+   ],
+   [
+    "Form zeitgewichtet",
+    -3.514849082606782
+   ],
+   [
+    "Form letzte 5",
+    -1.0029551002608939
+   ],
+   [
+    "vorletzter Lauf",
+    -0.47689417692972813
+   ]
+  ]
+ },
+ "20251005R1C7|11": {
+  "vorhersage": 0.34846599310910087,
+  "power": 92,
+  "power_genau": 91.86991332231595,
+  "siegchance": 0.005962640006330526,
+  "value_faktor": 0.3247107726020313,
+  "treiber": [
+   [
+    "Markt-Rating (frühere Endquoten)",
+    -4.499632932952724
+   ],
+   [
+    "Form zeitgewichtet",
+    -1.618842125598686
+   ],
+   [
+    "letzter Lauf auf heutigem Boden",
+    -0.847265807592945
+   ],
+   [
+    "Form letzte 5",
+    0.6111599574098047
+   ]
+  ]
+ },
+ "20251005R1C7|12": {
+  "vorhersage": 0.5192876519090972,
+  "power": 104,
+  "power_genau": 103.89523634194558,
+  "siegchance": 0.04471677487771233,
+  "value_faktor": 0.6230258439512971,
+  "treiber": [
+   [
+    "Form zeitgewichtet",
+    1.478113083711033
+   ],
+   [
+    "Markt-Rating (frühere Endquoten)",
+    0.9401611519074451
+   ],
+   [
+    "letzter Lauf",
+    0.7520458550515512
+   ],
+   [
+    "Besitzer",
+    -0.43954585587510475
+   ]
+  ]
+ },
+ "20251005R1C8|1": {
+  "vorhersage": 0.3249651653530595,
+  "power": 92,
+  "power_genau": 92.10691848734464,
+  "siegchance": 0.04935373905468049,
+  "value_faktor": 0.47282358543953346,
+  "treiber": [
+   [
+    "Form zeitgewichtet",
+    -1.8311372158187298
+   ],
+   [
+    "Rating",
+    -1.0662583566281822
+   ],
+   [
+    "TR",
+    0.9141673543503441
+   ],
+   [
+    "letzter Lauf",
+    -0.8265669109560112
+   ]
+  ]
+ },
+ "20251005R1C8|2": {
+  "vorhersage": 0.6916404301664438,
+  "power": 119,
+  "power_genau": 118.72937495133738,
+  "siegchance": 0.5847401923891832,
+  "value_faktor": 1.4311898224218234,
+  "treiber": [
+   [
+    "Markt-Rating (frühere Endquoten)",
+    9.828902373754577
+   ],
+   [
+    "Form letzte 5",
+    2.07678003267786
+   ],
+   [
+    "Form zeitgewichtet",
+    1.350517583645734
+   ],
+   [
+    "Lauf davor",
+    1.3140992497702668
+   ]
+  ]
+ },
+ "20251005R1C8|3": {
+  "vorhersage": 0.47131573073257377,
+  "power": 99,
+  "power_genau": 98.87467145865386,
+  "siegchance": 0.09252373801746591,
+  "value_faktor": 0.832282846617857,
+  "treiber": [
+   [
+    "Markt-Rating (frühere Endquoten)",
+    -5.3128531469516815
+   ],
+   [
+    "Rating",
+    5.12798368575112
+   ],
+   [
+    "Form letzte 5",
+    -1.2868652568657741
+   ],
+   [
+    "RTR",
+    1.2572826373340191
+   ]
+  ]
+ },
+ "20251005R1C8|4": {
+  "vorhersage": 0.5661644442238931,
+  "power": 102,
+  "power_genau": 102.42608018047106,
+  "siegchance": 0.12866962745062885,
+  "value_faktor": 1.2740576639638748,
+  "treiber": [
+   [
+    "Markt-Rating (frühere Endquoten)",
+    3.1647169361232055
+   ],
+   [
+    "vorletzter Lauf",
+    -1.7249483119781492
+   ],
+   [
+    "Mutter (Geschwister)",
+    -0.9291996709943612
+   ],
+   [
+    "Besitzer",
+    0.8493981485212267
+   ]
+  ]
+ },
+ "20251005R1C8|5": {
+  "vorhersage": 0.3313744455717237,
+  "power": 87,
+  "power_genau": 86.6478102120937,
+  "siegchance": 0.029727787418026702,
+  "value_faktor": 0.31624667396554096,
+  "treiber": [
+   [
+    "Markt-Rating (frühere Endquoten)",
+    -6.9449465928452225
+   ],
+   [
+    "Form zeitgewichtet",
+    -2.3680447813383587
+   ],
+   [
+    "vorletzter Lauf",
+    2.1923941779011056
+   ],
+   [
+    "Rating",
+    -1.1290048960797716
+   ]
+  ]
+ },
+ "20251005R1C8|6": {
+  "vorhersage": 0.5530585749287855,
+  "power": 101,
+  "power_genau": 101.21514471009934,
+  "siegchance": 0.11498491567001486,
+  "value_faktor": 0.9340885583839357,
+  "treiber": [
+   [
+    "vorletzter Lauf",
+    1.7003520436208224
+   ],
+   [
+    "Form zeitgewichtet",
+    1.3754413159622818
+   ],
+   [
+    "letzter Lauf auf heutigem Boden",
+    1.0496312676695865
+   ],
+   [
+    "Rating",
+    -0.9970486684142048
+   ]
+  ]
+ }
+}
