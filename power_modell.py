@@ -162,7 +162,8 @@ GRUPPEN = [("f1_", "letzter Lauf"), ("f2_", "vorletzter Lauf"), ("f3_", "Lauf da
            ("db200", "ΔB200 A"), ("duel", "Duell"), ("box", "Startbox"), ("early", "Laufstil"), ("pace", "Tempo-Szenario"),
            ("form5_", "Form letzte 5"), ("formz_", "Form zeitgewichtet"), ("formz30_", "Form zeitgewichtet"),
            ("formz365_", "Form zeitgewichtet"), ("formz_trend", "Formtrend"), ("karr_", "Karriere"),
-           ("markt_rating", "Markt-Rating (frühere Endquoten)"), ("form_steig", "Formtrend"),
+           ("markt_rating", "Markt-Rating (frühere Endquoten)"),
+           ("kal_", "Kalman-Rating (Stärke und Unsicherheit)"), ("form_steig", "Formtrend"),
            ("verlauf5", "Rennverlauf"), ("form5_pos_gegen", "Rennverlauf"), ("form5_pos_mit", "Rennverlauf"),
            ("formz_pos_vb", "Form zeitgewichtet (Verlauf bereinigt)"), ("formz_pos_belag", "Form auf heutigem Belag"),
            ("formz_arr_belag", "Form auf heutigem Belag"), ("formz_belag_n", "Form auf heutigem Belag"),
@@ -2319,7 +2320,7 @@ def trainieren(base: Path | None = None, *, hist: pd.DataFrame | None = None, ou
          Bericht („sieg_varianten“) zeigt alle, auch im Test. [("sieg", 63)] = Stand vor Version 24, ohne Vergleich.
     behalten: Dict, das die nur auf dem Lern-Abschnitt gelernten Modelle aufnimmt (für vorgriff_messen; ohne CatBoost und
          Segment-Modelle), dazu unter „siegchance“ je Starter die Siegchance auf Validierung und Test (neuerungen_testen):
-         p aus der Power-Mischung, p_power und p_sieg aus den beiden Modellen einzeln.
+         p aus der Power-Mischung, p_power und p_sieg aus den beiden Modellen einzeln, laeufe = Zahl der früheren Läufe.
     historie: Merkmalsgruppen aus historie_merkmale.GRUPPEN (Vorgabe historie_merkmale.VORGABE), nach dem Zwischenspeicher
          ergänzt. Ihre Einstellungen werden auf dem Lern-Abschnitt geschätzt, stehen im Bericht und in der Meta-Datei
          („historie“) und gelten unverändert für das endgültige Modell und die Karte. Nur Power, nicht Value."""
@@ -2685,10 +2686,11 @@ def trainieren(base: Path | None = None, *, hist: pd.DataFrame | None = None, ou
                          "mix": {k: power_mix[k] for k in ("power", "sieg")} if mix_ok else None,
                          "spalten": list(Xk.columns), "stufen": stufen,
                          "siegchance": {teil_: pd.DataFrame({"race_id": r_, "won": w_, "odds": o_, "p": p_, "p_power": p1_,
-                                                             **({} if p2_ is None else {"p_sieg": p2_})})
-                                        for teil_, r_, w_, o_, p_, p1_, p2_ in (
-                                            ("valid", rv, won_v, odds_v, pb_v, p1_v, p2_v),
-                                            ("test", rt_, won_t, odds_t, pb_t, p1_t, p2_t))}})
+                                                             **({} if p2_ is None else {"p_sieg": p2_}),
+                                                             **({"laeufe": X["runs"].to_numpy()[m_]} if "runs" in X else {})})
+                                        for teil_, m_, r_, w_, o_, p_, p1_, p2_ in (
+                                            ("valid", valid, rv, won_v, odds_v, pb_v, p1_v, p2_v),
+                                            ("test", test, rt_, won_t, odds_t, pb_t, p1_t, p2_t))}})
     if not speichern:
         log("Nicht gespeichert.")
         return bericht
