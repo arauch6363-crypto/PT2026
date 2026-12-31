@@ -343,16 +343,11 @@ pm.neuerungen_testen(BASE, neuerung="keine", seeds=1, bis="2026-12-20", issue=36
 ```
 
 `neuerung` ist ein Name aus `neuerungen.NEUERUNGEN`; dort meldet ein Ticket seine Merkmalsgruppe (Präfixe) oder
-Trainingseinstellung an, derzeit „Zeitverfall“ (#371, siehe unten). „keine“ vergleicht das Bezugsmodell mit sich selbst
-(Differenz 0, kein Urteil). `bis` ist der letzte Renntag, der irgendwo einfließt. Weniger als 5 Seeds oder andere
-Einstellungen (`einstellungen={"runden": 200}`, `{"ab": "2025-06-01"}`) machen den Aufruf zum **Probelauf, der nicht zählt**:
-Er zeigt nur Werte der Validierung. Jedes Ergebnis liegt in `auswertung/modelltests/` und geht als Kommentar ins Issue. Dafür
-braucht `GH_Token` zusätzlich „Issues: Read and write“, sonst wird der Text gedruckt. Ein Modell wird nicht gespeichert,
-`modelle/` bleibt unberührt.
-
-„Zeitverfall“ (alte Trainingsrennen zählen beim Lernen weniger; abgeschaltet) lernt drei Modelle: Halbwertszeit 365 Tage,
-730 Tage und „ohne“. Die Wahl fällt nur auf der Validierung und geht als eigener Kommentar ins Issue; erst danach werden
-Testwerte gerechnet. Gewinnt „ohne“, entfällt der Testlauf.
+Trainingseinstellung an. „keine“ vergleicht das Bezugsmodell mit sich selbst (Differenz 0, kein Urteil). `bis` ist der letzte
+Renntag, der irgendwo einfließt. Weniger als 5 Seeds oder andere Einstellungen (`einstellungen={"runden": 200}`,
+`{"ab": "2025-06-01"}`) machen den Aufruf zum **Probelauf, der nicht zählt**: Er zeigt nur Werte der Validierung. Jedes
+Ergebnis liegt in `auswertung/modelltests/` und geht als Kommentar ins Issue. Dafür braucht `GH_Token` zusätzlich
+„Issues: Read and write“, sonst wird der Text gedruckt. Ein Modell wird nicht gespeichert, `modelle/` bleibt unberührt.
 
 Die Merkmale für Testläufe liegen je Enddatum in `auswertung/modelltests/merkmale_<bis>/`, gemeinsam mit `vorgriff_messen`.
 Neu gebaut werden sie (etwa 30 min), wenn sich die Rohdaten bis zum Enddatum oder der Code der Merkmal-Berechnung ändern;
