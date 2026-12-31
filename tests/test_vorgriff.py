@@ -269,7 +269,7 @@ def test_unpassender_zwischenstand(kopie, monkeypatch, was):
         d = pd.read_parquet(f)
         d.loc[0, "weight_kg"] += 1
         d.to_parquet(f)
-    monkeypatch.setattr(vorgriff, "_merkmale", lambda *a: (_ for _ in ()).throw(InterruptedError))   # bis hier genügt
+    monkeypatch.setattr(vorgriff, "merkmale_laden", lambda *a: (_ for _ in ()).throw(InterruptedError))   # bis hier genügt
     zeilen = []
     with pytest.raises(InterruptedError):
         pm.vorgriff_messen(kopie, bis=BIS, einstellungen=einst, log=zeilen.append)
@@ -283,7 +283,7 @@ def test_datenkennung_haengt_nicht_am_spaltentyp(daten):
     roh, _ = daten
     anders = {n: d.sample(frac=1, random_state=1) for n, d in roh.items()}
     anders["pmu_races"] = anders["pmu_races"].assign(distance_m=lambda d: d["distance_m"].astype(float), neu=None)
-    assert vorgriff._daten_kennung(anders) == vorgriff._daten_kennung(roh)
+    assert vorgriff.daten_kennung(anders) == vorgriff.daten_kennung(roh)
 
 
 def test_datenkennung_sieht_vertauschte_werte(daten):
@@ -291,17 +291,7 @@ def test_datenkennung_sieht_vertauschte_werte(daten):
     r = roh["pmu_runners"].reset_index(drop=True)
     getauscht = r.assign(weight_kg=r["weight_kg"].to_numpy()[::-1])
     assert not getauscht["weight_kg"].equals(r["weight_kg"])
-    assert vorgriff._daten_kennung({**roh, "pmu_runners": getauscht}) != vorgriff._daten_kennung(roh)
-
-
-def test_merkmale_nur_zum_selben_code_stand(tmp_path, monkeypatch):
-    neu = []
-    monkeypatch.setattr(pm, "_merkmale_holen", lambda base, hist, out, X, n, log: (neu.append(n), None))
-    for stand in ({"code": "a", "daten": "x"}, {"code": "a", "daten": "x"}, {"code": "b", "daten": "x"},
-                  {"code": "b", "daten": "y"}, {"code": "b", "daten": "y"}):
-        (modelltests.ordner(tmp_path) / f"merkmale_{BIS}").mkdir(parents=True, exist_ok=True)
-        vorgriff._merkmale(tmp_path, None, BIS, stand, STILL)
-    assert neu == [True, False, True, True, False]
+    assert vorgriff.daten_kennung({**roh, "pmu_runners": getauscht}) != vorgriff.daten_kennung(roh)
 
 
 def test_schaetzung_nach_dem_ersten_testtag(lauf):

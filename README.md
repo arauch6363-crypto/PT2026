@@ -332,14 +332,26 @@ erg = pm.trainieren(BASE)   # ~1 h: Merkmale über die ganze Historie, Prüfung,
 erg = pm.trainieren(BASE, ab="2024-01-01")   # schnell: Merkmale aus BASE/modelle/merkmale.parquet, nur ab Datum lernen
 ```
 
-Neue Merkmale der Version 24 (Karriere, Halbwertszeiten 30/365, Markt-Rating) zuerst vergleichen, dann trainieren:
+**Eine Neuerung prüfen** (#368, [ADR 0005](docs/adr/0005-neuerungen-am-power-modell-ein-testlauf.md)): Der Vergleichslauf lernt das Bezugsmodell (alle Merkmale der
+Version 24, Regression und „top3“ mit 31 Blättern, 5 Seeds, ohne CatBoost) einmal ohne und einmal mit genau einer Neuerung
+und vergleicht den Log-Loss der Siegchance gepaart je Testrennen: z ≤ −2,3 übernehmen, bis −1,6 unklar, sonst verwerfen.
 
 ```python
-tab = pm.neuerungen_testen(BASE)                       # speichert kein Modell; z ≤ −2: Gruppe hilft klar
-erg = pm.trainieren(BASE, art="regression")            # mit Ensemble (5 Läufe) und Varianten des Sieg-Modells
-# Gruppe weglassen, die schadet: pm.trainieren(BASE, art="regression", ohne=pm.NEUE_MERKMALE["Markt-Rating"])
-wert = pm.trainieren_wert(BASE)                        # danach wie immer das Value-Modell
+from google.colab import userdata
+pm.neuerungen_testen(BASE, neuerung="keine", bis="2026-12-20", issue=368, token=userdata.get("GH_Token"))
+pm.neuerungen_testen(BASE, neuerung="keine", seeds=1, bis="2026-12-20", issue=368, token=userdata.get("GH_Token"))   # Probelauf
 ```
+
+`neuerung` ist ein Name aus `neuerungen.NEUERUNGEN`; dort meldet ein Ticket seine Merkmalsgruppe (Präfixe) oder
+Trainingseinstellung an. „keine“ vergleicht das Bezugsmodell mit sich selbst (Differenz 0, kein Urteil). `bis` ist der letzte
+Renntag, der irgendwo einfließt. Weniger als 5 Seeds oder andere Einstellungen (`einstellungen={"runden": 200}`,
+`{"ab": "2025-06-01"}`) machen den Aufruf zum **Probelauf, der nicht zählt**: Er zeigt nur Werte der Validierung. Jedes
+Ergebnis liegt in `auswertung/modelltests/` und geht als Kommentar ins Issue. Dafür braucht `GH_Token` zusätzlich
+„Issues: Read and write“, sonst wird der Text gedruckt. Ein Modell wird nicht gespeichert, `modelle/` bleibt unberührt.
+
+Die Merkmale für Testläufe liegen je Enddatum in `auswertung/modelltests/merkmale_<bis>/`, gemeinsam mit `vorgriff_messen`.
+Neu gebaut werden sie (etwa 30 min), wenn sich die Rohdaten bis zum Enddatum oder der Code der Merkmal-Berechnung ändern;
+die Ausgabe nennt den Grund. Änderungen an Training, Vergleich oder Ausgabe zählen nicht (`code_kennung.py`).
 
 **Vorgriff in TR und ARR messen** (#369): Beide Ratings werden in der Historie mit späteren Rennen gerechnet. Der Aufruf
 zeigt, wie viel schlechter das Bezugsmodell auf den Testtagen ist, wenn sie nur Daten bis zum Vortag enthalten:
@@ -352,8 +364,7 @@ pm.vorgriff_messen(BASE, bis="2026-12-20", issue=369, token=userdata.get("GH_Tok
 
 `bis` ist der letzte Renntag, der irgendwo einfließt. Nach jedem Testtag steht ein Zwischenstand in Drive; nach einem Abbruch
 macht derselbe Befehl dort weiter. Er gilt nur für dasselbe Enddatum, dieselben Einstellungen, Rohdaten und denselben Code.
-Das Ergebnis liegt in `auswertung/modelltests/` und geht als Kommentar ins Issue. Dafür braucht `GH_Token` zusätzlich
-„Issues: Read and write“, sonst wird der Text gedruckt. Modell und Zwischenspeicher der Karte (`modelle/`) bleiben unberührt.
+Festgehalten wird das Ergebnis wie beim Vergleichslauf; Modell und Zwischenspeicher der Karte (`modelle/`) bleiben unberührt.
 
 Abhängige Variable: Pos = (Starter − Platz) / (Starter − 1), nicht im Ziel = 0 (dieselbe Größe wie in Pos+, dort als Index: 100 = Ø der Vergleichsläufe). Merkmale nur aus Läufen vor dem
 Renntag (`pm.merkmale`, dieselbe Funktion für Training und Karte): Rennen (Typ in vier Gruppen – alles mit

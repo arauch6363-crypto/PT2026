@@ -25,6 +25,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+import code_kennung
 import einlauf
 import modelltests
 import pmu
@@ -45,6 +46,11 @@ CODE = ("vorgriff.py", "power_modell.py", "racecard.py", "regel_backtest.py", "r
         "tempo_delta.py", "speedfig.py", "standardzeiten.py", "einlauf.py", "hypothesen_backtest.py", "pmu.py",
         "prognose_basis.py", "pipeline.py", "kommentare.py", "vollblut.py", "bahn_profil.py", "bahn_orte.py",
         "bahn_layout.csv")
+# Wovon die Merkmale im Zwischenspeicher für Testläufe abhängen, samt TR, ARR, Standardzeiten und Going Allowances
+MERKMAL_CODE = ("power_modell.merkmale", "power_modell.MERKMAL_VERSION", "vorgriff.historie")
+# Der Lauf zu #369 (Code-Stand a293df99bd) hat statt der Merkmal-Kennung die Kennung aller Dateien aus CODE gespeichert.
+# Links die gespeicherte, rechts die Merkmal-Kennung desselben Code-Stands
+MERKMALE_VOR_368 = {"63e4b5b81e89": "a962d7cfeddc"}
 NICHT_IM_MODELL = {"comment", "silks_url"}                  # ändern sich nachträglich, ohne Einfluss auf das Ergebnis
 
 
@@ -87,7 +93,7 @@ def historie(roh: dict[str, pd.DataFrame]) -> pd.DataFrame:
     return h
 
 
-def _daten_kennung(roh: dict[str, pd.DataFrame]) -> str:
+def daten_kennung(roh: dict[str, pd.DataFrame]) -> str:
     """Prüfsumme der Rohdaten, unabhängig von Zeilenfolge und davon, ob eine Spalte als int oder float ankommt."""
     summe = hashlib.sha256()
     for name in sorted(roh):
@@ -248,21 +254,16 @@ def tabelle(starter: pd.DataFrame) -> pd.DataFrame:
     zeilen = []
     for name, ratings in FASSUNGEN.items():
         d = ll[name] - ll["heutig"]
-        diff, se = float(d.mean()), float(d.std(ddof=1) / np.sqrt(len(d))) if len(d) > 1 else np.nan
-        z = diff / se if se > 0 else (0.0 if diff == 0 else np.inf * np.sign(diff) if se == 0 else np.nan)
+        diff, se, z = modelltests.gepaart(d)
         zeilen.append({"fassung": name, **{f"streuung_{r}": _streuung(s[f"{r}_sauber"] - s[f"{r}_heutig"], s["race_id"])
                                            if r in ratings else 0.0 for r in SPALTEN},
                        "logloss": float(ll[name].mean()), "differenz": diff, "se": se, "z": z, "rennen": len(d)})
     return pd.DataFrame(zeilen)
 
 
-def _dauer(s: float) -> str:
-    return f"{s:.0f} s" if s < 90 else f"{s / 60:.0f} min" if s < 5400 else f"{s / 3600:.1f} h"
-
-
 def kommentar(tab: pd.DataFrame, u: str, *, bis: str, tage: int, tage_alle: int, abschnitte: dict, einstellungen: dict,
               mix: dict | None, alle_tage: bool, laufzeit: float, issue: int | None) -> str:
-    zahl = lambda v, n: "–" if not np.isfinite(v) else f"{v:.{n}f}".replace(".", ",")
+    zahl = modelltests.zahl
     zeilen = [f"| {z.fassung} | {zahl(z.streuung_tr, 2)} | {zahl(z.streuung_arr, 2)} | {zahl(z.logloss, 4)} | "
               + ("– | – | –" if z.fassung == "heutig" else f"{zahl(z.differenz, 5)} | {zahl(z.se, 5)} | {zahl(z.z, 2)}")
               + f" | {z.rennen} |" for z in tab.itertuples()]
@@ -287,7 +288,7 @@ def kommentar(tab: pd.DataFrame, u: str, *, bis: str, tage: int, tage_alle: int,
                               "nur Regression, die Power-Mischung war auf der Validierung nicht besser") + ", ohne CatBoost; "
         + ", ".join(f"{k} = {v}" for k, v in einstellungen.items()),
         f"- Code-Stand: {modelltests.code_stand()}",
-        f"- Datum: {pd.Timestamp.now():%d.%m.%Y %H:%M} · Laufzeit: {_dauer(laufzeit)}"])
+        f"- Datum: {pd.Timestamp.now():%d.%m.%Y %H:%M} · Laufzeit: {modelltests.dauer(laufzeit)}"])
 
 
 # --------------------------------------------------------------------------
@@ -314,20 +315,28 @@ def _stand_ordner(base: Path, stand: dict, log) -> Path:
     return ordner
 
 
-def _merkmale(base: Path, hist: pd.DataFrame, bis: str, stand: dict, log) -> pd.DataFrame:
-    """Merkmale aus dem Zwischenspeicher für Testläufe (je Enddatum einer, getrennt vom Live-Betrieb).
-    stand: Rohdaten und Code-Stand, zu denen sie passen müssen – sonst werden sie neu gebaut."""
+def merkmale_laden(base: Path, hist: pd.DataFrame, bis: str, daten: str, log=print) -> pd.DataFrame:
+    """Merkmale aus dem Zwischenspeicher für Testläufe: je Enddatum einer, getrennt vom Live-Betrieb und gemeinsam für
+    vorgriff_messen und neuerungen_testen. Er gilt, solange die Rohdaten (daten: daten_kennung) und der Code der
+    Merkmal-Berechnung (MERKMAL_CODE) gleich sind; sonst wird er neu gebaut und der Grund genannt."""
     ordner = modelltests.ordner(base) / f"merkmale_{bis}"
     merk = ordner / "stand.json"
+    stand = {"merkmale": code_kennung.kennung(MERKMAL_CODE), "daten": daten}
     try:
-        passt = json.loads(merk.read_text(encoding="utf-8")) == stand
-    except (OSError, ValueError):
-        passt = False
-    if not passt:
+        alt = json.loads(merk.read_text(encoding="utf-8"))
+        alt = {"merkmale": alt["merkmale"] if "merkmale" in alt else MERKMALE_VOR_368.get(alt["code"]), "daten": alt["daten"]}
+        grund = ", ".join(n for k, n in (("daten", "Rohdaten geändert"), ("merkmale", "Berechnung der Merkmale geändert"))
+                          if alt[k] != stand[k])
+    except FileNotFoundError:
+        grund = "noch kein fertiger da"
+    except (OSError, ValueError, KeyError, TypeError):
+        grund = "Angaben zum vorhandenen nicht lesbar"
+    if grund:
+        log(f"Merkmal-Zwischenspeicher für {bis} wird gebaut: {grund}.")
         merk.unlink(missing_ok=True)
-    X = pm._merkmale_holen(None, hist, ordner, None, not passt, log)[1]
-    if not passt:                                          # zuletzt: Ein abgebrochener Bau gilt nicht als fertig
-        modelltests.text_schreiben(merk, json.dumps(stand))
+    X = pm._merkmale_holen(None, hist, ordner, None, bool(grund), log)[1]
+    # zuletzt: Ein abgebrochener Bau gilt nicht als fertig
+    modelltests.text_schreiben(merk, json.dumps(stand))
     return X
 
 
@@ -369,9 +378,10 @@ def messen(base: Path, *, bis: str, alle_tage: bool = False, issue: int | None =
     hist = historie(roh)
     if hist.empty:
         raise ValueError(f"Keine Rennen bis {bis} gefunden")
-    kennung = {"code": _code_kennung(), "daten": _daten_kennung(roh)}
-    ordner = _stand_ordner(base, {"enddatum": bis, "einstellungen": json.loads(json.dumps(einst)), **kennung}, log)
-    X = _merkmale(base, hist, bis, kennung, log)
+    daten = daten_kennung(roh)
+    ordner = _stand_ordner(base, {"enddatum": bis, "einstellungen": json.loads(json.dumps(einst)),
+                                  "code": _code_kennung(), "daten": daten}, log)
+    X = merkmale_laden(base, hist, bis, daten, log)
     X = X[pm.ziel(hist).reindex(X.index).notna()]          # wie power_modell.trainieren
     vorbereitung = time.time() - t0
     modell = Bezugsmodell.laden(ordner / "modell")
@@ -398,8 +408,8 @@ def messen(base: Path, *, bis: str, alle_tage: bool = False, issue: int | None =
         fertig[t] = d
         if k == 1:
             rest = d["sekunden"].iloc[0] * (len(offen) - 1)
-            log(f"Erster Testtag fertig ({_dauer(d['sekunden'].iloc[0])}). Geschätzte Gesamtlaufzeit für {len(tage)} "
-                f"Testtage: {_dauer(laufzeit() + rest)}, davon noch {_dauer(rest)}.")
+            log(f"Erster Testtag fertig ({modelltests.dauer(d['sekunden'].iloc[0])}). Geschätzte Gesamtlaufzeit für {len(tage)} "
+                f"Testtage: {modelltests.dauer(laufzeit() + rest)}, davon noch {modelltests.dauer(rest)}.")
         elif k % 10 == 0 or k == len(offen):
             log(f"  {len(fertig)} von {len(tage)} Testtagen fertig")
 
