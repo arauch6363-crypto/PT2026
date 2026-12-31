@@ -170,6 +170,16 @@ _Avoid_: Marktchance (die Chance nach der Endquote)
 Die Siegchance nach dem Power-Modell vor Value-Faktor und Schichten (`sieg_blind`); Ausgangswert von Modell 1 und Platzhalter.
 _Avoid_: Modell-Siegchance (die enthält Value-Faktor und Schichten)
 
+### Prüfung des Power-Modells
+
+**Vorgriff**:
+Ein Wert enthält Daten, die am Renntag noch nicht bekannt waren, etwa Ergebnisse späterer Rennen. Er lässt das Modell in der Prüfung besser aussehen als auf der Karte.
+_Avoid_: Blick in die Zukunft, Leak, Datenleck
+
+**Bezugsmodell**:
+Das Modell, gegen das eine Neuerung geprüft wird: das volle Power-Modell im Stand der Karte, ohne die Neuerung.
+_Avoid_: Maßstab (das sind die zwei Pferde, gegen die Kandidaten gemessen werden), Vergleichsmodell, Baseline
+
 ### Auswahl
 
 **Kandidat**:
