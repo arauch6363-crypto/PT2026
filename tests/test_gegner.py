@@ -44,7 +44,7 @@ def test_ein_ueberragender_gegner_sieht_anders_aus_als_fuenf_ordentliche():
     assert g["geg_markt_rating_bester"].iloc[0] == 3 and g["geg_markt_rating_bester"].iloc[6] == 0
 
 
-def test_reichweite_streuung_und_anteil_ohne_rating():
+def test_nahe_gegner_streuung_und_anteil_ohne_rating():
     s = [0.0, 0.5, 1.0, 3.0]
     g = gegner(s)
     sd = np.std(s)

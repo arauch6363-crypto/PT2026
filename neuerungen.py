@@ -35,7 +35,7 @@ RECHENWEISE = {"deterministic": True, "force_col_wise": True}
 
 @dataclass(frozen=True)
 class Neuerung:
-    """Eine Merkmalsgruppe oder eine Trainingseinstellung.
+    """Eine Merkmalsgruppe oder eine Trainingseinstellung; beides zusammen, wenn eine Einstellung die Gruppe erst einschaltet.
 
     merkmale: Präfixe der Gruppe; das Bezugsmodell lernt ohne sie.
     training: Argumente für power_modell.trainieren, die nur der Lauf mit der Neuerung bekommt."""
