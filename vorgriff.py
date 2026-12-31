@@ -100,7 +100,8 @@ def _daten_kennung(roh: dict[str, pd.DataFrame]) -> str:
             werte = (s.astype(float) if pd.api.types.is_numeric_dtype(s) else s.astype(str).where(s.notna(), "")).to_numpy()
             spalte = int(hashlib.sha256(c.encode()).hexdigest()[:15], 16) | 1
             zeile += pd.util.hash_array(werte) * np.uint64(spalte)
-        summe.update(f"{name}|{len(d)}|{int(zeile.sum(dtype='uint64'))}".encode())
+        # je Zeile noch einmal gestreut: Sonst fielen unter den Zeilen vertauschte Werte nicht auf
+        summe.update(f"{name}|{len(d)}|{int(pd.util.hash_array(zeile).sum(dtype='uint64'))}".encode())
     return summe.hexdigest()[:12]
 
 
@@ -210,8 +211,8 @@ class Bezugsmodell:
             return None
         return cls(meta, {r: pm.Ensemble.laden(lgb, ordner, n) for r, n in meta["dateien"].items()}, kennung)
 
-    def siegchance(self, X: pd.DataFrame, rennen: pd.Series, datum: pd.Series) -> np.ndarray:
-        """Siegchance aus der Power-Mischung, gerechnet wie in power_modell.trainieren. X: ganze Rennen, vor feld_relativ."""
+    def power_siegchance(self, X: pd.DataFrame, rennen: pd.Series, datum: pd.Series) -> np.ndarray:
+        """Power-Siegchance (aus der Power-Mischung), gerechnet wie in power_modell.trainieren. X: ganze Rennen, vor feld_relativ."""
         Xk, _ = pm._kategorien(pm.feld_relativ(X, rennen, datum).reindex(columns=self.meta["spalten"]), self.meta["stufen"])
         r = rennen.astype(str).to_numpy()
         p = {k: pm._softmax_im_rennen(self.meta[f"{k}_a"] * pm._skala_im_rennen(e.predict(Xk), r), r)
@@ -272,6 +273,7 @@ def kommentar(tab: pd.DataFrame, u: str, *, bis: str, tage: int, tage_alle: int,
               f'pm.vorgriff_messen(BASE, bis="{bis}", alle_tage=True, issue={issue}, token=userdata.get("GH_Token"))\n```'}[u]
     return "\n".join([
         f"## Vorgriff in TR und ARR: {u}", "", weiter, "",
+        *([] if einstellungen == BEZUG else ["**Probelauf mit abweichenden Einstellungen – nicht das Ergebnis der Messung.**", ""]),
         "| Fassung | Streuung TR (lb) | Streuung ARR (kg) | Log-Loss | Differenz | Standardfehler | z | Rennen |",
         "|---|---|---|---|---|---|---|---|", *zeilen, "",
         "Streuung: Abweichung sauber − heutig innerhalb des Rennens. Differenz: Log-Loss sauber − heutig, gepaart je "
@@ -312,17 +314,20 @@ def _stand_ordner(base: Path, stand: dict, log) -> Path:
     return ordner
 
 
-def _merkmale(base: Path, hist: pd.DataFrame, bis: str, daten: str, log) -> pd.DataFrame:
-    """Merkmale aus dem Zwischenspeicher für Testläufe (je Enddatum einer, getrennt vom Live-Betrieb)."""
+def _merkmale(base: Path, hist: pd.DataFrame, bis: str, stand: dict, log) -> pd.DataFrame:
+    """Merkmale aus dem Zwischenspeicher für Testläufe (je Enddatum einer, getrennt vom Live-Betrieb).
+    stand: Rohdaten und Code-Stand, zu denen sie passen müssen – sonst werden sie neu gebaut."""
     ordner = modelltests.ordner(base) / f"merkmale_{bis}"
-    merk = ordner / "daten.json"
+    merk = ordner / "stand.json"
     try:
-        passt = json.loads(merk.read_text(encoding="utf-8"))["daten"] == daten
-    except (OSError, ValueError, KeyError):
+        passt = json.loads(merk.read_text(encoding="utf-8")) == stand
+    except (OSError, ValueError):
         passt = False
+    if not passt:
+        merk.unlink(missing_ok=True)
     X = pm._merkmale_holen(None, hist, ordner, None, not passt, log)[1]
     if not passt:                                          # zuletzt: Ein abgebrochener Bau gilt nicht als fertig
-        modelltests.text_schreiben(merk, json.dumps({"daten": daten}))
+        modelltests.text_schreiben(merk, json.dumps(stand))
     return X
 
 
@@ -343,7 +348,7 @@ def _tag_rechnen(roh, hist, X, tag, modell: Bezugsmodell) -> pd.DataFrame:
                       "won": pd.to_numeric(h["won"], errors="coerce").fillna(0).astype(int),
                       **{f"{r}_{n}": f[name][r] for r in SPALTEN
                          for n, name in (("heutig", "heutig"), ("sauber", "beide sauber"))},
-                      **{f"p {name}": modell.siegchance(x, h["race_id"], h["date"]) for name, x in f.items()}})
+                      **{f"p {name}": modell.power_siegchance(x, h["race_id"], h["date"]) for name, x in f.items()}})
     return d.assign(modell=modell.kennung, sekunden=time.time() - t0).reset_index(drop=True)
 
 
@@ -354,7 +359,7 @@ def messen(base: Path, *, bis: str, alle_tage: bool = False, issue: int | None =
     bis: letzter Renntag, der irgendwo einfließt (JJJJ-MM-TT).
     alle_tage: alle Testtage statt jedes dritten; schon gerechnete werden übernommen.
     einstellungen: abweichende Argumente für power_modell.trainieren; stehen im Kommentar.
-    Rückgabe: urteil, tabelle, starter (je Starter der Testtage Ratings und Siegchancen), kommentar, gepostet."""
+    Rückgabe: urteil, tabelle, starter (je Starter der Testtage Ratings und Power-Siegchancen), kommentar, gepostet."""
     t0 = time.time()
     base, ende = Path(base), pd.Timestamp(bis).normalize()
     bis = f"{ende:%Y-%m-%d}"
@@ -364,10 +369,9 @@ def messen(base: Path, *, bis: str, alle_tage: bool = False, issue: int | None =
     hist = historie(roh)
     if hist.empty:
         raise ValueError(f"Keine Rennen bis {bis} gefunden")
-    daten = _daten_kennung(roh)
-    ordner = _stand_ordner(base, {"enddatum": bis, "einstellungen": json.loads(json.dumps(einst)), "code": _code_kennung(),
-                                  "daten": daten}, log)
-    X = _merkmale(base, hist, bis, daten, log)
+    kennung = {"code": _code_kennung(), "daten": _daten_kennung(roh)}
+    ordner = _stand_ordner(base, {"enddatum": bis, "einstellungen": json.loads(json.dumps(einst)), **kennung}, log)
+    X = _merkmale(base, hist, bis, kennung, log)
     X = X[pm.ziel(hist).reindex(X.index).notna()]          # wie power_modell.trainieren
     vorbereitung = time.time() - t0
     modell = Bezugsmodell.laden(ordner / "modell")
@@ -376,6 +380,8 @@ def messen(base: Path, *, bis: str, alle_tage: bool = False, issue: int | None =
         modell = Bezugsmodell.lernen(hist, X, ordner / "modell", einst)
     else:
         log("Bezugsmodell aus dem Zwischenstand.")
+    if not modell.meta["mix"]:
+        log("Achtung: Die Power-Mischung war auf der Validierung nicht besser – bewertet wird nur mit der Regression.")
 
     datum = pd.to_datetime(hist.loc[X.index, "date"])
     alle = sorted(datum[datum >= pd.Timestamp(modell.meta["test_ab"])].unique())

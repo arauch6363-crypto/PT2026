@@ -19,7 +19,9 @@ import vorgriff  # noqa: E402
 import vorhersage_fall as vf  # noqa: E402
 
 BIS = "2025-10-04"
-KLEIN = dict(seeds=2, runden=40, aufwaermen=45, params={"learning_rate": .08, "min_data_in_leaf": 20})
+# force_col_wise: Sonst wählt LightGBM die Rechenweise nach einer Zeitmessung, und zwei Läufe weichen in der letzten Stelle ab
+KLEIN = dict(seeds=2, runden=40, aufwaermen=45,
+             params={"learning_rate": .08, "min_data_in_leaf": 20, "force_col_wise": True})
 STILL = lambda *a, **k: None  # noqa: E731
 
 
@@ -284,6 +286,24 @@ def test_datenkennung_haengt_nicht_am_spaltentyp(daten):
     assert vorgriff._daten_kennung(anders) == vorgriff._daten_kennung(roh)
 
 
+def test_datenkennung_sieht_vertauschte_werte(daten):
+    roh, _ = daten
+    r = roh["pmu_runners"].reset_index(drop=True)
+    getauscht = r.assign(weight_kg=r["weight_kg"].to_numpy()[::-1])
+    assert not getauscht["weight_kg"].equals(r["weight_kg"])
+    assert vorgriff._daten_kennung({**roh, "pmu_runners": getauscht}) != vorgriff._daten_kennung(roh)
+
+
+def test_merkmale_nur_zum_selben_code_stand(tmp_path, monkeypatch):
+    neu = []
+    monkeypatch.setattr(pm, "_merkmale_holen", lambda base, hist, out, X, n, log: (neu.append(n), None))
+    for stand in ({"code": "a", "daten": "x"}, {"code": "a", "daten": "x"}, {"code": "b", "daten": "x"},
+                  {"code": "b", "daten": "y"}, {"code": "b", "daten": "y"}):
+        (modelltests.ordner(tmp_path) / f"merkmale_{BIS}").mkdir(parents=True, exist_ok=True)
+        vorgriff._merkmale(tmp_path, None, BIS, stand, STILL)
+    assert neu == [True, False, True, True, False]
+
+
 def test_schaetzung_nach_dem_ersten_testtag(lauf):
     z = lauf["log"]
     i = next(k for k, x in enumerate(z) if "Geschätzte Gesamtlaufzeit" in x)
@@ -333,6 +353,7 @@ def test_kommentar_nennt_den_naechsten_schritt():
 def test_ergebnis_steht_im_kommentar(lauf):
     text, erg = lauf["erg"]["kommentar"], lauf["erg"]
     assert text.startswith(f"## Vorgriff in TR und ARR: {erg['urteil']}")
+    assert "Probelauf" in text                       # KLEIN weicht vom Bezugsmodell ab
     for teil in (BIS, "4 von 12", "Lernen: ", "Validieren: ", "Testen: ", "seeds = 2", "Code-Stand: ", "Datum: ",
                  "Laufzeit: ", "Power-Mischung (Exponenten ", *vorgriff.FASSUNGEN):
         assert teil in text
