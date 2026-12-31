@@ -343,8 +343,9 @@ pm.neuerungen_testen(BASE, neuerung="keine", seeds=1, bis="2026-12-20", issue=36
 ```
 
 `neuerung` ist ein Name aus `neuerungen.NEUERUNGEN`; dort meldet ein Ticket seine Merkmalsgruppe (Präfixe) oder
-Trainingseinstellung an. „keine“ vergleicht das Bezugsmodell mit sich selbst (Differenz 0, kein Urteil). `bis` ist der letzte
-Renntag, der irgendwo einfließt. Weniger als 5 Seeds oder andere Einstellungen (`einstellungen={"runden": 200}`,
+Trainingseinstellung an, derzeit „Gegner“ (Gegner-Merkmale, #370). „keine“ vergleicht das Bezugsmodell mit sich selbst
+(Differenz 0, kein Urteil). `bis` ist der letzte Renntag, der irgendwo einfließt. Weniger als 5 Seeds oder andere
+Einstellungen (`einstellungen={"runden": 200}`,
 `{"ab": "2025-06-01"}`) machen den Aufruf zum **Probelauf, der nicht zählt**: Er zeigt nur Werte der Validierung. Jedes
 Ergebnis liegt in `auswertung/modelltests/` und geht als Kommentar ins Issue. Dafür braucht `GH_Token` zusätzlich
 „Issues: Read and write“, sonst wird der Text gedruckt. Ein Modell wird nicht gespeichert, `modelle/` bleibt unberührt.

@@ -151,6 +151,8 @@ EINLAUF_GEWICHTE = (1.0, 0.5, 0.25)   # „top3“: Gewicht der Entscheidung um 
 # Merkmalsgruppen der Version 24 (Präfixe), zum Weglassen mit trainieren(…, ohne=…); im Bezugsmodell sind sie enthalten
 NEUE_MERKMALE = {"Karriere": ["karr_"], "Halbwertszeiten 30/365": ["formz30_", "formz365_", "formz_trend"],
                  "Markt-Rating": ["markt_rating"]}
+# Gegner-Merkmale (geg_, #370): wie stark die Gegner im Feld sind, je Rating; abgeschaltet, bis trainieren(gegner=True)
+GEGNER_RATINGS = ("markt_rating", "formz30_arr", "rtr")
 LB_PER_KG = timeform_ratings.LB_PER_KG
 REF_KG = timeform_ratings.REF_WEIGHT_KG
 
@@ -161,7 +163,7 @@ GRUPPEN = [("f1_", "letzter Lauf"), ("f2_", "vorletzter Lauf"), ("f3_", "Lauf da
            ("db200", "ΔB200 A"), ("duel", "Duell"), ("box", "Startbox"), ("early", "Laufstil"), ("pace", "Tempo-Szenario"),
            ("form5_", "Form letzte 5"), ("formz_", "Form zeitgewichtet"), ("formz30_", "Form zeitgewichtet"),
            ("formz365_", "Form zeitgewichtet"), ("formz_trend", "Formtrend"), ("karr_", "Karriere"),
-           ("markt_rating", "Markt-Rating (frühere Endquoten)"), ("form_steig", "Formtrend"),
+           ("markt_rating", "Markt-Rating (frühere Endquoten)"), ("geg_", "Gegner im Feld"), ("form_steig", "Formtrend"),
            ("verlauf5", "Rennverlauf"), ("form5_pos_gegen", "Rennverlauf"), ("form5_pos_mit", "Rennverlauf"),
            ("formz_pos_vb", "Form zeitgewichtet (Verlauf bereinigt)"), ("formz_pos_belag", "Form auf heutigem Belag"),
            ("formz_arr_belag", "Form auf heutigem Belag"), ("formz_belag_n", "Form auf heutigem Belag"),
@@ -1401,11 +1403,84 @@ def _rang_im_feld(X: pd.DataFrame, c: str, r: pd.Series) -> None:
     X[f"{c}_dz"] = v - g.transform("mean")
 
 
-def feld_relativ(X: pd.DataFrame, rennen: pd.Series, datum: pd.Series | None = None) -> pd.DataFrame:
+def _gegner_ratings(X: pd.DataFrame, c: str, r: np.ndarray) -> tuple[pd.Series, pd.Series]:
+    """Rating c je Starter und dasselbe mit dem Mittel der bekannten Ratings im Feld, wo es fehlt. Hat weniger als die
+    Hälfte der Starter das Rating, ist das zweite für das ganze Rennen leer. r: race_id je Zeile."""
+    s = pd.to_numeric(X[c], errors="coerce").astype(float) if c in X else pd.Series(np.nan, index=X.index)
+    g = s.groupby(r)
+    return s, s.fillna(g.transform("mean")).where(2 * g.transform("count") >= g.transform("size"))
+
+
+def gegner_beta(X: pd.DataFrame, rennen, won) -> dict[str, float | None]:
+    """Je Rating s das beta mit Siegchance = Softmax(beta · s) je Rennen (Maximum-Likelihood, nur Rennen mit genau einem
+    Sieger). X: ganze Rennen aus dem Lern-Abschnitt. None, wenn sich beta nicht schätzen lässt."""
+    r = np.asarray(rennen).astype(str)
+    won = pd.to_numeric(pd.Series(np.asarray(won)), errors="coerce").fillna(0).to_numpy(dtype=float)
+    ein_sieger = pd.Series(won).groupby(r).transform("sum").to_numpy() == 1
+    beta: dict[str, float | None] = {}
+    for c in GEGNER_RATINGS:
+        s = _gegner_ratings(X, c, r)[1].to_numpy()
+        ok = ein_sieger & np.isfinite(s)
+        z = _skala_im_rennen(s[ok], r[ok], "roh")
+        sd = float(z.std()) if ok.any() else 0.0            # auf Streuung 1 gebracht, damit das Newton-Verfahren sicher läuft
+        beta[c] = _a_schaetzen(z / sd, won[ok], r[ok]) / sd if sd > 1e-9 else None
+    return beta
+
+
+def gegner_merkmale(X: pd.DataFrame, rennen: pd.Series, beta: dict[str, float | None]) -> pd.DataFrame:
+    """Zwölf Merkmale, wie stark die Gegner im Feld sind (#370). X: ganze Rennen; beta: gegner_beta vom Lern-Abschnitt.
+    Je Rating s aus GEGNER_RATINGS:
+      geg_<s>_chance   beta · s minus ln der Summe von exp(beta · s) über alle Gegner
+      geg_<s>_bester   s minus höchstes s der Gegner (> 0 = Vorsprung des Besten)
+      geg_<s>_dritter  s minus dritthöchstes s der Gegner; leer bei weniger als drei Gegnern
+    Aus markt_rating: geg_nah (Gegner näher als die halbe Streuung), geg_streuung (Standardabweichung der bekannten Ratings
+    im Feld), geg_ohne_rating (Anteil der Gegner ohne Rating, immer gefüllt).
+    Gegner ohne Rating zählen mit dem Mittel der bekannten; eigene Werte eines Pferdes ohne Rating bleiben leer. Hat weniger
+    als die Hälfte der Starter das Rating, ist bis auf geg_ohne_rating alles daraus leer."""
+    r = np.asarray(rennen).astype(str)
+    nr = pd.factorize(r)[0]
+    zeilen = np.split(np.argsort(nr, kind="stable"), np.cumsum(np.bincount(nr))[:-1]) if len(nr) else []
+    F: dict[str, np.ndarray] = {}
+    for c in GEGNER_RATINGS:
+        s, voll = _gegner_ratings(X, c, r)
+        v, b = voll.to_numpy(), beta.get(c)
+        chance, bester, dritter = (np.full(len(v), np.nan) for _ in range(3))
+        for z in zeilen:
+            n = len(z)
+            if n < 2 or np.isnan(v[z[0]]):
+                continue
+            selbst = np.eye(n, dtype=bool)
+            G = np.where(selbst, -np.inf, v[z])             # je Zeile ein Pferd, je Spalte ein Gegner
+            bester[z] = v[z] - G.max(axis=1)
+            if n > 3:
+                dritter[z] = v[z] - np.sort(G, axis=1)[:, -3]
+            if b is not None:
+                E = np.where(selbst, -np.inf, b * v[z])
+                hoch = E.max(axis=1)
+                chance[z] = b * v[z] - hoch - np.log(np.exp(E - hoch[:, None]).sum(axis=1))
+        da = s.notna().to_numpy()
+        for name, w in (("chance", chance), ("bester", bester), ("dritter", dritter)):
+            F[f"geg_{c}_{name}"] = np.where(da, w, np.nan)
+    s, voll = _gegner_ratings(X, "markt_rating", r)
+    v, da, g = voll.to_numpy(), s.notna().to_numpy(), s.groupby(r)
+    streuung = g.transform("std", ddof=0).where(voll.notna()).to_numpy(dtype=float)
+    nah = np.full(len(v), np.nan)
+    for z in zeilen:                                         # 1e-9: Rundung in der letzten Stelle entscheidet nicht
+        nah[z] = ((np.abs(v[z][:, None] - v[z]) < streuung[z] / 2 - 1e-9) & ~np.eye(len(z), dtype=bool)).sum(axis=1)
+    F["geg_nah"] = np.where(da & np.isfinite(v), nah, np.nan)
+    F["geg_streuung"] = streuung
+    anz = g.transform("size").to_numpy()
+    F["geg_ohne_rating"] = (anz - g.transform("count").to_numpy() - ~da) / np.maximum(anz - 1, 1)
+    return pd.DataFrame(F, index=X.index)
+
+
+def feld_relativ(X: pd.DataFrame, rennen: pd.Series, datum: pd.Series | None = None,
+                 gegner: dict[str, float | None] | None = None) -> pd.DataFrame:
     """Je Merkmal aus RELATIV: Rang im Feld (0 = kleinster … 1 = größter Wert, Gleichstand gemittelt) und Abstand zum
     Feldschnitt. Fehlende Werte bleiben NaN und zählen beim Rang und Schnitt nicht mit. rennen: race_id je Zeile von X.
     Dazu Erfahrung im Feld – Anteil der Gegner, die älter sind (feld_aelter) bzw. mehr Starts haben (feld_erfahrener) –
     und mit datum die Jahreszeit (season_doy = Tag im Jahr; z. B. reifen Dreijährige im Lauf der Saison).
+    gegner: beta je Rating (gegner_beta) – dann kommen die Gegner-Merkmale dazu (gegner_merkmale).
     Schnell (Sekunden) – läuft deshalb nach dem Zwischenspeicher, im Training wie in der Karte."""
     X = X.copy()
     r = pd.Series(rennen.to_numpy(), index=X.index).astype(str)
@@ -1423,6 +1498,8 @@ def feld_relativ(X: pd.DataFrame, rennen: pd.Series, datum: pd.Series | None = N
         X[name] = (mehr / (anz - 1)).where(anz > 1)
     if datum is not None:
         X["season_doy"] = pd.to_datetime(pd.Series(np.asarray(datum), index=X.index)).dt.dayofyear.astype(float)
+    if gegner is not None:
+        X = pd.concat([X, gegner_merkmale(X, r, gegner)], axis=1)
     return X
 
 
@@ -2280,7 +2357,7 @@ def trainieren(base: Path | None = None, *, hist: pd.DataFrame | None = None, ou
                segmente: str | None = None, speichern: bool = True, ohne: list[str] | str | None = None,
                abbruch: str = "standard", tracking: bool = False, zweitmodell: bool = True, catboost: bool = True,
                seeds: int | None = None, sieg_varianten: list | None = None, behalten: dict | None = None,
-               log=print) -> dict:
+               gegner: bool = False, log=print) -> dict:
     """Einmal trainieren: Merkmale über die ganze Historie; das erste Jahr (AUFWAERM_TAGE) dient nur als Vorgeschichte,
     die übrigen Renntage zeitlich 60/20/20 (ANTEILE): lernen, validieren (Abbruch, Wahl Regression/Rang, Siegchance-a),
     testen (nur Bericht, gegen den Marktfavoriten und das Rating). Danach auf allen Tagen nach dem Aufwärmen neu lernen
@@ -2317,7 +2394,11 @@ def trainieren(base: Path | None = None, *, hist: pd.DataFrame | None = None, ou
          SIEG_VARIANTEN. Genommen wird die mit dem kleinsten Log-Loss der Power-Mischung auf der Validierung; der
          Bericht („sieg_varianten“) zeigt alle, auch im Test. [("sieg", 63)] = Stand vor Version 24, ohne Vergleich.
     behalten: Dict, das die nur auf dem Lern-Abschnitt gelernten Modelle aufnimmt (für vorgriff_messen; ohne CatBoost und
-         Segment-Modelle), dazu unter „siegchance“ je Starter die Siegchance auf Validierung und Test (neuerungen_testen)."""
+         Segment-Modelle), dazu unter „siegchance“ je Starter die Siegchance auf Validierung und Test (neuerungen_testen):
+         p aus der Power-Mischung, p_power und p_sieg aus den beiden Modellen einzeln.
+    gegner: zusätzlich die Gegner-Merkmale (gegner_merkmale, #370). beta wird nur auf dem Lern-Abschnitt geschätzt und in
+         der Meta-Datei gespeichert; Schluss-Training und Karte benutzen es unverändert. Abgeschaltet, solange der
+         Vergleichslauf nicht „übernehmen“ ergibt."""
     import lightgbm as lgb
     seeds = ENSEMBLE_SEEDS if seeds is None else int(seeds)
     if seeds < 1:
@@ -2334,7 +2415,12 @@ def trainieren(base: Path | None = None, *, hist: pd.DataFrame | None = None, ou
     y = ziel(hist).reindex(X.index)
     ok = y.notna()
     X, y = X[ok], y[ok]
-    X = feld_relativ(X, hist.loc[X.index, "race_id"], hist.loc[X.index, "date"])
+    beta = None
+    if gegner:
+        lern = aufteilung(hist.loc[X.index, "date"], rc.historie_beginn(hist), ab, aufwaermen)["lern"]
+        beta = gegner_beta(X[lern], hist.loc[X.index[lern], "race_id"], hist.loc[X.index[lern], "won"])
+        log("Gegner-Merkmale, beta vom Lern-Abschnitt: " + ", ".join(f"{k} {v}" for k, v in beta.items()))
+    X = feld_relativ(X, hist.loc[X.index, "race_id"], hist.loc[X.index, "date"], gegner=beta)
     X = weglassen(X, ohne, log)
     trk = None
     if tracking:
@@ -2671,9 +2757,11 @@ def trainieren(base: Path | None = None, *, hist: pd.DataFrame | None = None, ou
                          "sieg_a": a_je_art.get("sieg"),
                          "mix": {k: power_mix[k] for k in ("power", "sieg")} if mix_ok else None,
                          "spalten": list(Xk.columns), "stufen": stufen,
-                         "siegchance": {teil_: pd.DataFrame({"race_id": r_, "won": w_, "odds": o_, "p": p_})
-                                        for teil_, r_, w_, o_, p_ in (("valid", rv, won_v, odds_v, pb_v),
-                                                                      ("test", rt_, won_t, odds_t, pb_t))}})
+                         "siegchance": {teil_: pd.DataFrame({"race_id": r_, "won": w_, "odds": o_, "p": p_, "p_power": p1_,
+                                                             **({} if p2_ is None else {"p_sieg": p2_})})
+                                        for teil_, r_, w_, o_, p_, p1_, p2_ in (
+                                            ("valid", rv, won_v, odds_v, pb_v, p1_v, p2_v),
+                                            ("test", rt_, won_t, odds_t, pb_t, p1_t, p2_t))}})
     if not speichern:
         log("Nicht gespeichert.")
         return bericht
@@ -2728,7 +2816,7 @@ def trainieren(base: Path | None = None, *, hist: pd.DataFrame | None = None, ou
     for alt in (MORGEN_ALT, MORGEN_META_ALT):            # früheres Kombi-Modell mit Morgenquote: nicht mehr genutzt
         (ordner / alt).unlink(missing_ok=True)
     meta = {"spalten": list(Xk.columns), "stufen": stufen, "art": sieger, "laeufe": laeufe_datei, "segmente": seg_meta, "zweit": zweit_meta,
-            "cat": cat_meta, "power_mix": mix_meta,
+            "cat": cat_meta, "power_mix": mix_meta, "gegner": {"beta": beta} if gegner else None,
             "kommentar_schicht": kom.get("gewichte") if kom.get("uebernommen") else None,
             "prognose_schicht": prog.get("gewichte") if prog.get("uebernommen") else None,
             "bericht": {k: v for k, v in bericht.items() if k != "je_rennen"},
@@ -3161,7 +3249,8 @@ def vorhersage(hist: pd.DataFrame, heute_zeilen: pd.DataFrame, modell: dict, log
         alle = pd.concat([hist, hz], axis=0, sort=False)
     heute = pd.Series(alle.index.isin(hz.index), index=alle.index)
     X = merkmale(alle, ziel_maske=heute, heute=heute, log=log)
-    X = feld_relativ(X, alle.loc[X.index, "race_id"], alle.loc[X.index, "date"])
+    X = feld_relativ(X, alle.loc[X.index, "race_id"], alle.loc[X.index, "date"],
+                     gegner=(modell["meta"].get("gegner") or {}).get("beta"))     # nur, wenn das Modell damit gelernt hat
     X0 = X                                           # ohne Tracking-Wert (das Value-Modell hat sein eigenes Teilmodell)
     if modell.get("tracking"):                       # Tracking-Wert mit dem gespeicherten Teilmodell
         X = tracking_anwenden(X0, alle.loc[X.index, "race_id"], modell["tracking"])
