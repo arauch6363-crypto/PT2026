@@ -28,10 +28,10 @@ def test_gewicht_nach_der_formel():
     assert pm.zeitgewicht(tage, None) is None
 
 
-@pytest.mark.parametrize("falsch", [0, -5])
-def test_halbwertszeit_muss_positiv_sein(falsch):
+@pytest.mark.parametrize("falsch", [{"halbwertszeit": 0}, {"halbwertszeit": -5}, {"halbwertszeit": 365, "segmente": "racetype"}])
+def test_halbwertszeit_pruefung(falsch):
     with pytest.raises(ValueError, match="halbwertszeit"):
-        pm.trainieren(halbwertszeit=falsch, log=STILL)
+        pm.trainieren(**falsch, log=STILL)
 
 
 @pytest.fixture
@@ -100,7 +100,7 @@ def test_testwerte_erst_auf_abruf(hist, X, monkeypatch, mischung):              
     assert set(b) == {"aufteilung", "test_ab", "validierung"} and set(spaeter["siegchance"]) == {"valid"}
     assert all(a[k] == b[k] for k in b) and bool(sofort["mix"]) == mischung
     pd.testing.assert_frame_equal(spaeter["siegchance"]["valid"], sofort["siegchance"]["valid"], check_exact=True)
-    pd.testing.assert_frame_equal(spaeter["testen"](), sofort["siegchance"]["test"], check_exact=True)
+    pd.testing.assert_frame_equal(spaeter["test_rechnen"](), sofort["siegchance"]["test"], check_exact=True)
 
 
 def test_testwerte_auf_abruf_nur_ohne_speichern(hist, X, tmp_path):                                    # noqa: F811
@@ -127,7 +127,7 @@ def nachbau(monkeypatch, tmp_path, github):                                     
             n["ablauf"].append(f"test {h}")
             return tafel(np.random.default_rng(0).uniform(.4, .7, 200) + (.01 if h else 0))
         behalten.update({"siegchance": {"valid": tafel(np.full(50, n["valid"][h]))}, "mix": {"power": .3, "sieg": .7},
-                         "spalten": ["a"], "testen": testen})
+                         "spalten": ["a"], "test_rechnen": testen})
         return {"aufteilung": {"lernen": "L", "validieren": "V", "testen": "T"}}
     monkeypatch.setattr(pm, "trainieren", trainieren)
     echt = modelltests.festhalten
@@ -196,7 +196,13 @@ def test_wahl_haengt_nur_von_der_validierung_ab(tmp_path, monkeypatch, github): 
     vorher = abdruck(base)
     monkeypatch.setitem(neuerungen.NEUERUNGEN, "Zeitverfall", neuerungen.Neuerung(halbwertszeiten=(5, 20)))
     monkeypatch.setattr(vorgriff, "BEZUG", {**vorgriff.BEZUG, **KLEIN})
-    monkeypatch.setattr(neuerungen, "halbwertszeit_waehlen", lambda v, echt=neuerungen.halbwertszeit_waehlen: (20, echt(v)[1]))
+    echt, gewaehlt = neuerungen.halbwertszeit_waehlen, []
+
+    def waehlen(valid):                                        # echte Wahl merken, dann 20 Tage, damit der Testlauf stattfindet
+        wahl, logloss = echt(valid)
+        gewaehlt.append(wahl)
+        return 20, logloss
+    monkeypatch.setattr(neuerungen, "halbwertszeit_waehlen", waehlen)
     testen = lambda: pm.neuerungen_testen(base, neuerung="Zeitverfall", bis=BIS, seeds=2, issue=371, token=TOKEN, log=STILL)
     a = testen()
     ab = a["kommentar"].split("- Testen: ")[1][:10]
@@ -211,6 +217,7 @@ def test_wahl_haengt_nur_von_der_validierung_ab(tmp_path, monkeypatch, github): 
     monkeypatch.setattr(vorgriff, "historie", anders)
     b = testen()
     assert a["wahl"]["logloss_valid"] == b["wahl"]["logloss_valid"] and len(set(a["wahl"]["logloss_valid"].values())) == 3
+    assert gewaehlt[0] == gewaehlt[1]
     assert a["vergleich"] != b["vergleich"] and a["vergleich"]["rennen"] > 20 and a["urteil"]
     assert set(a["vergleich"]["teile"]) == {"regression", "sieg"} and len(github["anfragen"]) == 4
     assert abdruck(base) == vorher                             # Live-Betrieb unberührt

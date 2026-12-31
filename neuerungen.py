@@ -68,14 +68,14 @@ def _probelauf_gruende(einst: dict) -> list[str]:
 
 def _lernen(hist: pd.DataFrame, X: pd.DataFrame, einst: dict, ohne: tuple[str, ...] = (), test_spaeter: bool = False) -> dict:
     """Modell nur auf dem Lern-Abschnitt lernen: Siegchancen auf Validierung und Test, Abschnitte, Mischung, Spalten.
-    test_spaeter: Statt der Siegchancen im Test gibt es „testen“, das sie erst beim Aufruf rechnet."""
+    test_spaeter: Statt der Siegchancen im Test gibt es „test_rechnen“, das sie erst beim Aufruf rechnet."""
     m: dict = {}
     einst = {**einst, "params": {**RECHENWEISE, **(einst.get("params") or {})}}
     if test_spaeter:
         einst["test_spaeter"] = True
     b = pm.trainieren(hist=hist, X=X, art="regression", catboost=False, speichern=False, behalten=m, ohne=list(ohne),
                       log=lambda *a, **k: None, **einst)
-    return {"abschnitte": b["aufteilung"], **{k: m[k] for k in ("siegchance", "mix", "spalten", "testen") if k in m}}
+    return {"abschnitte": b["aufteilung"], **{k: m[k] for k in ("siegchance", "mix", "spalten", "test_rechnen") if k in m}}
 
 
 def halbwertszeit_text(tage: int | None) -> str:
@@ -250,7 +250,7 @@ def testen(base: Path, *, neuerung: str, bis: str, issue: int | None = None, tok
         n = replace(n, training={**n.training, "halbwertszeit": beste})
         if not probelauf:                                # erst jetzt: Testwerte beider Modelle
             for x in (bezug, neu):
-                x["siegchance"]["test"] = x["testen"]()
+                x["siegchance"]["test"] = x["test_rechnen"]()
     else:
         log(f"Bezugsmodell mit Neuerung „{neuerung}“ lernen …")
         neu = _lernen(hist, X, {**einst, **n.training}, andere)
