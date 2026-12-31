@@ -6,7 +6,8 @@ dieselbe Funktion auf (ergaenzen). Einstellungen, die eine Gruppe aus Daten sch�
 stehen mit dem Modell in der Meta-Datei („historie“), und die Karte rechnet nur, was dort steht.
 
 Neue Gruppe: Gruppe in GRUPPEN eintragen, dann in neuerungen.NEUERUNGEN mit Neuerung(historie=("name",)) anmelden. Eine
-übernommene Gruppe kommt in VORGABE. Für einen lesbaren Namen in der Karte: Präfix in power_modell.GRUPPEN."""
+übernommene Gruppe kommt in VORGABE; vorgriff_messen kennt solche Gruppen noch nicht und bricht dann ab. Jede Gruppe braucht
+einen Test „Karte = Training“ (Muster: tests/test_historie_merkmale.py), denn nur er zeigt einen Vorgriff. Für einen lesbaren Namen in der Karte: Präfix in power_modell.GRUPPEN."""
 from __future__ import annotations
 
 import json
@@ -69,9 +70,12 @@ def ergaenzen(X: pd.DataFrame, h: pd.DataFrame, angaben: dict[str, dict] | None,
         neu = GRUPPEN[n].rechnen(h, maske, heute, a["einstellungen"])
         doppelt = [c for c in neu if c in X]
         fehlt = [c for c in a["relativ"] if c not in neu]
-        if doppelt or fehlt or not X.index.isin(neu.index).all():
-            raise ValueError(f"Merkmalsgruppe „{n}“: " + (f"Spalten schon vorhanden: {', '.join(doppelt)}" if doppelt else
-                             f"relativ genannt, aber nicht gerechnet: {', '.join(fehlt)}" if fehlt else "Zeilen fehlen"))
+        if doppelt:
+            raise ValueError(f"Merkmalsgruppe „{n}“: Spalten schon vorhanden: {', '.join(doppelt)}")
+        if fehlt:
+            raise ValueError(f"Merkmalsgruppe „{n}“: relativ genannt, aber nicht gerechnet: {', '.join(fehlt)}")
+        if not X.index.isin(neu.index).all():
+            raise ValueError(f"Merkmalsgruppe „{n}“: Zeilen fehlen")
         X = pd.concat([X, neu.reindex(X.index)], axis=1)
     return X
 

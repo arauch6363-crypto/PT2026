@@ -335,7 +335,7 @@ erg = pm.trainieren(BASE, ab="2024-01-01")   # schnell: Merkmale aus BASE/modell
 **Eine Neuerung prüfen** (#368, [ADR 0005](docs/adr/0005-neuerungen-am-power-modell-ein-testlauf.md)): Der Vergleichslauf lernt das Bezugsmodell (alle Merkmale der
 Version 24, Regression und „top3“ mit 31 Blättern, 5 Seeds, ohne CatBoost) einmal ohne und einmal mit genau einer Neuerung
 und vergleicht den Log-Loss der Siegchance gepaart je Rennen. Zuerst auf der Validierung: Ist die Differenz dort nicht < 0,
-lautet das Urteil „verwerfen“ und der Testlauf entfällt. Sonst folgt – nachdem dieses Ergebnis festgehalten und gepostet ist – der
+lautet das Urteil „verwerfen“ und der Testlauf entfällt. Sonst folgt – nachdem dieses Ergebnis abgelegt und gepostet (ohne Token: gedruckt) ist – der
 Testlauf mit eigenem Kommentar: z ≤ −2,7 übernehmen, bis −1,6 unklar, sonst verwerfen.
 
 ```python

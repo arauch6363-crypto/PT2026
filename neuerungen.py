@@ -11,8 +11,9 @@ Ablauf
    Neuerung dort nicht besser (Differenz < 0), lautet das Urteil „verwerfen“ und der Testlauf entfällt.
 4. Testlauf: derselbe Vergleich auf den Testrennen, Urteil, wieder festhalten. Vorher erscheinen nirgends Testwerte.
 
-„keine“ und Probeläufe haben keine Hürde. Probelauf („zählt nicht“): weniger als 5 Seeds oder andere Einstellungen als das Bezugsmodell (weniger Bäume, gekürzte
-Daten …). Er zeigt nur Werte der Validierung, damit der Test nicht verbraucht wird.
+„keine“ und Probeläufe haben keine Hürde. Probelauf („zählt nicht“): weniger als 5 Seeds oder andere Einstellungen als
+das Bezugsmodell (weniger Bäume, gekürzte Daten …). Er zeigt nur Werte der Validierung, damit der Test nicht verbraucht
+wird.
 """
 from __future__ import annotations
 

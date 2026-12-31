@@ -87,6 +87,14 @@ def je_lauf(h):
     return h[~h["extern"]].set_index(["race_id", "horse_id"])[["tr", "tr_gedeckelt", "arr"]].sort_index()
 
 
+def test_gruppen_aus_der_historie_brechen_ab(tmp_path, monkeypatch):
+    with pytest.raises(NotImplementedError, match="Form"):
+        pm.vorgriff_messen(tmp_path, bis=BIS, einstellungen={"historie": ["Form"]}, log=STILL)
+    monkeypatch.setattr(vorgriff.historie_merkmale, "VORGABE", ("Form",))
+    with pytest.raises(NotImplementedError, match="Form"):
+        messen(tmp_path)
+
+
 # ---- Saubere Ratings ------------------------------------------------------------------------------------------------
 @pytest.mark.parametrize("tag", ["2025-09-07", "2025-09-25"])
 def test_sauber_ist_der_stand_vom_vortag(lauf, daten, tag):
