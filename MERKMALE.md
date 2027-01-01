@@ -151,8 +151,8 @@ Markt-Rating (Version 24), feldstärke-bereinigt aus den Endquoten **früherer**
 - Das ist indirekt Marktinformation, wie schon `f1_pm`, `f1_odds` und `form5_ue`. Die Quote des **heutigen** Rennens
   geht weiterhin nicht ein.
 
-Können von Jockey und Trainer bei gleichem Pferd (`gem_…`, #383, `koennen.py`; **abgeschaltet**, bis der Vergleichslauf
-„Jockey und Trainer“ mit „übernehmen“ endet). Die Scores belohnen auch gute Pferde; hier zählt je Lauf nur der Rest aus dem
+Können von Jockey und Trainer bei gleichem Pferd (`gem_…`, #383, `koennen.py`; **abgeschaltet**: Im Test „unklar“, z = −1,95;
+einmal wiederholen, sobald drei Monate neue Renntage da sind, also ab dem 20.03.2027). Die Scores belohnen auch gute Pferde; hier zählt je Lauf nur der Rest aus dem
 Kalman-Rating (`kalman.py`): Leistung minus Effekt des Rennens minus Stärke des Pferdes vor dem Rennen.
 - Zu jedem Monatsbeginn werden die Beiträge aller Jockeys und Trainer gemeinsam geschätzt, aus den gewerteten Läufen der
   730 Tage davor (Halbwertszeit 365 Tage), je Rennen um das Mittel bereinigt und zur 0 geschrumpft.
@@ -416,9 +416,10 @@ Trend und Klasse:
   CatBoost). Urteil nach ADR 0005: Ist die Differenz auf der Validierung nicht < 0, „verwerfen“ ohne
   Testlauf; sonst im Test z ≤ −2,7 übernehmen, bis −1,6 unklar, sonst verwerfen. Das Ergebnis steht im Issue,
   dazu – ohne Einfluss auf das Urteil – die Wirkung getrennt für Regression und Sieg-Modell und nach Zahl der
-  früheren Läufe (ohne, 1–3, 4–10, über 10). Angemeldet: „Jockey und Trainer“ (#383). Verworfen: Gegner-Merkmale (#370),
+  früheren Läufe (ohne, 1–3, 4–10, über 10). Unklar, abgeschaltet: „Jockey und Trainer“
+  (#383: im Test z = −1,95). Verworfen: Gegner-Merkmale (#370),
   Zeitverfall der Trainingszeilen (#371: „ohne“ gewann auf der Validierung, kein Testlauf),
-  Merkmale aus dem Kalman-Rating (#382: im Test z = −1,02; die Rechnung bleibt für #383 in `kalman.py`).
+  Merkmale aus dem Kalman-Rating (#382: im Test z = −1,02; die Rechnung in `kalman.py` bleibt, weil #383 sie braucht).
 - **Merkmale aus der Historie** (`historie_merkmale.py`): Gruppen, die Tag für Tag aus früheren Läufen entstehen und nach dem
   Zwischenspeicher ergänzt werden, in Training, Vergleichslauf und Karte mit derselben Funktion. Zurzeit eine,
   abgeschaltet: „Jockey und Trainer“ (`gem_…`, #383).

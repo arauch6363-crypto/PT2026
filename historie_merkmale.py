@@ -32,7 +32,7 @@ class Gruppe:
 
 
 GRUPPEN: dict[str, Gruppe] = {
-    "Jockey und Trainer": Gruppe(koennen.rechnen, koennen.schaetzen)}        # #383, abgeschaltet
+    "Jockey und Trainer": Gruppe(koennen.rechnen, koennen.schaetzen)}        # #383: unklar, abgeschaltet
 VORGABE: tuple[str, ...] = ()          # übernommene Gruppen: lernt power_modell.trainieren ohne weitere Angabe mit
 
 

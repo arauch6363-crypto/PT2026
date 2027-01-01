@@ -10,7 +10,7 @@ bekannte Längen zählt nicht, ebenso externe Läufe (PMH/Ausland): Von ihnen ke
 
 Ein neues Pferd startet mit dem Mittel früherer Starter in Rennen gleicher Preisgeld- und Altersklasse.
 
-Die Merkmale daraus (kal_…) sind verworfen (#382: im Test z = −1,02). Die Rechnung bleibt bis zum Ergebnis von #383: koennen.py
+Die Merkmale daraus (kal_…) sind verworfen (#382: im Test z = −1,02). Die Rechnung bleibt, solange es #383 gibt: koennen.py
 baut auf dem Rest je Lauf auf (Leistung minus Rennen minus Stärke vor dem Rennen).
 
     d = vorbereiten(h, heute)
