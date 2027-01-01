@@ -51,7 +51,8 @@ class Neuerung:
 
 # Hier melden Tickets ihre Neuerung an. „keine“: das Bezugsmodell gegen sich selbst. Angemeldete Merkmalsgruppen fehlen im
 # Bezugsmodell, auch wenn eine andere Neuerung geprüft wird. Eine übernommene wird hier ausgetragen und gehört dann dazu
-NEUERUNGEN = {"keine": Neuerung()}
+NEUERUNGEN = {"keine": Neuerung(),
+              "Jockey und Trainer": Neuerung(historie=("Jockey und Trainer",))}      # #383
 # Teilmodelle der Power-Mischung, einzeln berichtet: Spalte der Siegchance -> Schlüssel im Vergleich
 TEILMODELLE = {"p_power": "regression", "p_sieg": "sieg"}
 # Wirkung nach Zahl der früheren Läufe des Starters, nur berichtet (#382): Name -> von, bis

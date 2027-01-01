@@ -16,6 +16,8 @@ from dataclasses import dataclass
 
 import pandas as pd
 
+import koennen
+
 
 @dataclass(frozen=True)
 class Gruppe:
@@ -29,7 +31,8 @@ class Gruppe:
     relativ: tuple[str, ...] = ()
 
 
-GRUPPEN: dict[str, Gruppe] = {}
+GRUPPEN: dict[str, Gruppe] = {
+    "Jockey und Trainer": Gruppe(koennen.rechnen, koennen.schaetzen)}        # #383, abgeschaltet
 VORGABE: tuple[str, ...] = ()          # übernommene Gruppen: lernt power_modell.trainieren ohne weitere Angabe mit
 
 
