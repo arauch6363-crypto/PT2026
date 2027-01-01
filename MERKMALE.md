@@ -151,24 +151,6 @@ Markt-Rating (Version 24), feldstärke-bereinigt aus den Endquoten **früherer**
 - Das ist indirekt Marktinformation, wie schon `f1_pm`, `f1_odds` und `form5_ue`. Die Quote des **heutigen** Rennens
   geht weiterhin nicht ein.
 
-Kalman-Rating (`kal_…`, #382, `kalman.py`; **abgeschaltet**, bis der Vergleichslauf „Kalman“ mit „übernehmen“ endet). Stärke
-je Pferd **und** ihre Unsicherheit aus den Längen zum Sieger: Ohne Rennen wächst die Unsicherheit, und je unsicherer das
-Rating, desto stärker zählt der nächste Lauf (RTR lernt immer gleich schnell). Stand vor dem Renntag:
-- Messwert je Lauf: minus Wurzel der Längen zum Sieger (gedeckelt; ausgeritten, also über 10 Längen, oder nicht im Ziel =
-  Deckel) plus gamma × (Gewicht − Ø Gewicht des Feldes). Verglichen wird nur innerhalb des Rennens (gemeinsamer Effekt).
-- Es zählen Läufe der PMU-Historie aus Rennen, in denen mindestens zwei Pferde bekannte Längen haben; Plätze ohne bekannte
-  Längen und externe Läufe (PMH/Ausland) zählen nicht.
-- `kal_mu` – Stärke; auch relativ zum Feld (`_rk`/`_dz`). Ein neues Pferd startet mit dem Mittel früherer Starter in Rennen
-  gleicher Preisgeld- und Altersklasse.
-- `kal_sd` – Unsicherheit (Standardabweichung); ein neues Pferd hat die volle, mehr wird es auch nach langer Pause nicht.
-- `kal_ue` – standardisierte Überraschung im letzten gewerteten Lauf (> 0: besser als erwartet); leer ohne Lauf.
-  `kal_ue3` – Mittel der letzten drei.
-- `kal_netto` – `kal_mu` minus gamma × (heutiges Gewicht − Ø des Feldes); auch relativ zum Feld.
-- Zuwachs und Startwert der Unsicherheit, Messrauschen, gamma (auch 0) und Deckel werden durch Vorhersage des jeweils nächsten
-  Laufs nur auf dem Lern-Abschnitt gewählt und stehen in der Meta-Datei unter `historie`.
-- Treiber der Karte: Gruppe „Kalman-Rating (Stärke und Unsicherheit)“, sobald ein Modell damit gelernt ist. Das Value-Modell
-  nutzt diese Merkmale nicht.
-
 Form auf dem heutigen Belag (Version 22; PSF gegen Gras – im Herbst und Frühjahr wechselt der Belag, die Form stammt
 dann meist vom anderen):
 - `formz_pos_belag` / `formz_arr_belag` – zeitgewichtete Form wie `formz_pos` / `formz_arr`, nur aus Läufen auf dem
@@ -417,11 +399,11 @@ Trend und Klasse:
   CatBoost). Urteil nach ADR 0005: Ist die Differenz auf der Validierung nicht < 0, „verwerfen“ ohne
   Testlauf; sonst im Test z ≤ −2,7 übernehmen, bis −1,6 unklar, sonst verwerfen. Das Ergebnis steht im Issue,
   dazu – ohne Einfluss auf das Urteil – die Wirkung getrennt für Regression und Sieg-Modell und nach Zahl der
-  früheren Läufe (ohne, 1–3, 4–10, über 10). Angemeldet: „Kalman“ (#382). Verworfen: Gegner-Merkmale (#370),
-  Zeitverfall der Trainingszeilen (#371: „ohne“ gewann auf der Validierung, kein Testlauf).
+  früheren Läufe (ohne, 1–3, 4–10, über 10). Verworfen: Gegner-Merkmale (#370),
+  Zeitverfall der Trainingszeilen (#371: „ohne“ gewann auf der Validierung, kein Testlauf),
+  Merkmale aus dem Kalman-Rating (#382: im Test z = −1,02; die Rechnung bleibt für #383 in `kalman.py`).
 - **Merkmale aus der Historie** (`historie_merkmale.py`): Gruppen, die Tag für Tag aus früheren Läufen entstehen und nach dem
-  Zwischenspeicher ergänzt werden, in Training, Vergleichslauf und Karte mit derselben Funktion. Zurzeit eine,
-  abgeschaltet: „Kalman“ (`kal_…`, #382).
+  Zwischenspeicher ergänzt werden, in Training, Vergleichslauf und Karte mit derselben Funktion. Zurzeit gibt es keine.
 - **Zwischenspeicher:** Einer Merkmalsdatei der Version 23 werden nur die neuen Spalten angehängt (Minuten); neue Renntage
   brauchen wie bisher `neu=True`.
 
