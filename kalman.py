@@ -22,6 +22,7 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
+NULLTAG = pd.Timestamp("2000-01-01")                  # Tage werden ab hier gezählt
 # Zur Wahl auf dem Lern-Abschnitt. Startwert und Zuwachs im Verhältnis zum Messrauschen, das sich danach ausrechnen lässt
 DECKEL = (5.0, 10.0, 15.0, 20.0)                     # Längen
 GAMMA = (0.0, 0.025, 0.05, 0.1, 0.15, 0.2)           # Wurzel-Längen je kg
@@ -31,7 +32,7 @@ PREIS_GRENZEN = (10_000, 15_000, 20_000, 30_000, 50_000, 100_000)     # Preisgel
 
 
 @dataclass(frozen=True)
-class _Laeufe:
+class Laeufe:
     """Historie nach Tag, Rennen und Startnummer sortiert; gewertete Läufe zusätzlich als Positionen „lauf“."""
     index: pd.Index             # Index der Historie in dieser Reihenfolge
     tag: np.ndarray             # Tage seit 2000
@@ -54,7 +55,7 @@ class Stand:
     streuung: np.ndarray        # Varianz von Stärke und Messrauschen zusammen
 
 
-def vorbereiten(h: pd.DataFrame, heute: pd.Series) -> _Laeufe:
+def vorbereiten(h: pd.DataFrame, heute: pd.Series) -> Laeufe:
     import power_modell as pm                         # erst hier: power_modell lädt über historie_merkmale auch diese Datei
     h = h.assign(date=pd.to_datetime(h["date"]), race_id=h["race_id"].astype(str),
                  _heute=heute.reindex(h.index).fillna(False).astype(bool))
@@ -75,14 +76,14 @@ def vorbereiten(h: pd.DataFrame, heute: pd.Series) -> _Laeufe:
     preis = zahl("prize_eur")
     preisklasse = np.where(preis.notna(), np.searchsorted(PREIS_GRENZEN, preis, side="right"), -1)
     kg = zahl("weight_kg")
-    return _Laeufe(index=h.index, tag=(h["date"] - pd.Timestamp("2000-01-01")).dt.days.to_numpy(),
-                   pferd=pd.factorize(h["horse_id"].astype(str))[0],
-                   klasse=pd.MultiIndex.from_arrays([preisklasse, pd.Series(gruppe, dtype=object).fillna("?")]).factorize()[0],
-                   kg=(kg - kg.groupby(r).transform("mean")).fillna(0.0).to_numpy(), laengen=laengen.to_numpy(), lauf=lauf,
-                   rennen=np.flatnonzero(neu), je_lauf=np.cumsum(neu) - 1)
+    return Laeufe(index=h.index, tag=(h["date"] - NULLTAG).dt.days.to_numpy(),
+                  pferd=pd.factorize(h["horse_id"].astype(str))[0],
+                  klasse=pd.MultiIndex.from_arrays([preisklasse, pd.Series(gruppe, dtype=object).fillna("?")]).factorize()[0],
+                  kg=(kg - kg.groupby(r).transform("mean")).fillna(0.0).to_numpy(), laengen=laengen.to_numpy(), lauf=lauf,
+                  rennen=np.flatnonzero(neu), je_lauf=np.cumsum(neu) - 1)
 
 
-def filtern(d: _Laeufe, *, gamma, deckel: float, start_varianz: float, zuwachs_je_tag: float,
+def filtern(d: Laeufe, *, gamma, deckel: float, start_varianz: float, zuwachs_je_tag: float,
             mess_varianz: float) -> Stand:
     """Kalman-Filter über die ganze Historie, Tag für Tag: erst den Stand aller Starter ablesen, dann mit den Ergebnissen des
     Tages weiterrechnen. gamma: ein Wert oder mehrere; Varianzen und Gewichte des Filters hängen nicht davon ab."""

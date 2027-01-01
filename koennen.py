@@ -35,7 +35,7 @@ _EIGENE = ("schrumpfung_jockey", "schrumpfung_trainer")       # übrige Einstell
 @dataclass(frozen=True)
 class _Daten:
     """Historie in der Reihenfolge von kalman.vorbereiten. Jockey und Trainer als laufende Nummer, unbekannt = −1."""
-    d: kalman._Laeufe
+    d: kalman.Laeufe
     monat: np.ndarray           # Beginn des Monats je Zeile, gezählt wie d.tag
     jockey: np.ndarray
     trainer: np.ndarray
@@ -51,11 +51,11 @@ class _Gleichung:
     trainer: np.ndarray
     A: np.ndarray
     b: np.ndarray
-    ritte: np.ndarray           # Gewichte je Jockey (alle Nummern, letzte = unbekannt = 0)
+    gewicht_jockey: np.ndarray  # Summe der Gewichte je Jockey (alle Nummern, letzte = unbekannt = 0)
     n_trainer: int
 
 
-def _im_rennen(d: kalman._Laeufe, wert: np.ndarray) -> np.ndarray:
+def _im_rennen(d: kalman.Laeufe, wert: np.ndarray) -> np.ndarray:
     """Werte je gewertetem Lauf minus Mittel ihres Rennens."""
     if not len(wert):
         return wert
@@ -66,10 +66,10 @@ def _vorbereiten(h: pd.DataFrame, heute: pd.Series, rating: dict) -> _Daten:
     d = kalman.vorbereiten(h, heute)
     rest = kalman.filtern(d, **rating).rest[:, 0]
     h = h.loc[d.index]
-    nummer = lambda c: (pd.factorize(h[c].astype(object).where(h[c].notna(), None))[0] if c in h
+    nummer = lambda c: (pd.factorize(h[c].astype(object).where(h[c].notna() & h[c].ne(""), None))[0] if c in h
                         else np.full(len(h), -1))
     beginn = pd.to_datetime(h["date"]).dt.to_period("M").dt.start_time
-    return _Daten(d=d, monat=(beginn - pd.Timestamp("2000-01-01")).dt.days.to_numpy(), jockey=nummer("jockey_key"),
+    return _Daten(d=d, monat=(beginn - kalman.NULLTAG).dt.days.to_numpy(), jockey=nummer("jockey_key"),
                   trainer=nummer("trainer_key"), rest=rest, rest_mitte=_im_rennen(d, rest),
                   heute=heute.reindex(d.index).fillna(False).to_numpy(dtype=bool))
 
@@ -95,12 +95,12 @@ def _gleichung(q: _Daten, beginn: int) -> _Gleichung:
     A = (Z.T @ (Z * w[:, None]) - C.T @ (C * w_r[:, None])).toarray()
     bekannt = q.jockey[i] >= 0
     return _Gleichung(*namen, A=A, b=Z.T @ (w * q.rest_mitte[a:b]), n_trainer=int(q.trainer.max(initial=-1)) + 1,
-                      ritte=np.bincount(q.jockey[i][bekannt], w[bekannt], minlength=int(q.jockey.max(initial=-1)) + 2))
+                      gewicht_jockey=np.bincount(q.jockey[i][bekannt], w[bekannt], minlength=int(q.jockey.max(initial=-1)) + 2))
 
 
 def _beitraege(g: _Gleichung, schrumpfung_jockey: float, schrumpfung_trainer: float) -> tuple[np.ndarray, np.ndarray]:
     """Beitrag je Jockey- und je Trainer-Nummer. Der letzte Platz ist 0 und gehört den Unbekannten (Nummer −1)."""
-    jockey, trainer = np.zeros(len(g.ritte)), np.zeros(g.n_trainer + 1)
+    jockey, trainer = np.zeros(len(g.gewicht_jockey)), np.zeros(g.n_trainer + 1)
     if len(g.b):
         from scipy.linalg import solve
         nj = len(g.jockeys)
@@ -110,7 +110,7 @@ def _beitraege(g: _Gleichung, schrumpfung_jockey: float, schrumpfung_trainer: fl
     return jockey, trainer
 
 
-def _letzte(d: kalman._Laeufe, laeufe: np.ndarray, k: int) -> np.ndarray:
+def _letzte(d: kalman.Laeufe, laeufe: np.ndarray, k: int) -> np.ndarray:
     """Je Zeile die letzten k der genannten Läufe desselben Pferdes vor dem Renntag, als Stelle in laeufe (Spalte 0 = letzter);
     −1 = keiner."""
     weite = int(d.tag.max(initial=0)) + 1
@@ -149,7 +149,7 @@ def rechnen(h: pd.DataFrame, ziel_maske: pd.Series, heute: pd.Series, einstellun
         if len(d.lauf):
             ohne_jockey = np.where(f >= 0, q.rest[f] - jockey[q.jockey[d.lauf[f]]], 0.0)
             mittel[anzahl > 0] = ohne_jockey.sum(axis=1)[anzahl > 0] / anzahl[anzahl > 0]
-        aus.iloc[z] = np.column_stack([heutiger, g.ritte[q.jockey[z]], trainer[q.trainer[z]], wechsel, mittel])
+        aus.iloc[z] = np.column_stack([heutiger, g.gewicht_jockey[q.jockey[z]], trainer[q.trainer[z]], wechsel, mittel])
     return aus.loc[ziel_maske[ziel_maske].index]
 
 

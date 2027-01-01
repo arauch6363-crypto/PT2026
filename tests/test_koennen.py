@@ -148,6 +148,8 @@ def test_unbekannte_haben_beitrag_und_gewicht_null():
     assert (neu[["gem_jockey", "gem_jockey_w", "gem_trainer"]] == 0).all().all()
     assert neu["gem_wechsel"].iloc[0] == pytest.approx(-alt["gem_jockey"]) and alt["gem_jockey"] > 0
     assert np.isnan(alt["gem_wechsel"]) and np.isnan(alt["gem_form"])            # Debütant mit bekanntem Jockey
+    pd.testing.assert_frame_equal(rechnen(h.fillna({"jockey_key": "", "trainer_key": ""}).astype(
+        {"jockey_key": "string", "trainer_key": "string"})), aus)                # leerer Name = unbekannt
     ohne = rechnen(h.drop(columns=["jockey_key", "trainer_key"]))
     assert (ohne[["gem_jockey", "gem_jockey_w", "gem_trainer"]] == 0).all().all() and ohne["gem_form"].iloc[3] > 0
 
