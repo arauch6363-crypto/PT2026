@@ -151,6 +151,23 @@ Markt-Rating (Version 24), feldstärke-bereinigt aus den Endquoten **früherer**
 - Das ist indirekt Marktinformation, wie schon `f1_pm`, `f1_odds` und `form5_ue`. Die Quote des **heutigen** Rennens
   geht weiterhin nicht ein.
 
+Können von Jockey und Trainer bei gleichem Pferd (`gem_…`, #383, `koennen.py`; **abgeschaltet**, bis der Vergleichslauf
+„Jockey und Trainer“ mit „übernehmen“ endet). Die Scores belohnen auch gute Pferde; hier zählt je Lauf nur der Rest aus dem
+Kalman-Rating (`kalman.py`): Leistung minus Effekt des Rennens minus Stärke des Pferdes vor dem Rennen.
+- Zu jedem Monatsbeginn werden die Beiträge aller Jockeys und Trainer gemeinsam geschätzt, aus den gewerteten Läufen der
+  730 Tage davor (Halbwertszeit 365 Tage), je Rennen um das Mittel bereinigt und zur 0 geschrumpft.
+- `gem_jockey` / `gem_trainer` – Beitrag des heutigen Jockeys / Trainers (Wurzel-Längen; > 0: besser als vom Pferd
+  erwartet); unbekannt = 0.
+- `gem_jockey_w` – Summe der Gewichte seiner Ritte; unbekannt = 0.
+- `gem_wechsel` – Beitrag des heutigen minus Beitrag des vorigen Jockeys (letzter Lauf mit bekanntem Jockey); leer ohne
+  solchen Lauf.
+- `gem_form` – Mittel der letzten höchstens drei gewerteten Läufe bis zum Vortag, jeweils Rest minus Beitrag des damaligen
+  Jockeys (Stand des laufenden Monats); leer ohne Lauf.
+- Die Einstellungen des Ratings und die Schrumpfung (Vorhersage des Folgemonats, für Jockey und Trainer getrennt) werden nur
+  auf dem Lern-Abschnitt gewählt und stehen in der Meta-Datei unter `historie`.
+- Treiber der Karte: Gruppe „Jockey und Trainer (bei gleichem Pferd)“, sobald ein Modell damit gelernt ist. Das Value-Modell
+  nutzt diese Merkmale nicht.
+
 Form auf dem heutigen Belag (Version 22; PSF gegen Gras – im Herbst und Frühjahr wechselt der Belag, die Form stammt
 dann meist vom anderen):
 - `formz_pos_belag` / `formz_arr_belag` – zeitgewichtete Form wie `formz_pos` / `formz_arr`, nur aus Läufen auf dem
@@ -399,11 +416,12 @@ Trend und Klasse:
   CatBoost). Urteil nach ADR 0005: Ist die Differenz auf der Validierung nicht < 0, „verwerfen“ ohne
   Testlauf; sonst im Test z ≤ −2,7 übernehmen, bis −1,6 unklar, sonst verwerfen. Das Ergebnis steht im Issue,
   dazu – ohne Einfluss auf das Urteil – die Wirkung getrennt für Regression und Sieg-Modell und nach Zahl der
-  früheren Läufe (ohne, 1–3, 4–10, über 10). Verworfen: Gegner-Merkmale (#370),
+  früheren Läufe (ohne, 1–3, 4–10, über 10). Angemeldet: „Jockey und Trainer“ (#383). Verworfen: Gegner-Merkmale (#370),
   Zeitverfall der Trainingszeilen (#371: „ohne“ gewann auf der Validierung, kein Testlauf),
   Merkmale aus dem Kalman-Rating (#382: im Test z = −1,02; die Rechnung bleibt für #383 in `kalman.py`).
 - **Merkmale aus der Historie** (`historie_merkmale.py`): Gruppen, die Tag für Tag aus früheren Läufen entstehen und nach dem
-  Zwischenspeicher ergänzt werden, in Training, Vergleichslauf und Karte mit derselben Funktion. Zurzeit gibt es keine.
+  Zwischenspeicher ergänzt werden, in Training, Vergleichslauf und Karte mit derselben Funktion. Zurzeit eine,
+  abgeschaltet: „Jockey und Trainer“ (`gem_…`, #383).
 - **Zwischenspeicher:** Einer Merkmalsdatei der Version 23 werden nur die neuen Spalten angehängt (Minuten); neue Renntage
   brauchen wie bisher `neu=True`.
 

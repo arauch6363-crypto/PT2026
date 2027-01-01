@@ -10,8 +10,8 @@ bekannte Längen zählt nicht, ebenso externe Läufe (PMH/Ausland): Von ihnen ke
 
 Ein neues Pferd startet mit dem Mittel früherer Starter in Rennen gleicher Preisgeld- und Altersklasse.
 
-Die Merkmale daraus (kal_…) sind verworfen (#382: im Test z = −1,02). Die Rechnung bleibt bis zum Ergebnis von #383, das auf
-dem Rest je Lauf aufbaut (Leistung minus Rennen minus Stärke vor dem Rennen); zurzeit ruft sie nur der Test auf.
+Die Merkmale daraus (kal_…) sind verworfen (#382: im Test z = −1,02). Die Rechnung bleibt bis zum Ergebnis von #383: koennen.py
+baut auf dem Rest je Lauf auf (Leistung minus Rennen minus Stärke vor dem Rennen).
 
     d = vorbereiten(h, heute)
     stand = filtern(d, **schaetzen(h, lern_maske))"""
@@ -55,7 +55,7 @@ class Stand:
 
 
 def vorbereiten(h: pd.DataFrame, heute: pd.Series) -> _Laeufe:
-    import power_modell as pm                         # erst hier: Eine Gruppe aus dieser Datei lädt power_modell selbst
+    import power_modell as pm                         # erst hier: power_modell lädt über historie_merkmale auch diese Datei
     h = h.assign(date=pd.to_datetime(h["date"]), race_id=h["race_id"].astype(str),
                  _heute=heute.reindex(h.index).fillna(False).astype(bool))
     h = h.sort_values(["date", "race_id", "saddle_no"], kind="stable")

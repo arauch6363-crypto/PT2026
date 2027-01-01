@@ -44,6 +44,7 @@ def code(tmp_path):
     ("neuerungen.py", "Z_UNKLAR = -1.6", "Z_UNKLAR = -1.5"),
     ("historie_merkmale.py", "GRUPPEN: dict[str, Gruppe] = {", "GRUPPEN = {'neu': Gruppe(len), "),    # nach dem Speicher ergänzt
     ("kalman.py", "DECKEL = (5.0, ", "DECKEL = (4.0, "),
+    ("koennen.py", "HALBWERTSZEIT = 365", "HALBWERTSZEIT = 300"),
     ("racecard.py", "def merkzettel_laden(", "def neu():\n    pass\n\n\ndef merkzettel_laden("),   # Karte
     ("merkzettel.json", "{", "{ ")])
 def test_aenderung_ausserhalb_der_merkmale_zaehlt_nicht(code, datei, alt, neu):
