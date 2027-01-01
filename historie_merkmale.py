@@ -16,8 +16,6 @@ from dataclasses import dataclass
 
 import pandas as pd
 
-import kalman
-
 
 @dataclass(frozen=True)
 class Gruppe:
@@ -31,8 +29,7 @@ class Gruppe:
     relativ: tuple[str, ...] = ()
 
 
-GRUPPEN: dict[str, Gruppe] = {
-    "Kalman": Gruppe(kalman.rechnen, kalman.schaetzen, relativ=("kal_mu", "kal_netto"))}     # #382, abgeschaltet
+GRUPPEN: dict[str, Gruppe] = {}
 VORGABE: tuple[str, ...] = ()          # übernommene Gruppen: lernt power_modell.trainieren ohne weitere Angabe mit
 
 

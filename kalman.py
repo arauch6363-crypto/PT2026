@@ -8,15 +8,13 @@ Lauf. Herleitung und Belege: docs/recherche_powermodell_merkmale_2026-12-30.md, 
 Gewertet werden Läufe der PMU-Historie aus Rennen, in denen mindestens zwei Pferde bekannte Längen haben. Ein Platz ohne
 bekannte Längen zählt nicht, ebenso externe Läufe (PMH/Ausland): Von ihnen kennt die Historie nur einzelne Pferde.
 
-Merkmale (Stand vor dem Renntag; heutige Zeilen gehen nie ein):
-    kal_mu     Stärke; neues Pferd: Mittel früherer Starter in Rennen gleicher Preisgeld- und Altersklasse
-    kal_sd     Unsicherheit der Stärke (Standardabweichung)
-    kal_ue     standardisierte Überraschung im letzten gewerteten Lauf (> 0: besser als erwartet); leer ohne Lauf
-    kal_ue3    Mittel der letzten höchstens drei Überraschungen
-    kal_netto  Stärke bereinigt um das heutige Gewicht im Feld
+Ein neues Pferd startet mit dem Mittel früherer Starter in Rennen gleicher Preisgeld- und Altersklasse.
 
-Aufruf über historie_merkmale.GRUPPEN["Kalman"]. filtern() liefert zusätzlich den Rest je Lauf (Leistung minus Rennen minus
-Stärke vor dem Rennen)."""
+Die Merkmale daraus (kal_…) sind verworfen (#382: im Test z = −1,02). Die Rechnung bleibt bis zum Ergebnis von #383, das auf
+dem Rest je Lauf aufbaut (Leistung minus Rennen minus Stärke vor dem Rennen); zurzeit ruft sie nur der Test auf.
+
+    d = vorbereiten(h, heute)
+    stand = filtern(d, **schaetzen(h, lern_maske))"""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -57,7 +55,7 @@ class Stand:
 
 
 def vorbereiten(h: pd.DataFrame, heute: pd.Series) -> _Laeufe:
-    import power_modell as pm                         # erst hier: power_modell lädt historie_merkmale und damit diese Datei
+    import power_modell as pm                         # erst hier: Eine Gruppe aus dieser Datei lädt power_modell selbst
     h = h.assign(date=pd.to_datetime(h["date"]), race_id=h["race_id"].astype(str),
                  _heute=heute.reindex(h.index).fillna(False).astype(bool))
     h = h.sort_values(["date", "race_id", "saddle_no"], kind="stable")
@@ -125,34 +123,6 @@ def filtern(d: _Laeufe, *, gamma, deckel: float, start_varianz: float, zuwachs_j
         np.add.at(summe, d.klasse[i], nachher)
         np.add.at(anzahl, d.klasse[i], 1)
     return Stand(mu, varianz, rest, streuung)
-
-
-def _letzte(d: _Laeufe, wert: np.ndarray, k: int) -> np.ndarray:
-    """Je Zeile die Werte der letzten k gewerteten Läufe des Pferdes vor dem Renntag (Spalte 0 = letzter), sonst leer."""
-    weite = int(d.tag.max(initial=0)) + 1
-    schluessel = d.pferd.astype(np.int64) * weite + d.tag
-    reihe = np.argsort(schluessel[d.lauf], kind="stable")
-    sortiert, w = schluessel[d.lauf][reihe], wert[reihe]
-    bis = np.searchsorted(sortiert, schluessel)
-    ab = np.searchsorted(sortiert, d.pferd.astype(np.int64) * weite)
-    aus = np.full((len(schluessel), k), np.nan)
-    for j in range(k):
-        hat = bis - 1 - j >= ab
-        aus[hat, j] = w[(bis - 1 - j)[hat]]
-    return aus
-
-
-def rechnen(h: pd.DataFrame, ziel_maske: pd.Series, heute: pd.Series, einstellungen: dict) -> pd.DataFrame:
-    """Merkmale der Gruppe „Kalman“ (historie_merkmale.Gruppe.rechnen)."""
-    d = vorbereiten(h, heute)
-    s = filtern(d, **einstellungen)
-    mu = s.mu[:, 0]
-    ue = _letzte(d, s.rest[:, 0] / np.sqrt(s.streuung), 3)
-    anzahl = np.isfinite(ue).sum(axis=1)
-    aus = pd.DataFrame({"kal_mu": mu, "kal_sd": np.sqrt(s.varianz), "kal_ue": ue[:, 0],
-                        "kal_ue3": np.where(anzahl > 0, np.nansum(ue, axis=1) / np.maximum(anzahl, 1), np.nan),
-                        "kal_netto": mu - einstellungen["gamma"] * d.kg}, index=d.index)
-    return aus.loc[ziel_maske[ziel_maske].index]
 
 
 def schaetzen(h: pd.DataFrame, ziel_maske: pd.Series) -> dict:
